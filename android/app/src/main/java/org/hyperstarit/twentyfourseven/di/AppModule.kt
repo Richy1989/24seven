@@ -126,26 +126,44 @@ object AppModule {
     fun localChanges(
         @ApplicationContext context: Context, db: AppDatabase, clock: Clock, scheduler: SyncScheduler,
         reminders: org.hyperstarit.twentyfourseven.reminders.ReminderScheduler, scope: CoroutineScope,
-        // Lazy: the system calendar takes in other apps' changes through LocalChanges itself.
+        // Lazy: the system calendar and contacts take in other apps' changes through LocalChanges themselves.
         system: dagger.Lazy<org.hyperstarit.twentyfourseven.system.SystemCalendar>,
+        contacts: dagger.Lazy<org.hyperstarit.twentyfourseven.system.SystemContacts>,
     ) = LocalChanges(db, clock, onQueued = {
         scheduler.requestNow()
         scope.launch {
             reminders.reschedule()
             org.hyperstarit.twentyfourseven.widget.MonthWidget.refresh(context)
             system.get().sync()
+            contacts.get().sync()
         }
     })
 
     @Provides
     @Singleton
-    fun systemCalendar(@ApplicationContext context: Context, db: AppDatabase, changes: LocalChanges) =
-        org.hyperstarit.twentyfourseven.system.SystemCalendar(context, db, changes)
+    fun systemAccounts(@ApplicationContext context: Context, db: AppDatabase) =
+        org.hyperstarit.twentyfourseven.system.SystemAccounts(context, db)
 
     @Provides
     @Singleton
-    fun calendarItSync(db: AppDatabase, accounts: Accounts, clock: Clock, changes: LocalChanges) =
-        CalendarItSync(db, accounts, clock, changes)
+    fun systemCalendar(
+        @ApplicationContext context: Context, db: AppDatabase, changes: LocalChanges,
+        accounts: org.hyperstarit.twentyfourseven.system.SystemAccounts,
+    ) = org.hyperstarit.twentyfourseven.system.SystemCalendar(context, db, changes, accounts)
+
+    @Provides
+    @Singleton
+    fun systemContacts(
+        @ApplicationContext context: Context, db: AppDatabase, changes: LocalChanges,
+        accounts: org.hyperstarit.twentyfourseven.system.SystemAccounts,
+    ) = org.hyperstarit.twentyfourseven.system.SystemContacts(context, db, changes, accounts)
+
+    @Provides
+    @Singleton
+    fun calendarItSync(
+        db: AppDatabase, accounts: Accounts, clock: Clock, changes: LocalChanges,
+        contacts: dagger.Lazy<org.hyperstarit.twentyfourseven.system.SystemContacts>,
+    ) = CalendarItSync(db, accounts, clock, changes, contactsOn = { contacts.get().active() })
 
     @Provides
     @Singleton
@@ -158,9 +176,11 @@ object AppModule {
         @ApplicationContext context: Context, db: AppDatabase, accounts: Accounts, calendarIt: CalendarItSync,
         calDav: org.hyperstarit.twentyfourseven.caldav.CalDavSync, reminders: org.hyperstarit.twentyfourseven.reminders.ReminderScheduler,
         system: org.hyperstarit.twentyfourseven.system.SystemCalendar,
+        contacts: org.hyperstarit.twentyfourseven.system.SystemContacts,
     ) = SyncRunner(db, accounts, calendarIt, calDav, afterSync = {
         reminders.reschedule()
         system.sync()
+        contacts.sync()
         org.hyperstarit.twentyfourseven.widget.MonthWidget.refresh(context)
     })
 }

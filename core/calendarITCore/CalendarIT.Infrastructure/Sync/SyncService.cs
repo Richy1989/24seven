@@ -6,9 +6,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CalendarIT.Application;
 using CalendarIT.Application.Calendars;
+using CalendarIT.Application.Contacts;
 using CalendarIT.Application.Sync;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
+using CalendarIT.Infrastructure.Contacts;
 using CalendarIT.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -29,6 +31,7 @@ public sealed class SyncService(
     ITaskService tasks,
     ICalendarService calendars,
     ICategoryService categories,
+    IContactService contacts,
     ILogger<SyncService> logger) : ISyncService
 {
     public const int Protocol = 1;
@@ -44,11 +47,18 @@ public sealed class SyncService(
     public const int MinLimit = 50;
     public const int MaxLimit = 1000;
 
+    /// <summary>Contacts per page at most, and the vCard bytes a page stops at: a card may carry a
+    /// picture of a few hundred KB, and a page of a thousand of those would be far too large.</summary>
+    public const int MaxContactsPerPage = 200;
+
+    public const int MaxContactBytesPerPage = 4 * 1024 * 1024;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // ---------------------------------------------------------------- pull
 
-    public async Task<SyncPullResponse> PullAsync(Guid userId, string? cursor, int limit, CancellationToken cancellationToken = default)
+    public async Task<SyncPullResponse> PullAsync(
+        Guid userId, string? cursor, int limit, CancellationToken cancellationToken = default, bool includeContacts = false)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         limit = Math.Clamp(limit, MinLimit, MaxLimit);
@@ -57,13 +67,18 @@ public sealed class SyncService(
         var reset = cursor is not null && (state is null || state.Since is { } s && s < now - CursorLifetime);
         if (reset || state is null)
         {
-            state = new SyncCursor(Since: null, Issued: now, Phase: SyncCursor.EventsPhase, Position: null);
+            state = new SyncCursor(Since: null, Issued: now, Phase: SyncCursor.EventsPhase, Position: null, Contacts: includeContacts);
         }
         else if (state.Issued is null)
         {
-            state = state with { Issued = now }; // a new listing begins: its start is the next cursor
+            // A new listing begins: its start is the next cursor. Whether it carries contacts is
+            // decided here, for all its pages.
+            state = state with { Issued = now, Contacts = includeContacts };
         }
         var changedFrom = state.Since - Overlap;
+        // Contacts have a since of their own: a device that pulled without them has none yet.
+        var contactsFrom = state.Contacts ? state.ContactsSince - Overlap : null;
+        var contactsReset = state.Contacts && state.ContactsSince is null;
 
         // A fresh account gets its first calendar here too, as on every other path in.
         if (!await db.Calendars.AnyAsync(c => c.OwnerUserId == userId, cancellationToken))
@@ -77,6 +92,11 @@ public sealed class SyncService(
         var positionId = state.PositionId;
         var eventPage = new List<SyncSeriesDto>();
         var taskPage = new List<SyncTaskDto>();
+        var contactPage = new List<SyncContactDto>();
+        if (state.Contacts && !await db.AddressBooks.AnyAsync(b => b.OwnerUserId == userId, cancellationToken))
+        {
+            await DefaultAddressBook.GetOrCreateAsync(db, timeProvider, userId, cancellationToken);
+        }
 
         if (phase == SyncCursor.EventsPhase)
         {
@@ -126,6 +146,49 @@ public sealed class SyncService(
                     .ToListAsync(cancellationToken);
                 taskPage.AddRange(rows.OrderBy(t => t.UpdatedAt).Select(ToTask));
             }
+            budget -= ids.Count;
+            if (done)
+            {
+                phase = state.Contacts ? SyncCursor.ContactsPhase : SyncCursor.DonePhase;
+                position = null;
+                positionId = null;
+            }
+            else
+            {
+                (position, positionId) = (last, lastId);
+            }
+        }
+
+        if (phase == SyncCursor.ContactsPhase && budget > 0)
+        {
+            var own = db.Contacts.AsNoTracking().Where(c => c.AddressBook!.OwnerUserId == userId);
+            if (contactsFrom is { } from)
+            {
+                own = own.Where(c => c.UpdatedAt >= from);
+            }
+            var (ids, last, lastId, done) = await PageAsync(own, position, positionId, Math.Min(budget, MaxContactsPerPage), cancellationToken);
+            if (ids.Count > 0)
+            {
+                var rows = (await db.Contacts.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(cancellationToken))
+                    .ToDictionary(c => c.Id);
+                // In the page's own order, until the bytes run out: the rest comes next page.
+                var bytes = 0;
+                foreach (var id in ids)
+                {
+                    if (!rows.TryGetValue(id, out var c))
+                    {
+                        continue;
+                    }
+                    if (contactPage.Count > 0 && bytes + c.VCard.Length > MaxContactBytesPerPage)
+                    {
+                        var kept = rows[contactPage[^1].Id];
+                        (last, lastId, done) = (kept.UpdatedAt, kept.Id, false);
+                        break;
+                    }
+                    bytes += c.VCard.Length;
+                    contactPage.Add(new SyncContactDto(c.Id, c.AddressBookId, c.VCard, VersionOf(c.UpdatedAt)));
+                }
+            }
             if (done)
             {
                 phase = SyncCursor.DonePhase;
@@ -139,21 +202,57 @@ public sealed class SyncService(
         }
 
         var hasMore = phase != SyncCursor.DonePhase;
-        var deleted = new SyncDeletions([], []);
-        if (!hasMore && changedFrom is { } goneFrom)
+        var deleted = new SyncDeletions([], [], []);
+        if (!hasMore)
         {
-            deleted = await DeletionsAsync(userId, goneFrom, cancellationToken);
+            var gone = changedFrom is { } goneFrom ? await DeletionsAsync(userId, goneFrom, cancellationToken) : deleted;
+            var goneContacts = contactsFrom is { } contactsGoneFrom ? await ContactDeletionsAsync(userId, contactsGoneFrom, cancellationToken) : [];
+            deleted = gone with { Contacts = goneContacts };
         }
 
         var next = hasMore
             ? state with { Phase = phase, Position = position, PositionId = positionId }
-            : new SyncCursor(Since: state.Issued, Issued: null, Phase: SyncCursor.EventsPhase, Position: null);
+            : new SyncCursor(Since: state.Issued, Issued: null, Phase: SyncCursor.EventsPhase, Position: null,
+                ContactsSince: state.Contacts ? state.Issued : null);
 
         return new SyncPullResponse(
             Protocol, reset, next.Format(), hasMore,
             await CalendarsAsync(userId, cancellationToken),
             await CategoriesAsync(userId, cancellationToken),
-            eventPage, taskPage, deleted);
+            eventPage, taskPage, deleted,
+            AddressBooks: state.Contacts ? await AddressBooksAsync(userId, cancellationToken) : [],
+            Contacts: contactPage,
+            ContactsReset: contactsReset);
+    }
+
+    private async Task<IReadOnlyList<SyncAddressBookDto>> AddressBooksAsync(Guid userId, CancellationToken cancellationToken) =>
+        (await db.AddressBooks.AsNoTracking()
+            .Where(b => b.OwnerUserId == userId)
+            .OrderBy(b => b.CreatedAt)
+            .ToListAsync(cancellationToken))
+        .Select(b => new SyncAddressBookDto(b.Id, b.Name, b.Color, VersionOf(b.UpdatedAt)))
+        .ToList();
+
+    /// <summary>Contacts gone since <paramref name="from"/>; one still there (moved to another of the
+    /// user's address books) is not. A deleted address book takes its records along — the client
+    /// sees it missing from the whole list and drops what was in it.</summary>
+    private async Task<IReadOnlyList<Guid>> ContactDeletionsAsync(Guid userId, DateTime from, CancellationToken cancellationToken)
+    {
+        var books = db.AddressBooks.Where(b => b.OwnerUserId == userId).Select(b => b.Id);
+        var gone = await db.DeletedContacts.AsNoTracking()
+            .Where(d => d.DeletedAtUtc >= from && books.Contains(d.AddressBookId))
+            .Select(d => d.ContactId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        if (gone.Count == 0)
+        {
+            return [];
+        }
+        var present = await db.Contacts.AsNoTracking()
+            .Where(c => gone.Contains(c.Id) && c.AddressBook!.OwnerUserId == userId)
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+        return gone.Except(present).ToList();
     }
 
     /// <summary>
@@ -363,6 +462,10 @@ public sealed class SyncService(
         {
             versions[t.Id] = VersionOf(t.UpdatedAt);
         }
+        foreach (var c in await db.Contacts.AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.UpdatedAt }).ToListAsync(ct))
+        {
+            versions[c.Id] = VersionOf(c.UpdatedAt);
+        }
         return versions.Count == 0 ? null : versions;
     }
 
@@ -485,6 +588,48 @@ public sealed class SyncService(
             case SyncOps.CategoryDelete:
                 return await categories.DeleteAsync(userId, op.Id, ct) ? SyncOpStatus.Ok : SyncOpStatus.NotFound;
 
+            case SyncOps.ContactCreate:
+            {
+                if (await db.Contacts.AnyAsync(c => c.Id == op.Id && c.AddressBook!.OwnerUserId == userId, ct))
+                {
+                    return SyncOpStatus.Conflict;
+                }
+                if (op.Id == Guid.Empty)
+                {
+                    throw new InvalidInputException("A new item needs its id.");
+                }
+                var data = Read<SyncContactData>(op);
+                await contacts.CreateFromVCardAsync(userId, op.Id, data.AddressBookId, data.VCard, ct);
+                batch.Accept(op.Id, baseVersion: null);
+                return SyncOpStatus.Ok;
+            }
+
+            case SyncOps.ContactUpdate:
+            {
+                var data = Read<SyncContactData>(op);
+                return await WithContactVersionAsync(userId, op, batch, ct, async () =>
+                    await contacts.ReplaceVCardAsync(userId, op.Id, data.AddressBookId, data.VCard, ct) is not null);
+            }
+
+            case SyncOps.ContactDelete:
+                return await WithContactVersionAsync(userId, op, batch, ct, () => contacts.DeleteAsync(userId, op.Id, ct));
+
+            case SyncOps.AddressBookCreate:
+                if (await db.AddressBooks.AnyAsync(b => b.Id == op.Id && b.OwnerUserId == userId, ct))
+                {
+                    return SyncOpStatus.Conflict;
+                }
+                await contacts.CreateAddressBookAsync(userId, Read<SaveAddressBookRequest>(op, withId: op.Id), ct);
+                return SyncOpStatus.Ok;
+
+            case SyncOps.AddressBookUpdate:
+                return await contacts.UpdateAddressBookAsync(userId, op.Id, Read<SaveAddressBookRequest>(op), ct) is null
+                    ? SyncOpStatus.NotFound
+                    : SyncOpStatus.Ok;
+
+            case SyncOps.AddressBookDelete:
+                return await contacts.DeleteAddressBookAsync(userId, op.Id, ct) ? SyncOpStatus.Ok : SyncOpStatus.NotFound;
+
             default:
                 throw new InvalidInputException($"Unknown change \"{op.Op}\".");
         }
@@ -551,6 +696,28 @@ public sealed class SyncService(
         return SyncOpStatus.Ok;
     }
 
+    private async Task<string> WithContactVersionAsync(Guid userId, SyncOp op, PushBatch batch, CancellationToken ct, Func<Task<bool>> apply)
+    {
+        var version = await db.Contacts.AsNoTracking()
+            .Where(c => c.Id == op.Id && c.AddressBook!.OwnerUserId == userId)
+            .Select(c => (DateTime?)c.UpdatedAt)
+            .SingleOrDefaultAsync(ct);
+        if (version is null)
+        {
+            return SyncOpStatus.NotFound;
+        }
+        if (Conflicts(op, batch, op.Id, version.Value))
+        {
+            return SyncOpStatus.Conflict;
+        }
+        if (!await apply())
+        {
+            return SyncOpStatus.NotFound;
+        }
+        batch.Accept(op.Id, op.BaseVersion);
+        return SyncOpStatus.Ok;
+    }
+
     /// <summary>Whether the change was made on a version that has since moved on. Within one push,
     /// a thing an earlier change in it already took is judged by that change's base instead.</summary>
     private static bool Conflicts(SyncOp op, PushBatch batch, Guid id, DateTime current)
@@ -562,7 +729,7 @@ public sealed class SyncService(
         }
         if (sent is null)
         {
-            throw new InvalidInputException("A change to an existing event or task needs its baseVersion.");
+            throw new InvalidInputException("A change to an existing event, task or contact needs its baseVersion.");
         }
         return sent != VersionOf(current);
     }
@@ -686,24 +853,29 @@ public sealed class SyncService(
 /// Where a pull stands, handed to the client as an opaque string. Between pulls it is just
 /// <see cref="Since"/> (when the last listing began); while a listing is paged it also carries
 /// when the listing began (<see cref="Issued"/>, the next <c>Since</c>), the phase (events, then
-/// tasks) and the (<c>UpdatedAt</c>, <c>Id</c>) reached in it. Cursors of older servers carry no
-/// id (five fields): they are still read, as "everything at <see cref="Position"/> was sent".
+/// tasks, then contacts) and the (<c>UpdatedAt</c>, <c>Id</c>) reached in it. Contacts have a
+/// since of their own (<see cref="ContactsSince"/>, null until a listing with them ended), and a
+/// listing in progress knows whether it carries them (<see cref="Contacts"/>).
+///
+/// Version 2 has eight fields. Version 1 cursors (five fields, or six with the position's id)
+/// are still read: no id means "everything at <see cref="Position"/> was sent", and they never
+/// carried contacts.
 /// </summary>
-internal sealed record SyncCursor(DateTime? Since, DateTime? Issued, char Phase, DateTime? Position, Guid? PositionId = null)
+internal sealed record SyncCursor(
+    DateTime? Since, DateTime? Issued, char Phase, DateTime? Position, Guid? PositionId = null,
+    DateTime? ContactsSince = null, bool Contacts = false)
 {
     public const char EventsPhase = 'e';
     public const char TasksPhase = 't';
+    public const char ContactsPhase = 'c';
     public const char DonePhase = 'd';
 
-    private const string Version = "1";
+    private const string Version = "2";
 
     public string Format()
     {
-        var raw = string.Join(':', Version, Ticks(Since), Ticks(Issued), Phase, Ticks(Position));
-        if (PositionId is { } id)
-        {
-            raw += ":" + id.ToString("N");
-        }
+        var raw = string.Join(':', Version, Ticks(Since), Ticks(Issued), Phase, Ticks(Position),
+            PositionId is { } id ? id.ToString("N") : "-", Ticks(ContactsSince), Contacts ? "1" : "0");
         return Convert.ToBase64String(Encoding.ASCII.GetBytes(raw)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
@@ -715,15 +887,24 @@ internal sealed record SyncCursor(DateTime? Since, DateTime? Issued, char Phase,
             var b64 = value.Replace('-', '+').Replace('_', '/');
             b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
             var parts = Encoding.ASCII.GetString(Convert.FromBase64String(b64)).Split(':');
-            if (parts.Length is not (5 or 6) || parts[0] != Version || parts[3].Length != 1
-                || parts[3][0] is not (EventsPhase or TasksPhase))
+            var v1 = parts[0] == "1" && parts.Length is 5 or 6;
+            var v2 = parts[0] == Version && parts.Length == 8 && parts[7] is "0" or "1";
+            if ((!v1 && !v2) || parts[3].Length != 1
+                || parts[3][0] is not (EventsPhase or TasksPhase or ContactsPhase)
+                || (v1 && parts[3][0] == ContactsPhase))
             {
                 return null;
             }
             var since = FromTicks(parts[1]);
             var issued = FromTicks(parts[2]);
             var position = FromTicks(parts[4]);
-            Guid? positionId = parts.Length == 6 ? Guid.ParseExact(parts[5], "N") : null;
+            Guid? positionId = parts.Length >= 6 && parts[5] != "-" ? Guid.ParseExact(parts[5], "N") : null;
+            var contactsSince = v2 ? FromTicks(parts[6]) : null;
+            var contacts = v2 && parts[7] == "1";
+            if (parts[3][0] == ContactsPhase && !contacts)
+            {
+                return null;
+            }
             // Between pulls there is no listing in progress; within one, it has a start.
             if (issued is null && (parts[3][0] != EventsPhase || position is not null))
             {
@@ -733,7 +914,7 @@ internal sealed record SyncCursor(DateTime? Since, DateTime? Issued, char Phase,
             {
                 return null;
             }
-            return new SyncCursor(since, issued, parts[3][0], position, positionId);
+            return new SyncCursor(since, issued, parts[3][0], position, positionId, contactsSince, contacts);
         }
         catch (FormatException)
         {

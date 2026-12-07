@@ -4,6 +4,7 @@ using CalendarIT.Application.Calendars;
 using CalendarIT.Application.Sync;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
+using CalendarIT.Infrastructure.Contacts;
 using CalendarIT.Infrastructure.Identity;
 using CalendarIT.Infrastructure.Persistence;
 using CalendarIT.Infrastructure.Sync;
@@ -50,7 +51,7 @@ public sealed class SyncServiceTests : IDisposable
         _tasks = new TaskService(_db, _clock);
         _calendars = new CalendarService(_db, _clock);
         _sync = new SyncService(_db, _clock, _events, _tasks, _calendars, new CategoryService(_db, _clock),
-            NullLogger<SyncService>.Instance);
+            new ContactService(_db, _clock), NullLogger<SyncService>.Instance);
     }
 
     public void Dispose()

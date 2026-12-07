@@ -15,11 +15,13 @@ namespace calendarITCore.Controllers;
 public sealed class SyncController(ISyncService sync) : ControllerBase
 {
     /// <summary>The next page of changes. Leave <paramref name="cursor"/> out for everything; keep
-    /// asking with the returned cursor while <c>hasMore</c> is true.</summary>
+    /// asking with the returned cursor while <c>hasMore</c> is true. With <paramref name="contacts"/>,
+    /// address books and contacts come too.</summary>
     [HttpGet]
     [ProducesResponseType<SyncPullResponse>(StatusCodes.Status200OK)]
-    public async Task<SyncPullResponse> Pull([FromQuery] string? cursor, [FromQuery] int limit = 500, CancellationToken cancellationToken = default)
-        => await sync.PullAsync(User.GetUserId(), string.IsNullOrWhiteSpace(cursor) ? null : cursor, limit, cancellationToken);
+    public async Task<SyncPullResponse> Pull(
+        [FromQuery] string? cursor, [FromQuery] int limit = 500, [FromQuery] bool contacts = false, CancellationToken cancellationToken = default)
+        => await sync.PullAsync(User.GetUserId(), string.IsNullOrWhiteSpace(cursor) ? null : cursor, limit, cancellationToken, contacts);
 
     /// <summary>Applies changes in order; each one's result says whether it was taken. Pull afterwards
     /// for the state they led to.</summary>

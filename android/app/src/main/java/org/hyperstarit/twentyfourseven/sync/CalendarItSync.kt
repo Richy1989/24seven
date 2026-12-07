@@ -6,6 +6,9 @@ import java.time.Clock
 import kotlinx.serialization.json.Json
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
+import org.hyperstarit.twentyfourseven.data.db.AddressBookEntity
+import org.hyperstarit.twentyfourseven.data.db.ContactData
+import org.hyperstarit.twentyfourseven.data.db.ContactEntity
 import org.hyperstarit.twentyfourseven.data.db.EventEntity
 import org.hyperstarit.twentyfourseven.data.db.OutboxEntity
 import org.hyperstarit.twentyfourseven.data.db.OverrideEntity
@@ -28,6 +31,8 @@ class CalendarItSync(
     private val accounts: Accounts,
     private val clock: Clock,
     private val changes: LocalChanges,
+    /** Whether contacts are synced to this phone (the user turned them on): only then does a pull ask for them. */
+    private val contactsOn: suspend () -> Boolean = { false },
 ) {
     suspend fun sync(account: AccountEntity) {
         push(account)
@@ -36,6 +41,7 @@ class CalendarItSync(
             db.events().dropSettledEdits(account.id)
             db.events().dropSettledOverrideEdits(account.id)
             db.tasks().dropSettledEdits(account.id)
+            db.contacts().dropSettledEdits(account.id)
         }
     }
 
@@ -124,6 +130,9 @@ class CalendarItSync(
         val a = account.id
         val title = when (op.entityKind) {
             EntityKind.EVENT -> (db.events().edit(a, op.entityId)?.data ?: db.events().server(a, op.entityId)?.data)?.title
+            EntityKind.CONTACT -> (db.contacts().edit(a, op.entityId)?.data ?: db.contacts().server(a, op.entityId)?.data)
+                ?.let { org.hyperstarit.twentyfourseven.contacts.VCard.parse(it.vcard) }
+                ?.let { org.hyperstarit.twentyfourseven.contacts.ContactCard.read(it).fullName }
             else -> (db.tasks().edit(a, op.entityId)?.data ?: db.tasks().server(a, op.entityId)?.data)?.title
         } ?: "An item"
         // "Apply mine anyway" re-sends the last whole edit; a refused delete can be sent again as it is.
@@ -140,11 +149,14 @@ class CalendarItSync(
         val api = accounts.api(account.certificatePin)
         var cursor = account.syncCursor
         var full = cursor == null
+        val withContacts = contactsOn()
+        var fullContacts = false
         val seenEvents = HashSet<String>()
         val seenTasks = HashSet<String>()
+        val seenContacts = HashSet<String>()
         while (true) {
             val sent = cursor
-            val page = auth.authorized { server, token -> api.pull(server, token, sent, PAGE) }
+            val page = auth.authorized { server, token -> api.pull(server, token, sent, PAGE, withContacts) }
             if (page.protocol != PROTOCOL) {
                 throw ProtocolException("This server speaks sync protocol ${page.protocol}; update 24seven to sync with it.")
             }
@@ -155,7 +167,11 @@ class CalendarItSync(
             }
             seenEvents += page.events.map { it.id }
             seenTasks += page.tasks.map { it.id }
-            db.withTransaction { apply(account.id, page) }
+            if (withContacts) {
+                if (page.contactsReset || page.reset) fullContacts = true
+                seenContacts += page.contacts.orEmpty().map { it.id }
+            }
+            db.withTransaction { apply(account.id, page, withContacts) }
             cursor = page.cursor
             if (!page.hasMore) break
         }
@@ -169,11 +185,26 @@ class CalendarItSync(
                 }
                 db.tasks().serverIds(account.id).filterNot { it in seenTasks }.chunked(CHUNK).forEach { db.tasks().deleteServer(account.id, it) }
             }
+            if (fullContacts) {
+                db.contacts().serverIds(account.id).filterNot { it in seenContacts }.chunked(CHUNK).forEach { db.contacts().deleteServer(account.id, it) }
+            }
             db.accounts().setSynced(account.id, cursor, clock.millis())
         }
     }
 
-    private suspend fun apply(accountId: String, page: SyncPullResponse) {
+    private suspend fun apply(accountId: String, page: SyncPullResponse, withContacts: Boolean) {
+        if (withContacts) {
+            // Address books come whole, like calendars.
+            val books = page.addressBooks.orEmpty()
+            db.contacts().upsertBooks(books.mapIndexed { i, b -> AddressBookEntity(b.id, accountId, b.name, b.color, i, b.version) })
+            db.contacts().deleteOtherBooks(accountId, books.map { it.id })
+            db.contacts().orphans(accountId).chunked(CHUNK).forEach { db.contacts().deleteServer(accountId, it) }
+            val contacts = page.contacts.orEmpty()
+            if (contacts.isNotEmpty()) {
+                db.contacts().upsert(contacts.map { ContactEntity(ContactData(it.id, accountId, it.addressBookId, it.vCard, it.version)) })
+            }
+            page.deleted.contacts.orEmpty().chunked(CHUNK).forEach { db.contacts().deleteServer(accountId, it) }
+        }
         // Calendars and categories come whole: one that isn't listed is gone, with what was in it.
         db.calendars().upsert(page.calendars.mapIndexed { i, c -> c.row(accountId, i) })
         db.calendars().deleteOthers(accountId, page.calendars.map { it.id })

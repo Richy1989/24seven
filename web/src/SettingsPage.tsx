@@ -1588,10 +1588,11 @@ function SyncSection() {
   return (
     <>
       <div className="settings-card">
-        <h2>Sync your calendar</h2>
+        <h2>Sync your calendar and contacts</h2>
         <p className="settings-sub">
-          24seven speaks <strong>CalDAV</strong>, an open standard — any app or device that supports CalDAV
-          can sync your calendar two-way. Events created or edited on either side show up on the other.
+          24seven speaks <strong>CalDAV</strong> and <strong>CardDAV</strong>, open standards — any app or
+          device that supports them can sync your calendar and your contacts two-way, with this one server
+          address. Changes made on either side show up on the other.
         </p>
 
         <div className="settings-rows">
@@ -1605,16 +1606,22 @@ function SyncSection() {
       </div>
 
       <div className="settings-card">
-        <h2>Connect a CalDAV client</h2>
+        <h2>Connect a CalDAV / CardDAV client</h2>
         <ol className="sync-steps">
-          <li>In your calendar app (or a dedicated sync app), add a new <strong>CalDAV account</strong>.</li>
+          <li>
+            In your calendar or contacts app (or a sync app such as DAVx⁵), add a new <strong>CalDAV</strong>{' '}
+            and/or <strong>CardDAV account</strong> — DAVx⁵ sets up both from one account.
+          </li>
           <li>
             Enter the server URL and username from above — many clients can also auto-discover the server
             from just the hostname.
           </li>
           <li>Enter your 24seven password.</li>
-          <li>Enable the <strong>Personal</strong> calendar and grant calendar permissions if asked.</li>
-          <li>Done — your events appear in the client, and edits sync back here.</li>
+          <li>
+            Enable the <strong>Personal</strong> calendar and the <strong>Contacts</strong> address book, and grant
+            calendar and contacts permissions if asked.
+          </li>
+          <li>Done — your events and contacts appear in the client, and edits sync back here.</li>
         </ol>
         <p className="field-hint">
           Note: if this page is served over plain HTTP, clients will warn that the password travels

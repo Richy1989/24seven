@@ -62,6 +62,24 @@ public sealed class DeviceNotifierTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangingAContact_NamesItsAddressBooksOwner()
+    {
+        var book = new AddressBook { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "C", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+        _db.AddressBooks.Add(book);
+        await _db.SaveChangesAsync();
+        Drain();
+
+        _db.Contacts.Add(new Contact
+        {
+            Id = Guid.NewGuid(), AddressBookId = book.Id, Uid = "c", ResourceName = "c.vcf", VCard = "BEGIN:VCARD\r\nEND:VCARD\r\n",
+            FullName = "C", ContentHash = "h", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+
+        Assert.Equal([_userId], Drain().Distinct());
+    }
+
+    [Fact]
     public void ASaveWithoutCalendarData_NamesNoOne()
     {
         _db.Devices.Add(new Device { Id = Guid.NewGuid(), UserId = _userId, Name = "p", Platform = "android", CreatedAtUtc = DateTime.UtcNow, LastSeenAtUtc = DateTime.UtcNow });

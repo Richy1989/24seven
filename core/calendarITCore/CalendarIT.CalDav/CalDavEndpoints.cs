@@ -16,6 +16,7 @@ public static class CalDavEndpoints
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, CalDavBasicAuthHandler>(CalDavBasicAuthHandler.SchemeName, null);
         services.AddScoped<CalDavHandler>();
+        services.AddScoped<CardDavHandler>();
         // Singleton: the cache (and the pepper keying it) must outlive the request that filled it.
         services.AddMemoryCache();
         services.AddSingleton<CalDavCredentialCache>();
@@ -27,6 +28,9 @@ public static class CalDavEndpoints
     {
         // RFC 6764 bootstrapping: clients probe the domain root for this path.
         app.MapMethods("/.well-known/caldav", ["GET", "OPTIONS", "PROPFIND"],
+            () => Results.Redirect("/dav/", permanent: true)).AllowAnonymous();
+        // The same for contacts (RFC 6352 §11): one server, one login, one address for both.
+        app.MapMethods("/.well-known/carddav", ["GET", "OPTIONS", "PROPFIND"],
             () => Results.Redirect("/dav/", permanent: true)).AllowAnonymous();
 
         var dav = app.MapGroup("/dav")
@@ -51,6 +55,20 @@ public static class CalDavEndpoints
             (Guid calendarId, string resource, CalDavHandler h, HttpContext ctx) => h.PutEvent(calendarId, resource, ctx));
         dav.MapMethods("/calendars/{calendarId:guid}/{resource}", ["DELETE"],
             (Guid calendarId, string resource, CalDavHandler h, HttpContext ctx) => h.DeleteEvent(calendarId, resource, ctx));
+
+        dav.MapMethods("/addressbooks", ["PROPFIND"], (CardDavHandler h, HttpContext ctx) => h.PropfindHome(ctx));
+        dav.MapMethods("/addressbooks/{addressBookId:guid}", ["PROPFIND"],
+            (Guid addressBookId, CardDavHandler h, HttpContext ctx) => h.PropfindBook(addressBookId, ctx));
+        dav.MapMethods("/addressbooks/{addressBookId:guid}", ["REPORT"],
+            (Guid addressBookId, CardDavHandler h, HttpContext ctx) => h.Report(addressBookId, ctx));
+        dav.MapMethods("/addressbooks/{addressBookId:guid}/{resource}", ["PROPFIND"],
+            (Guid addressBookId, string resource, CardDavHandler h, HttpContext ctx) => h.PropfindContact(addressBookId, resource, ctx));
+        dav.MapMethods("/addressbooks/{addressBookId:guid}/{resource}", ["GET", "HEAD"],
+            (Guid addressBookId, string resource, CardDavHandler h, HttpContext ctx) => h.GetContact(addressBookId, resource, ctx));
+        dav.MapMethods("/addressbooks/{addressBookId:guid}/{resource}", ["PUT"],
+            (Guid addressBookId, string resource, CardDavHandler h, HttpContext ctx) => h.PutContact(addressBookId, resource, ctx));
+        dav.MapMethods("/addressbooks/{addressBookId:guid}/{resource}", ["DELETE"],
+            (Guid addressBookId, string resource, CardDavHandler h, HttpContext ctx) => h.DeleteContact(addressBookId, resource, ctx));
 
         return app;
     }

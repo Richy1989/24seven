@@ -30,13 +30,14 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     private readonly QuotaOptions quotas = quotaOptions ?? QuotaOptions.Default;
 
     /// <summary>RFC 4918's answer to a write the account has no room for.</summary>
-    private const int InsufficientStorage = 507;
+    internal const int InsufficientStorage = 507;
 
-    private static readonly XNamespace D = "DAV:";
-    private static readonly XNamespace C = "urn:ietf:params:xml:ns:caldav";
-    private static readonly XNamespace CS = "http://calendarserver.org/ns/";
+    internal static readonly XNamespace D = "DAV:";
+    internal static readonly XNamespace C = "urn:ietf:params:xml:ns:caldav";
+    internal static readonly XNamespace CS = "http://calendarserver.org/ns/";
+    internal static readonly XNamespace CR = "urn:ietf:params:xml:ns:carddav";
 
-    private const string PrincipalHref = "/dav/principal/";
+    internal const string PrincipalHref = "/dav/principal/";
     private const string HomeHref = "/dav/calendars/";
     private const string CalendarContentType = "text/calendar; charset=utf-8; component=VEVENT";
 
@@ -45,7 +46,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     public Task<IResult> Options(HttpContext ctx)
     {
         // "calendar-access" is what tells clients this WebDAV server speaks CalDAV.
-        ctx.Response.Headers["DAV"] = "1, calendar-access";
+        ctx.Response.Headers["DAV"] = "1, 3, calendar-access, addressbook";
         ctx.Response.Headers.Allow = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, REPORT";
         return Task.FromResult(Results.StatusCode(StatusCodes.Status200OK));
     }
@@ -74,6 +75,8 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             [D + "current-user-principal"] = new XElement(D + "href", PrincipalHref),
             [C + "calendar-home-set"] = new XElement(D + "href", HomeHref),
             [C + "calendar-user-address-set"] = new XElement(D + "href", $"mailto:{name}"),
+            [CR + "addressbook-home-set"] = new XElement(D + "href", CardDavHandler.HomeHref),
+            [D + "principal-URL"] = new XElement(D + "href", PrincipalHref),
         }));
     }
 
@@ -545,7 +548,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
 
     // ---------------------------------------------------------------- helpers
 
-    private static Guid GetUserId(ClaimsPrincipal user)
+    internal static Guid GetUserId(ClaimsPrincipal user)
     {
         var id = user.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(id, out var guid)
@@ -576,7 +579,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     /// event is a few kilobytes; anything near the limit is not a calendar object, and parsing it
     /// would only spend memory on the attempt.
     /// </summary>
-    private static async Task<string?> ReadBodyAsync(HttpContext ctx, int maxBytes)
+    internal static async Task<string?> ReadBodyAsync(HttpContext ctx, int maxBytes)
     {
         if (ctx.Request.ContentLength > maxBytes)
         {
@@ -694,9 +697,9 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         };
     }
 
-    private static XElement Privilege(string name) => new(D + "privilege", new XElement(D + name));
+    internal static XElement Privilege(string name) => new(D + "privilege", new XElement(D + name));
 
-    private static XElement SupportedReport(XName report) =>
+    internal static XElement SupportedReport(XName report) =>
         new(D + "supported-report", new XElement(D + "report", new XElement(report)));
 
     // ---------------------------------------------------------------- sync-collection (RFC 6578)
@@ -710,16 +713,16 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     /// missed for good. Reporting a few unchanged resources again is harmless — the client sees
     /// the same ETag.
     /// </summary>
-    private static readonly TimeSpan SyncOverlap = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan SyncOverlap = TimeSpan.FromMinutes(2);
 
     /// <summary>How far back a token is honoured: as long as deletions are remembered
     /// (<c>MaintenanceJob</c> keeps them a little longer). An older one means "start over".</summary>
     public static readonly TimeSpan SyncTokenLifetime = TimeSpan.FromDays(60);
 
-    private static string SyncToken(DateTime utc) => SyncTokenPrefix + utc.Ticks.ToString(CultureInfo.InvariantCulture);
+    internal static string SyncToken(DateTime utc) => SyncTokenPrefix + utc.Ticks.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The instant a token stands for; null when it isn't one of ours or has expired.</summary>
-    private static DateTime? ReadSyncToken(string token, DateTime now)
+    internal static DateTime? ReadSyncToken(string token, DateTime now)
     {
         if (!token.StartsWith(SyncTokenPrefix, StringComparison.Ordinal)
             || !long.TryParse(token.AsSpan(SyncTokenPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
@@ -730,6 +733,15 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         var at = new DateTime(ticks, DateTimeKind.Utc);
         return at < now - SyncTokenLifetime ? null : at;
     }
+
+    /// <summary>RFC 6578 §3.2: the token is unknown or too old — the client starts over.</summary>
+    internal static IResult InvalidSyncToken() =>
+        Results.Content(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            + new XElement(D + "error", new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName), new XElement(D + "valid-sync-token"))
+                .ToString(SaveOptions.DisableFormatting),
+            "application/xml; charset=utf-8",
+            statusCode: StatusCodes.Status403Forbidden);
 
     private async Task<IResult> SyncCollectionAsync(Calendar cal, XDocument body, CancellationToken ct)
     {
@@ -829,6 +841,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "c", C.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "cs", CS.NamespaceName),
+            new XAttribute(XNamespace.Xmlns + "card", CR.NamespaceName),
             responses,
             new XElement(D + "sync-token", SyncToken(now)));
         return Results.Content(
@@ -857,7 +870,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     /// write never matched the one read back, and every following edit from a phone was refused
     /// with 412.
     /// </summary>
-    private static string ETagOf(DateTime updatedAt) => $"\"{updatedAt.Ticks / 10:x}\"";
+    internal static string ETagOf(DateTime updatedAt) => $"\"{updatedAt.Ticks / 10:x}\"";
 
     /// <summary>Largest calendar object a PUT may carry.</summary>
     private const int MaxResourceBytes = 1024 * 1024;
@@ -893,13 +906,13 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
                 new XElement(D + "status", "HTTP/1.1 200 OK")));
 
     /// <summary>Depth header: 0 stays on the collection itself; anything else lists children.</summary>
-    private static int Depth(HttpContext ctx) => ctx.Request.Headers["Depth"].ToString() == "0" ? 0 : 1;
+    internal static int Depth(HttpContext ctx) => ctx.Request.Headers["Depth"].ToString() == "0" ? 0 : 1;
 
     /// <summary>
     /// Reads the PROPFIND body and returns the requested property names, or null for
     /// allprop / an empty body (meaning: return everything we know).
     /// </summary>
-    private static async Task<List<XName>?> ReadRequestedPropsAsync(HttpContext ctx)
+    internal static async Task<List<XName>?> ReadRequestedPropsAsync(HttpContext ctx)
     {
         if (ctx.Request.ContentLength is null or 0)
         {
@@ -921,7 +934,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     /// One multistatus response for a resource: requested props we know go in a 200
     /// propstat, requested props we don't in a 404 propstat (per RFC 4918 §9.1).
     /// </summary>
-    private static XElement BuildResponse(string href, List<XName>? requested, Dictionary<XName, object?> known)
+    internal static XElement BuildResponse(string href, List<XName>? requested, Dictionary<XName, object?> known)
     {
         var found = new XElement(D + "prop");
         var missing = new List<XName>();
@@ -962,12 +975,13 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         return response;
     }
 
-    private static IResult MultiStatus(params XElement[] responses)
+    internal static IResult MultiStatus(params XElement[] responses)
     {
         var doc = new XElement(D + "multistatus",
             new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "c", C.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "cs", CS.NamespaceName),
+            new XAttribute(XNamespace.Xmlns + "card", CR.NamespaceName),
             responses);
         return Results.Content(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + doc.ToString(SaveOptions.DisableFormatting),

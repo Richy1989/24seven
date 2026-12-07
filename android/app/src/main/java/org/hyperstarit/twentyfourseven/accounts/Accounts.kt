@@ -221,6 +221,7 @@ class Accounts(
             db.dav().deleteAccountResources(accountId)
             db.dav().deleteAccountCalendars(accountId)
             db.dav().deleteAccount(accountId)
+            db.contacts().forget(accountId)
             db.accountData().deleteAll(
                 accountId, db.accounts(), db.calendars(), db.categories(), db.events(), db.tasks(), db.outbox(), db.notices(), db.keptTasks(),
             )

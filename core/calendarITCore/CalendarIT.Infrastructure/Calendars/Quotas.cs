@@ -28,6 +28,10 @@ public sealed class QuotaOptions
 
     public int Categories { get; init; } = 200;
 
+    public int Contacts { get; init; } = 10_000;
+
+    public int AddressBooks { get; init; } = 20;
+
     public static QuotaOptions FromConfiguration(IConfiguration configuration) => new()
     {
         Events = Positive(configuration, "QUOTA_EVENTS", Default.Events),
@@ -35,6 +39,8 @@ public sealed class QuotaOptions
         Calendars = Positive(configuration, "QUOTA_CALENDARS", Default.Calendars),
         Subscriptions = Positive(configuration, "QUOTA_SUBSCRIPTIONS", Default.Subscriptions),
         Categories = Positive(configuration, "QUOTA_CATEGORIES", Default.Categories),
+        Contacts = Positive(configuration, "QUOTA_CONTACTS", Default.Contacts),
+        AddressBooks = Positive(configuration, "QUOTA_ADDRESS_BOOKS", Default.AddressBooks),
     };
 
     private static int Positive(IConfiguration configuration, string key, int fallback) =>
@@ -95,6 +101,24 @@ public static class Quotas
         if (!await CategoryFitsAsync(db, quotas, userId, 0, ct))
         {
             throw new QuotaExceededException($"An account can have up to {quotas.Categories} categories.");
+        }
+    }
+
+    public static async Task EnsureContactsAsync(AppDbContext db, QuotaOptions quotas, Guid userId, int adding, CancellationToken ct)
+    {
+        var count = await db.Contacts.CountAsync(c => c.AddressBook!.OwnerUserId == userId, ct);
+        if (count + adding > quotas.Contacts)
+        {
+            throw new QuotaExceededException(
+                $"Your account is at its limit of {quotas.Contacts:N0} contacts. Delete some you no longer need first.");
+        }
+    }
+
+    public static async Task EnsureAddressBooksAsync(AppDbContext db, QuotaOptions quotas, Guid userId, CancellationToken ct)
+    {
+        if (await db.AddressBooks.CountAsync(b => b.OwnerUserId == userId, ct) >= quotas.AddressBooks)
+        {
+            throw new QuotaExceededException($"An account can have up to {quotas.AddressBooks} address books.");
         }
     }
 }

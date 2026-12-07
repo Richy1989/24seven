@@ -175,6 +175,37 @@ polling query: they count back from the due time — 09:00 in the calendar's zon
 due — and are logged in `NotificationLog` under the stored due, so a moved due reminds again.
 They aren't synced as VALARMs (a phone would alarm twice).
 
+**Contacts** (`AddressBook`, `Contact`, `ContactService`, `/api/addressbooks`, `/api/contacts`;
+`Infrastructure/Contacts`): a contact **is its vCard** (`Contact.VCard`, 3.0 or 4.0 — a 2.1 card is
+decoded and upgraded to 3.0 on the way in); the other columns are copies for listing and
+duplicate checks. Own reader/writer (`VCardReader`/`VCardWriter`: unfolding, bare 2.1
+parameters, quoted-printable soft breaks, charsets, Windows-1252 files, nested AGENT cards
+dropped, never throws; values can't break a line). `ContactCard.Apply` writes only the fields
+whose value changed and keeps unchanged list items' properties (PREF, `itemN.X-ABLabel` groups),
+so X- properties, photos and groups a phone wrote survive a web edit; custom labels are written
+as Apple label groups, a birthday without a year as `--MMDD` (4.0) or `X-APPLE-OMIT-YEAR=1604`
+(3.0). Cards are ≤512 KB (`ContactRows.MaxVCardBytes`; an import drops a picture that is too large, `PhotosDropped`); pictures
+are served only when their bytes are PNG/JPEG/GIF/WebP (`ImageSignatures`), never fetched by
+URL. .vcf import: same UID in that address book → update, no UID → new unless an identical card
+(`ContentHash`, without UID/REV/PRODID) is there — no fuzzy matching. Deleted/moved contacts are
+recorded in `DeletedContacts` by `AppDbContext.SaveChanges` (for CardDAV/app sync, pruned after
+61 days); a save that changes nothing keeps `UpdatedAt` (the future ETag).
+**CardDAV** (`CalendarIT.CalDav/CardDavHandler`, RFC 6352): beside CalDAV on the same principal,
+login and `/dav` tree — `/.well-known/carddav` → `/dav/`, principal `addressbook-home-set` →
+`/dav/addressbooks/{id:N}/{name}`. A contact keeps the resource name its client chose
+(`Contact.ResourceName`, unique per book, stored unescaped; hrefs escape it; web/import contacts
+get `{UID}.vcf`), and UIDs stay unique per book (PUT of a UID under another name → 409
+`no-uid-conflict`). PUT keeps the client's REV, goes through `ContactRows.Prepare`/`Store`
+like the API; a card whose picture had to be dropped gets no ETag back (the client refetches).
+REPORTs: addressbook-multiget, addressbook-query (`CardFilter`: prop-filter/text-match,
+param-filters count as matches) and sync-collection over `DeletedContacts` with the CalDAV
+token rules. ETags/CTag/tokens reuse `CalDavHandler`'s internal helpers.
+Web: `ContactsPage.tsx` (own screen like Settings: `?contacts`, from the sidebar's Contacts button
+and the profile menu) — address books · list · contact; `lib/contacts.ts` holds the form mapping
+(an empty "shown as" lets the server derive FN, labels are sent back unchanged unless picked, so
+an untouched list isn't rewritten). Pictures are shrunk in the browser (`lib/shrinkImage.ts`,
+512 px JPEG ≤150 KB). Delete keeps the contact's .vcf for Undo, which re-imports it whole.
+
 **App sync API** (`/api/sync`, `/api/devices`; `Infrastructure/Sync`) — for the native Android app
 (24seven, `org.hyperstarit.twentyfourseven`, offline-first). Pull = paged delta by an opaque cursor (keyset on `(UpdatedAt, Id)`, never over the limit; same
 `UpdatedAt` + 2-min overlap + `DeletedResources` facts as CalDAV sync; tombstones carry
@@ -184,7 +215,13 @@ endpoint (`SyncOps`), creates take client-chosen ids (`Save*Request.Id`, `Client
 changes need `baseVersion` (µs `UpdatedAt`; the series' for any occurrence) → `conflict` when
 stale, the server copy wins. Within one push, later ops on the same series/task are judged by the
 base its first accepted op had (none after a create there), and each `ok` result returns
-`versions` (the touched things' new versions) for ops still queued on the device. Devices hold content-free push targets (UnifiedPush/FCM), kept apart
+`versions` (the touched things' new versions) for ops still queued on the device. Contacts are **opt-in per pull** (`GET /api/sync?contacts=true`): address books come whole,
+contacts as raw vCards (`SyncContactDto`) in a phase after tasks, ≤200 and ≤4 MB per page; the
+cursor (version 2, v1 still read) keeps a `ContactsSince` of its own, so a device that turns
+contacts on later gets them all once (`contactsReset` on every page of that listing) without the
+events again. Push: `contact.create/update/delete` (whole vCard, UID kept on update, `baseVersion`
+like tasks) and `addressbook.*` (last change wins), through `IContactService` like CardDAV PUT.
+Devices hold content-free push targets (UnifiedPush/FCM), kept apart
 from browser `PushSubscriptions` (the app alarms locally). Any new write path must keep bumping
 `UpdatedAt`, or the app never sees the change.
 

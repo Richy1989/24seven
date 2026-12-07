@@ -55,6 +55,7 @@ import org.hyperstarit.twentyfourseven.ui.editor.PickTime
 import androidx.core.net.toUri
 import org.hyperstarit.twentyfourseven.reminders.ReminderScheduler
 import org.hyperstarit.twentyfourseven.system.SystemCalendar
+import org.hyperstarit.twentyfourseven.system.SystemContacts
 import org.hyperstarit.twentyfourseven.ui.theme.AppearancePrefs
 import org.hyperstarit.twentyfourseven.ui.theme.BrandMark
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
@@ -75,6 +76,8 @@ class SettingsViewModel @Inject constructor(
     private val reminderPrefs: ReminderPrefs,
     private val reminders: ReminderScheduler,
     private val system: SystemCalendar,
+    private val contacts: SystemContacts,
+    private val scheduler: org.hyperstarit.twentyfourseven.sync.SyncScheduler,
     private val push: PushRegistrar,
 ) : ViewModel() {
     val theme = appearance.theme
@@ -103,6 +106,23 @@ class SettingsViewModel @Inject constructor(
                 system.sync()
             } else {
                 system.turnOff()
+            }
+        }
+    }
+
+    var inSystemContacts by mutableStateOf(contacts.active())
+        private set
+
+    /** On: after the contacts permission was granted — everything is pulled again, contacts with it.
+     *  Off: 24seven's contacts leave the phone. */
+    fun showInSystemContacts(on: Boolean) {
+        inSystemContacts = on
+        appScope.launch {
+            if (on) {
+                contacts.turnOn()
+                scheduler.requestNow()
+            } else {
+                contacts.turnOff()
             }
         }
     }
@@ -160,6 +180,9 @@ fun SettingsScreen(
     val pickIcs = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImport) }
     val askCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.all { it }) viewModel.showInSystemCalendar(true)
+    }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) viewModel.showInSystemContacts(true)
     }
 
     Scaffold(containerColor = Color.Transparent, bottomBar = bottomBar, topBar = { TopBar("Settings") }) { padding ->
@@ -249,6 +272,17 @@ fun SettingsScreen(
                         BrandSwitch(viewModel.inSystemCalendar, { on ->
                             if (on) askCalendar.launch(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR))
                             else viewModel.showInSystemCalendar(false)
+                        })
+                    },
+                )
+                Hairline(Modifier.padding(start = 66.dp))
+                SettingRow(
+                    Glyphs.users, "Show in phone's contacts",
+                    subtitle = "Your 24seven contacts appear in the Contacts app, dialer and messengers, and can be changed there.",
+                    trailing = {
+                        BrandSwitch(viewModel.inSystemContacts, { on ->
+                            if (on) askContacts.launch(arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS))
+                            else viewModel.showInSystemContacts(false)
                         })
                     },
                 )

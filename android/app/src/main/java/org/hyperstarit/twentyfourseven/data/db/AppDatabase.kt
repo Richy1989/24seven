@@ -16,10 +16,11 @@ import androidx.room.TypeConverters
         TaskEntity::class, TaskEdit::class, OutboxEntity::class, NoticeEntity::class,
         DavAccountEntity::class, DavCalendarEntity::class, DavResourceEntity::class,
         KeptTaskEntity::class,
+        AddressBookEntity::class, ContactEntity::class, ContactEdit::class,
     ],
-    version = 2,
-    // 2: kept_tasks (a new table: nothing existing changes).
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    // 2: kept_tasks; 3: address_books, contacts, contact_edits (new tables: nothing existing changes).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -34,4 +35,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun accountData(): AccountDataDao
     abstract fun dav(): DavDao
     abstract fun keptTasks(): KeptTaskDao
+    abstract fun contacts(): ContactDao
 }

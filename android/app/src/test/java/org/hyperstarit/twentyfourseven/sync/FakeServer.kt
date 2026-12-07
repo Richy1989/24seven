@@ -17,6 +17,8 @@ class FakeServer {
     val server = MockWebServer()
     val pushes = CopyOnWriteArrayList<JsonObject>()
     val pullCursors = CopyOnWriteArrayList<String?>()
+    /** Whether each pull asked for contacts. */
+    val pullContacts = CopyOnWriteArrayList<Boolean>()
     val logins = AtomicInteger()
     val refreshes = AtomicInteger()
     val deviceRegistrations = AtomicInteger()
@@ -82,6 +84,7 @@ class FakeServer {
                 }
                 "/api/sync" -> if (request.method == "GET") {
                     pullCursors += request.url.queryParameter("cursor")
+                    pullContacts += request.url.queryParameter("contacts") == "true"
                     response(200, if (pages.size > 1) pages.removeAt(0) else pages.first())
                 } else {
                     val body = json.parseToJsonElement(request.body!!.utf8()).jsonObject
@@ -122,8 +125,19 @@ class FakeServer {
         fun page(
             events: List<String> = emptyList(), tasks: List<String> = emptyList(), deletedEvents: List<String> = emptyList(),
             calendars: List<String> = listOf(calendar()), reset: Boolean = false, hasMore: Boolean = false, cursor: String = "c1",
+            books: List<String>? = null, contacts: List<String> = emptyList(), deletedContacts: List<String> = emptyList(),
+            contactsReset: Boolean = false,
         ) = """{"protocol":1,"reset":$reset,"cursor":"$cursor","hasMore":$hasMore,"calendars":[${calendars.joinToString(",")}],""" +
             """"categories":[],"events":[${events.joinToString(",")}],"tasks":[${tasks.joinToString(",")}],""" +
-            """"deleted":{"events":[${deletedEvents.joinToString(",") { "\"$it\"" }}],"tasks":[]}}"""
+            (if (books != null) """"addressBooks":[${books.joinToString(",")}],"contacts":[${contacts.joinToString(",")}],"contactsReset":$contactsReset,""" else "") +
+            """"deleted":{"events":[${deletedEvents.joinToString(",") { "\"$it\"" }}],"tasks":[],"contacts":[${deletedContacts.joinToString(",") { "\"$it\"" }}]}}"""
+
+        const val BOOK = "22222222-2222-2222-2222-222222222222"
+
+        fun book(id: String = BOOK, name: String = "Contacts") = """{"id":"$id","name":"$name","version":"1"}"""
+
+        /** A contact; its vCard as JSON-escaped text. */
+        fun contact(id: String, name: String, version: String = "30", book: String = BOOK) =
+            """{"id":"$id","addressBookId":"$book","vCard":"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:$id\r\nFN:$name\r\nX-KEEP:me\r\nEND:VCARD\r\n","version":"$version"}"""
     }
 }

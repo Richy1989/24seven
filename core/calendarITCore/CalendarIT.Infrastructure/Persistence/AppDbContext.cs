@@ -44,6 +44,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<Device> Devices => Set<Device>();
 
+    public DbSet<AddressBook> AddressBooks => Set<AddressBook>();
+
+    public DbSet<Contact> Contacts => Set<Contact>();
+
+    public DbSet<DeletedContact> DeletedContacts => Set<DeletedContact>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -227,6 +233,50 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasOne<Calendar>().WithMany().HasForeignKey(d => d.CalendarId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<AddressBook>(entity =>
+        {
+            entity.HasKey(b => b.Id);
+            entity.Property(b => b.Name).HasMaxLength(200).IsRequired();
+            entity.Property(b => b.Color).HasMaxLength(32);
+            entity.HasIndex(b => b.OwnerUserId);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(b => b.OwnerUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Contact>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Uid).HasMaxLength(255).IsRequired();
+            entity.Property(c => c.VCard).IsRequired();
+            entity.Property(c => c.Version).HasMaxLength(8).IsRequired();
+            entity.Property(c => c.FullName).HasMaxLength(500).IsRequired();
+            entity.Property(c => c.GivenName).HasMaxLength(200);
+            entity.Property(c => c.FamilyName).HasMaxLength(200);
+            entity.Property(c => c.Organization).HasMaxLength(300);
+            entity.Property(c => c.Email).HasMaxLength(320);
+            entity.Property(c => c.Phone).HasMaxLength(64);
+            entity.Property(c => c.ContentHash).HasMaxLength(64).IsRequired();
+            // A UID names one resource per address book (a CardDAV href is built from it).
+            entity.HasIndex(c => new { c.AddressBookId, c.Uid }).IsUnique();
+            entity.Property(c => c.ResourceName).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(c => new { c.AddressBookId, c.ResourceName }).IsUnique();
+            entity.HasIndex(c => new { c.AddressBookId, c.ContentHash });
+            entity.HasIndex(c => new { c.AddressBookId, c.UpdatedAt });
+            entity.HasOne(c => c.AddressBook)
+                .WithMany(b => b.Contacts)
+                .HasForeignKey(c => c.AddressBookId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<DeletedContact>(entity =>
+        {
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Uid).HasMaxLength(255).IsRequired();
+            entity.Property(d => d.ResourceName).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(d => new { d.AddressBookId, d.DeletedAtUtc });
+            // A deleted address book takes its records along: there is nothing left to sync.
+            entity.HasOne<AddressBook>().WithMany().HasForeignKey(d => d.AddressBookId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<Device>(entity =>
         {
             entity.HasKey(d => d.Id);
@@ -390,5 +440,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             }
         }
         DeletedResources.AddRange(gone);
+
+        // Contacts the same way: deleted, or moved to another address book.
+        var deletedBooks = ChangeTracker.Entries<AddressBook>()
+            .Where(b => b.State == EntityState.Deleted)
+            .Select(b => b.Entity.Id)
+            .ToHashSet();
+        foreach (var entry in ChangeTracker.Entries<Contact>())
+        {
+            var bookId = entry.Property(c => c.AddressBookId);
+            var left = entry.State == EntityState.Deleted
+                || (entry.State == EntityState.Modified && bookId.IsModified && bookId.OriginalValue != bookId.CurrentValue);
+            if (left && !deletedBooks.Contains(bookId.OriginalValue))
+            {
+                DeletedContacts.Add(new DeletedContact
+                {
+                    Id = Guid.NewGuid(),
+                    AddressBookId = bookId.OriginalValue,
+                    Uid = entry.Property(c => c.Uid).OriginalValue,
+                    ContactId = entry.Entity.Id,
+                    ResourceName = entry.Property(c => c.ResourceName).OriginalValue,
+                    DeletedAtUtc = now,
+                });
+            }
+        }
     }
 }

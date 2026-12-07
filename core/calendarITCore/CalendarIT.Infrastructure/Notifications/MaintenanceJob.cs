@@ -71,6 +71,10 @@ public sealed class MaintenanceJob(
             db.DeletedResources
                 .Where(d => d.DeletedAtUtc < nowUtc - TimeSpan.FromDays(61))
                 .ExecuteDeleteAsync(cancellationToken));
+        await StepAsync("deleted-contact records", () =>
+            db.DeletedContacts
+                .Where(d => d.DeletedAtUtc < nowUtc - TimeSpan.FromDays(61))
+                .ExecuteDeleteAsync(cancellationToken));
 
         // A snooze is over once it was due: its token lives two days, so nothing can move it again.
         await StepAsync("reminder snoozes", () =>

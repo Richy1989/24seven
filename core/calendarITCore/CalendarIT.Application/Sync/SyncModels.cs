@@ -11,6 +11,13 @@ namespace CalendarIT.Application.Sync;
 /// only). Changes from just before the cursor are sent again (late commits), so applying a page
 /// must be idempotent. With <see cref="Reset"/> the cursor wasn't usable: the pages that follow
 /// are a full listing, and whatever the client holds that isn't in them is gone.
+///
+/// Contacts come only when the pull asks for them (<c>contacts=true</c>): then
+/// <see cref="AddressBooks"/> is always whole (like calendars) and <see cref="Contacts"/> holds the
+/// contacts changed since the cursor's last listing with contacts. <see cref="ContactsReset"/>
+/// marks a listing whose contacts are complete — the first pull with contacts, after a reset, or
+/// after pulls without them: once it ends, contacts the client holds that weren't in it are gone.
+/// It is set on every page of such a listing.
 /// </summary>
 public sealed record SyncPullResponse(
     int Protocol,
@@ -21,10 +28,31 @@ public sealed record SyncPullResponse(
     IReadOnlyList<SyncCategoryDto> Categories,
     IReadOnlyList<SyncSeriesDto> Events,
     IReadOnlyList<SyncTaskDto> Tasks,
-    SyncDeletions Deleted);
+    SyncDeletions Deleted,
+    IReadOnlyList<SyncAddressBookDto>? AddressBooks = null,
+    IReadOnlyList<SyncContactDto>? Contacts = null,
+    bool ContactsReset = false);
 
-/// <summary>Ids of events (series or one-offs) and tasks that left the user's calendars.</summary>
-public sealed record SyncDeletions(IReadOnlyList<Guid> Events, IReadOnlyList<Guid> Tasks);
+/// <summary>Ids of events (series or one-offs), tasks and contacts that left the user's calendars
+/// and address books.</summary>
+public sealed record SyncDeletions(IReadOnlyList<Guid> Events, IReadOnlyList<Guid> Tasks, IReadOnlyList<Guid>? Contacts = null);
+
+public sealed record SyncAddressBookDto(Guid Id, string Name, string? Color, string Version);
+
+/// <summary>A contact: its whole vCard (3.0 or 4.0) as stored — the client reads the fields it
+/// shows and keeps the rest, as a CardDAV client does.</summary>
+public sealed record SyncContactDto(Guid Id, Guid AddressBookId, string VCard, string Version);
+
+/// <summary>Payload of <see cref="SyncOps.ContactCreate"/> and <see cref="SyncOps.ContactUpdate"/>:
+/// the whole vCard (one card; its UID is kept on an update) and, optionally, the address book it
+/// goes to (null on create: the first; on update: stays).</summary>
+public sealed class SyncContactData
+{
+    public Guid? AddressBookId { get; init; }
+
+    [Required]
+    public string VCard { get; init; } = string.Empty;
+}
 
 /// <summary>A calendar. <see cref="ReadOnly"/> marks a subscription: nothing in it can be changed.</summary>
 public sealed record SyncCalendarDto(
@@ -171,6 +199,23 @@ public static class SyncOps
     public const string CategoryCreate = "category.create";
     public const string CategoryUpdate = "category.update";
     public const string CategoryDelete = "category.delete";
+
+    /// <summary>Payload <see cref="SyncContactData"/>.</summary>
+    public const string ContactCreate = "contact.create";
+
+    /// <summary>Payload <see cref="SyncContactData"/>; needs <c>baseVersion</c>.</summary>
+    public const string ContactUpdate = "contact.update";
+
+    public const string ContactDelete = "contact.delete";
+
+    /// <summary>Payload <c>SaveAddressBookRequest</c> (name, color). Address books are, like
+    /// calendars, last-change-wins.</summary>
+    public const string AddressBookCreate = "addressbook.create";
+
+    public const string AddressBookUpdate = "addressbook.update";
+
+    /// <summary>Deletes the address book with its contacts.</summary>
+    public const string AddressBookDelete = "addressbook.delete";
 }
 
 /// <summary>Values of <see cref="SyncOpResult.Status"/>.</summary>
@@ -210,8 +255,9 @@ public sealed record SyncPushResponse(IReadOnlyList<SyncOpResult> Results);
 /// <summary>The app's delta sync.</summary>
 public interface ISyncService
 {
-    /// <summary>The next page of changes after <paramref name="cursor"/> (null: everything).</summary>
-    Task<SyncPullResponse> PullAsync(Guid userId, string? cursor, int limit, CancellationToken cancellationToken = default);
+    /// <summary>The next page of changes after <paramref name="cursor"/> (null: everything); with
+    /// <paramref name="includeContacts"/>, address books and contacts too.</summary>
+    Task<SyncPullResponse> PullAsync(Guid userId, string? cursor, int limit, CancellationToken cancellationToken = default, bool includeContacts = false);
 
     Task<SyncPushResponse> PushAsync(Guid userId, SyncPushRequest request, CancellationToken cancellationToken = default);
 }

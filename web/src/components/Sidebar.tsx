@@ -66,6 +66,7 @@ export default function Sidebar({
   onOnlyCat,
   onManageCalendars,
   onManageCategories,
+  onOpenContacts,
   isShown,
 }: {
   brand: ReactNode
@@ -87,6 +88,7 @@ export default function Sidebar({
   onOnlyCat: (id: string) => void
   onManageCalendars?: () => void
   onManageCategories?: () => void
+  onOpenContacts?: () => void
   /** Whether an appointment is shown in the grid (its calendar and category ticked). */
   isShown: (dto: EventDto) => boolean
 }) {
@@ -144,6 +146,15 @@ export default function Sidebar({
           </svg>
           Tasks
         </button>
+        {onOpenContacts && (
+          <button type="button" className="side-new side-tasks" onClick={onOpenContacts}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+            Contacts
+          </button>
+        )}
       </div>
 
       {/* Re-keyed per month, so it follows when the grid pages to another one. */}

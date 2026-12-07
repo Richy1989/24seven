@@ -35,6 +35,8 @@ public sealed class SettingsTests
 
         Assert.False(mail.IsConfigured);
         Assert.Equal(10, QuotaOptions.FromConfiguration(Config(("QUOTA_SUBSCRIPTIONS", ""))).Subscriptions);
+        Assert.Equal(10_000, QuotaOptions.FromConfiguration(Config(("QUOTA_CONTACTS", ""))).Contacts);
+        Assert.Equal(20, QuotaOptions.FromConfiguration(Config(("QUOTA_ADDRESS_BOOKS", ""))).AddressBooks);
     }
 
     [Fact]

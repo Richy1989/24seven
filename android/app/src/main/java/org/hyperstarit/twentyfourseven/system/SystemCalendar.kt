@@ -2,7 +2,6 @@ package org.hyperstarit.twentyfourseven.system
 
 import android.Manifest
 import android.accounts.Account
-import android.accounts.AccountManager
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.ContentValues
@@ -10,7 +9,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
-import android.os.Bundle
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -24,8 +22,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.CategoryEntity
@@ -44,12 +40,12 @@ class SystemCalendar(
     private val context: Context,
     private val db: AppDatabase,
     private val changes: LocalChanges,
+    private val systemAccounts: SystemAccounts,
 ) {
     private val mutex = Mutex()
-    private val prefs = context.getSharedPreferences("system_calendar", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val resolver: ContentResolver = context.contentResolver
-    private val accounts = AccountManager.get(context)
-    val accountType: String = context.getString(R.string.account_type)
+    val accountType: String get() = systemAccounts.accountType
 
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", false)
@@ -63,7 +59,7 @@ class SystemCalendar(
         withContext(Dispatchers.IO) {
             if (!enabled || !permitted()) return@withContext
             try {
-                for ((account, android) in ensureAccounts()) {
+                for ((account, android) in systemAccounts.ensure(CalendarContract.AUTHORITY)) {
                     importChanges(account, android)
                     export(account, android)
                 }
@@ -74,35 +70,16 @@ class SystemCalendar(
         }
     }
 
-    /** Turned off: the accounts go, and Android removes their calendars with them. */
+    /** Turned off: 24seven's calendars leave the system calendar (with the accounts, unless the
+     *  contacts still use them). */
     suspend fun turnOff() = mutex.withLock {
         enabled = false
-        withContext(Dispatchers.IO) { accounts.getAccountsByType(accountType).forEach { accounts.removeAccountExplicitly(it) } }
-    }
-
-    // ------------------------------------------------------------------ accounts
-
-    private suspend fun ensureAccounts(): List<Pair<AccountEntity, Account>> {
-        val ours = db.accounts().all()
-        val existing = accounts.getAccountsByType(accountType).associateBy { accounts.getUserData(it, KEY_ID) }
-        existing.filterKeys { id -> ours.none { it.id == id } }.values.forEach { accounts.removeAccountExplicitly(it) }
-        return ours.map { a ->
-            val android = existing[a.id] ?: Account(nameOf(a), accountType).also {
-                accounts.addAccountExplicitly(it, null, Bundle().apply { putString(KEY_ID, a.id) })
+        withContext(Dispatchers.IO) {
+            systemAccounts.stop(CalendarContract.AUTHORITY) { android ->
+                providerCalendars(android).values.forEach { resolver.delete(ContentUris(Calendars.CONTENT_URI.asSyncAdapter(android), it), null, null) }
             }
-            // Every run, not only at creation: an account made by a run that failed half-way gets them too.
-            if (ContentResolver.getIsSyncable(android, CalendarContract.AUTHORITY) != 1) {
-                ContentResolver.setIsSyncable(android, CalendarContract.AUTHORITY, 1)
-            }
-            if (!ContentResolver.getSyncAutomatically(android, CalendarContract.AUTHORITY)) {
-                ContentResolver.setSyncAutomatically(android, CalendarContract.AUTHORITY, true)
-            }
-            a to android
         }
     }
-
-    /** "me@example.com (cal.example.com)": unique, and what the user sees in other apps. */
-    private fun nameOf(a: AccountEntity) = "${a.username} (${a.server.toHttpUrlOrNull()?.host ?: a.server})"
 
     private fun Uri.asSyncAdapter(account: Account): Uri = buildUpon()
         .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
@@ -326,7 +303,8 @@ class SystemCalendar(
 
     companion object {
         private const val TAG = "SystemCalendar"
-        const val KEY_ID = "twentyfourseven_account_id"
+        const val KEY_ID = SystemAccounts.KEY_ID
+        const val PREFS = "system_calendar"
         private const val BATCH = 200
         private val DEFAULT_COLOR = 0xFF5B5BD6.toInt()
 

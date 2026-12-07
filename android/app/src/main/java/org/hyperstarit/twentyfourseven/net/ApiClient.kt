@@ -39,10 +39,11 @@ class ApiClient(private val http: OkHttpClient, private val json: Json) {
         send<Unit>(request(server, "api/auth/logout", null).post(body(RefreshTokenRequest(refreshToken))), null)
     }
 
-    suspend fun pull(server: HttpUrl, token: String, cursor: String?, limit: Int): SyncPullResponse {
+    suspend fun pull(server: HttpUrl, token: String, cursor: String?, limit: Int, contacts: Boolean = false): SyncPullResponse {
         val url = server.resolve("api/sync")!!.newBuilder()
             .apply { if (cursor != null) addQueryParameter("cursor", cursor) }
             .addQueryParameter("limit", limit.toString())
+            .apply { if (contacts) addQueryParameter("contacts", "true") }
             .build()
         return send(Request.Builder().url(url).header("Authorization", "Bearer $token").get(), serializer())
     }

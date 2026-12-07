@@ -14,6 +14,9 @@
     <!-- The system calendar (opt-in): other calendar apps see and edit 24seven's appointments. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- The system contacts (opt-in): the Contacts app, dialer and messengers see and edit 24seven's contacts. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <!-- Marks 24seven's accounts as syncing their calendars (normal permissions, granted at install). -->
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
@@ -96,6 +99,20 @@
             <meta-data
                 android:name="android.content.SyncAdapter"
                 android:resource="@xml/sync_calendar" />
+        </service>
+        <service
+            android:name=".system.ContactsSyncService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter" />
+            </intent-filter>
+            <meta-data
+                android:name="android.content.SyncAdapter"
+                android:resource="@xml/sync_contacts" />
+            <meta-data
+                android:name="android.provider.CONTACTS_STRUCTURE"
+                android:resource="@xml/contacts" />
         </service>
 
         <receiver

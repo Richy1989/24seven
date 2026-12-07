@@ -67,3 +67,26 @@ class CalendarSyncService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = adapter.syncAdapterBinder
 }
+
+/**
+ * Android runs this when another app changed 24seven's contacts (or someone pressed "sync" in the
+ * system settings): their changes come into 24seven, and go on to the server.
+ */
+@AndroidEntryPoint
+class ContactsSyncService : Service() {
+    @Inject lateinit var contacts: SystemContacts
+    @Inject lateinit var scheduler: SyncScheduler
+    private lateinit var adapter: AbstractThreadedSyncAdapter
+
+    override fun onCreate() {
+        super.onCreate()
+        adapter = object : AbstractThreadedSyncAdapter(this, true, false) {
+            override fun onPerformSync(account: Account, extras: Bundle, authority: String, provider: ContentProviderClient, syncResult: SyncResult) {
+                runBlocking { contacts.sync() }
+                scheduler.requestNow()
+            }
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = adapter.syncAdapterBinder
+}

@@ -103,6 +103,8 @@ public sealed class SyncChangeInterceptor(DeviceNotifier notifier) : SaveChanges
     {
         public HashSet<Guid> Users { get; } = [];
         public HashSet<Guid> Calendars { get; } = [];
+
+        public HashSet<Guid> AddressBooks { get; } = [];
     }
 
     private readonly ConditionalWeakTable<DbContext, Pending> _pending = [];
@@ -160,6 +162,13 @@ public sealed class SyncChangeInterceptor(DeviceNotifier notifier) : SaveChanges
                 case TaskItem t:
                     pending.Calendars.Add(t.CalendarId);
                     break;
+                case AddressBook b:
+                    pending.Users.Add(b.OwnerUserId);
+                    break;
+                case Contact c:
+                    pending.AddressBooks.Add(c.AddressBookId);
+                    pending.AddressBooks.Add(entry.Property(nameof(Contact.AddressBookId)).OriginalValue is Guid from ? from : c.AddressBookId);
+                    break;
             }
         }
     }
@@ -175,6 +184,11 @@ public sealed class SyncChangeInterceptor(DeviceNotifier notifier) : SaveChanges
         {
             var ids = pending.Calendars.ToList();
             pending.Users.UnionWith(context.Set<Calendar>().AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => c.OwnerUserId).ToList());
+        }
+        if (pending.AddressBooks.Count > 0)
+        {
+            var ids = pending.AddressBooks.ToList();
+            pending.Users.UnionWith(context.Set<AddressBook>().AsNoTracking().Where(b => ids.Contains(b.Id)).Select(b => b.OwnerUserId).ToList());
         }
         if (pending.Users.Count > 0)
         {

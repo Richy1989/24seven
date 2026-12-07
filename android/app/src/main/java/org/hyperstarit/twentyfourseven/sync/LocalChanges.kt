@@ -5,6 +5,8 @@ import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import org.hyperstarit.twentyfourseven.data.db.ContactData
+import org.hyperstarit.twentyfourseven.data.db.ContactEdit
 import org.hyperstarit.twentyfourseven.data.db.EventData
 import org.hyperstarit.twentyfourseven.data.db.EventEdit
 import org.hyperstarit.twentyfourseven.data.db.NoticeEntity
@@ -17,6 +19,7 @@ import org.hyperstarit.twentyfourseven.data.db.TaskEdit
 object EntityKind {
     const val EVENT = "event"
     const val TASK = "task"
+    const val CONTACT = "contact"
 }
 
 object Ops {
@@ -32,9 +35,13 @@ object Ops {
     const val TASK_UPDATE = "task.update"
     const val TASK_DONE = "task.done"
     const val TASK_DELETE = "task.delete"
+    const val CONTACT_CREATE = "contact.create"
+    const val CONTACT_UPDATE = "contact.update"
+    const val CONTACT_DELETE = "contact.delete"
 
-    val creates = setOf(EVENT_CREATE, TASK_CREATE)
-    val deletes = setOf(EVENT_DELETE, TASK_DELETE)
+    val creates = setOf(EVENT_CREATE, TASK_CREATE, CONTACT_CREATE)
+    val deletes = setOf(EVENT_DELETE, TASK_DELETE, CONTACT_DELETE)
+    val updates = setOf(EVENT_UPDATE, TASK_UPDATE, CONTACT_UPDATE)
 }
 
 /**
@@ -246,6 +253,45 @@ class LocalChanges(
         onQueued()
     }
 
+    // ---------------------------------------------------------------- contacts
+
+    /** A new contact (its whole vCard); returns its id. */
+    suspend fun createContact(contact: ContactData): String {
+        val id = contact.id.ifEmpty { UUID.randomUUID().toString() }
+        val row = contact.copy(id = id, version = null)
+        db.withTransaction {
+            db.contacts().putEdit(ContactEdit(row))
+            enqueue(row.accountId, Ops.CONTACT_CREATE, EntityKind.CONTACT, id, contactRequest(row))
+        }
+        onQueued()
+        return id
+    }
+
+    /** The contact's vCard (and address book) as edited. */
+    suspend fun updateContact(contact: ContactData) {
+        db.withTransaction {
+            val current = db.contacts().live(contact.accountId, contact.id) ?: return@withTransaction
+            val row = contact.copy(version = current.data.version)
+            db.contacts().putEdit(ContactEdit(row))
+            enqueue(contact.accountId, Ops.CONTACT_UPDATE, EntityKind.CONTACT, contact.id, contactRequest(row))
+        }
+        onQueued()
+    }
+
+    suspend fun deleteContact(accountId: String, id: String) {
+        db.withTransaction {
+            val current = db.contacts().live(accountId, id) ?: return@withTransaction
+            db.contacts().putEdit(ContactEdit(current.data, localDeleted = true))
+            enqueue(accountId, Ops.CONTACT_DELETE, EntityKind.CONTACT, id, null)
+        }
+        onQueued()
+    }
+
+    private fun contactRequest(c: ContactData) = kotlinx.serialization.json.buildJsonObject {
+        put("addressBookId", kotlinx.serialization.json.JsonPrimitive(c.addressBookId))
+        put("vCard", kotlinx.serialization.json.JsonPrimitive(c.vcard))
+    }
+
     // ---------------------------------------------------------------- notices
 
     /** "Apply mine anyway": the change the server refused as a conflict, again, on its version now. */
@@ -256,6 +302,7 @@ class LocalChanges(
             val data = notice.data?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) as JsonObject }
             val exists = when (notice.entityKind) {
                 EntityKind.EVENT -> db.events().server(notice.accountId, notice.entityId) != null
+                EntityKind.CONTACT -> db.contacts().server(notice.accountId, notice.entityId) != null
                 else -> db.tasks().server(notice.accountId, notice.entityId) != null
             }
             if (exists) enqueue(notice.accountId, op, notice.entityKind, notice.entityId, data)
@@ -276,7 +323,7 @@ class LocalChanges(
 
         if (last != null) {
             val lastIsCreate = last.op in Ops.creates
-            val isUpdate = op == Ops.EVENT_UPDATE || op == Ops.TASK_UPDATE
+            val isUpdate = op in Ops.updates
             when {
                 // An edit of something not sent yet: it is created as edited.
                 isUpdate && lastIsCreate -> {
@@ -303,6 +350,7 @@ class LocalChanges(
             op in Ops.creates -> null
             queued.isNotEmpty() -> queued.first().baseVersion
             kind == EntityKind.EVENT -> db.events().server(accountId, entityId)?.data?.version
+            kind == EntityKind.CONTACT -> db.contacts().server(accountId, entityId)?.data?.version
             else -> db.tasks().server(accountId, entityId)?.data?.version
         }
         db.outbox().insert(
@@ -315,11 +363,13 @@ class LocalChanges(
 
     /** A thing created and deleted before the server saw it leaves no trace. */
     private suspend fun dropEdit(accountId: String, kind: String, entityId: String) {
-        if (kind == EntityKind.EVENT) {
-            db.events().deleteEdit(accountId, entityId)
-            db.events().deleteOverrideEdits(accountId, entityId)
-        } else {
-            db.tasks().deleteEdit(accountId, entityId)
+        when (kind) {
+            EntityKind.EVENT -> {
+                db.events().deleteEdit(accountId, entityId)
+                db.events().deleteOverrideEdits(accountId, entityId)
+            }
+            EntityKind.CONTACT -> db.contacts().deleteEdit(accountId, entityId)
+            else -> db.tasks().deleteEdit(accountId, entityId)
         }
     }
 

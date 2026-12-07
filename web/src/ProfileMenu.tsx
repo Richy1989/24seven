@@ -9,6 +9,7 @@ export default function ProfileMenu({
   avatarUrl,
   pendingAccounts = 0,
   onOpenSettings,
+  onOpenContacts,
   onLogout,
 }: {
   email?: string | null
@@ -16,6 +17,7 @@ export default function ProfileMenu({
   /** For the admin: accounts waiting for activation (a badge, and a hint on Settings). */
   pendingAccounts?: number
   onOpenSettings: () => void
+  onOpenContacts?: () => void
   onLogout: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -50,6 +52,11 @@ export default function ProfileMenu({
           <div className="menu-backdrop" onMouseDown={() => setOpen(false)} />
           <div className="profile-menu" role="menu">
             {email && <div className="profile-menu-email">{email}</div>}
+            {onOpenContacts && (
+              <button className="ctx-item" role="menuitem" onClick={() => { setOpen(false); onOpenContacts() }}>
+                Contacts
+              </button>
+            )}
             <button className="ctx-item" role="menuitem" onClick={() => { setOpen(false); onOpenSettings() }}>
               Settings
               {pendingAccounts > 0 && (

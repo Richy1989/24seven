@@ -254,3 +254,36 @@ data class DavResourceEntity(
     /** A task's RELATED-TO (its parent's UID), resolved to a parentId once the parent is known. */
     val relatedUid: String? = null,
 )
+
+// ---------------------------------------------------------------- contacts
+
+/** An address book of a 24seven account: comes whole with every pull that carries contacts. */
+@Entity(tableName = "address_books", primaryKeys = ["accountId", "id"])
+data class AddressBookEntity(
+    val id: String,
+    val accountId: String,
+    val name: String,
+    val color: String?,
+    val sortOrder: Int,
+    val version: String,
+)
+
+/**
+ * A contact: its whole vCard, as the server keeps it. The app reads the fields it shows from it and
+ * writes edits over it, so what it doesn't understand (photos it can't show, X- properties, groups)
+ * goes back as it came.
+ */
+data class ContactData(
+    val id: String,
+    val accountId: String,
+    val addressBookId: String,
+    val vcard: String,
+    /** The server's version (null: never on the server). */
+    val version: String?,
+)
+
+@Entity(tableName = "contacts", primaryKeys = ["accountId", "id"], indices = [Index("accountId", "addressBookId")])
+data class ContactEntity(@Embedded val data: ContactData, @ColumnInfo(name = "localDeleted") val localDeleted: Boolean = false)
+
+@Entity(tableName = "contact_edits", primaryKeys = ["accountId", "id"])
+data class ContactEdit(@Embedded val data: ContactData, @ColumnInfo(name = "localDeleted") val localDeleted: Boolean = false)

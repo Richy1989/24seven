@@ -1,3 +1,5 @@
+using CalendarIT.Application.Contacts;
+using CalendarIT.Infrastructure.Contacts;
 using CalendarIT.Application.Sync;
 using CalendarIT.Infrastructure.Sync;
 using CalendarIT.Application.Auth;
@@ -105,6 +107,7 @@ public static class DependencyInjection
         services.AddScoped<IInternalInvitationDelivery, InternalInvitationDelivery>();
         services.AddScoped<ICalendarService, CalendarService>();
         services.AddScoped<ITaskService, TaskService>();
+        services.AddScoped<IContactService, ContactService>();
         services.AddSingleton<CalendarFeedFetcher>();
         services.AddScoped<CalendarSubscriptionService>();
         services.AddScoped<ICalendarSubscriptionService>(sp => sp.GetRequiredService<CalendarSubscriptionService>());

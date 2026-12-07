@@ -40,10 +40,22 @@ data class SyncPullResponse(
     val events: List<SyncSeriesDto>,
     val tasks: List<SyncTaskDto>,
     val deleted: SyncDeletions,
+    /** Only when the pull asked for contacts: then always whole. */
+    val addressBooks: List<SyncAddressBookDto>? = null,
+    val contacts: List<SyncContactDto>? = null,
+    /** This listing's contacts are complete: once it ends, contacts not in it are gone. */
+    val contactsReset: Boolean = false,
 )
 
 @Serializable
-data class SyncDeletions(val events: List<String>, val tasks: List<String>)
+data class SyncDeletions(val events: List<String>, val tasks: List<String>, val contacts: List<String>? = null)
+
+@Serializable
+data class SyncAddressBookDto(val id: String, val name: String, val color: String? = null, val version: String)
+
+/** A contact: its whole vCard as the server keeps it. */
+@Serializable
+data class SyncContactDto(val id: String, val addressBookId: String, val vCard: String, val version: String)
 
 @Serializable
 data class SyncCalendarDto(

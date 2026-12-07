@@ -17,6 +17,7 @@ import { formatTime } from './lib/dates'
 import SearchBar from './SearchBar'
 import ProfileMenu from './ProfileMenu'
 import SettingsPage from './SettingsPage'
+import ContactsPage from './ContactsPage'
 import BackupReminder from './components/BackupReminder'
 import Logo from './Logo'
 import { NARROW_QUERY, useMediaQuery } from './lib/useMediaQuery'
@@ -59,6 +60,15 @@ export default function App() {
     const section = new URLSearchParams(window.location.search).get('settings')
     return section === 'general' || section === 'calendars' || section === 'categories' || section === 'users' ? section : null
   })
+  // The contacts page instead of the calendar (?contacts in the address, so a reload stays there).
+  const [contactsOpen, setContactsOpen] = useState(() => new URLSearchParams(window.location.search).has('contacts'))
+  const openContacts = (open: boolean) => {
+    setContactsOpen(open)
+    const url = new URL(window.location.href)
+    if (open) url.searchParams.set('contacts', '')
+    else url.searchParams.delete('contacts')
+    window.history.replaceState(null, '', url)
+  }
   // A search pick sets this; CalendarView watches it and jumps to that day. The bumping
   // counter lets picking the same date twice re-trigger the navigation.
   const [focus, setFocus] = useState<{ date: string; n: number } | null>(null)
@@ -202,6 +212,14 @@ export default function App() {
     )
   }
 
+  if (contactsOpen) {
+    return (
+      <ThemeProvider serverAppearance={serverAppearance}>
+        <ContactsPage onBack={() => openContacts(false)} />
+      </ThemeProvider>
+    )
+  }
+
   // The header's pieces: their own bar on a phone, the calendar's toolbar on a desktop.
   const brand = (
     <div className="brand">
@@ -219,6 +237,7 @@ export default function App() {
       pendingAccounts={Number(profile?.pendingAccounts ?? 0)}
       // With accounts waiting, Settings opens where the admin deals with them.
       onOpenSettings={() => setSettingsSection(Number(profile?.pendingAccounts ?? 0) > 0 ? 'users' : 'general')}
+      onOpenContacts={() => openContacts(true)}
       onLogout={logout}
     />
   )
@@ -266,6 +285,7 @@ export default function App() {
               saveVisibleCategories(ids)
             }}
             onManageCategories={() => setSettingsSection('categories')}
+            onOpenContacts={() => openContacts(true)}
           />
         </section>
       </main>

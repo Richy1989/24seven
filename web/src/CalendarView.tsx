@@ -190,6 +190,7 @@ export default function CalendarView({
   visibleCategoryIds,
   onChangeVisibleCategories,
   onManageCategories,
+  onOpenContacts,
 }: {
   focus?: { date: string; n: number } | null
   /** On a desktop: the app's own header items, put in the calendar's toolbar (logo at the start;
@@ -211,6 +212,8 @@ export default function CalendarView({
   onChangeVisibleCategories?: (ids: string[] | null) => void
   /** Opens Settings → Categories ("Manage categories…"). */
   onManageCategories?: () => void
+  /** Opens the contacts page (the sidebar's Contacts button). */
+  onOpenContacts?: () => void
 }) {
   const queryClient = useQueryClient()
   // "list" is our own agenda panel, not a FullCalendar view: while active, FullCalendar
@@ -1360,6 +1363,7 @@ export default function CalendarView({
           onOnlyCat={(id) => onChangeVisibleCategories?.([id])}
           onManageCalendars={onManage}
           onManageCategories={onManageCategories}
+          onOpenContacts={onOpenContacts}
           isShown={isEventShown}
         />
       )}

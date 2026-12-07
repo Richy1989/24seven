@@ -2,6 +2,7 @@ using System.Text;
 using CalendarIT.Application.Calendars;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
+using CalendarIT.Infrastructure.Contacts;
 using CalendarIT.Infrastructure.Identity;
 using CalendarIT.Infrastructure.Persistence;
 using CalendarIT.Infrastructure.Sync;
@@ -59,7 +60,7 @@ public sealed class SyncPagingTests
             Db.SaveChanges();
             var clock = TimeProvider.System;
             Sync = new SyncService(Db, clock, new EventService(Db, clock, new FakeInvitationMailer(), new InternalInvitationDelivery(Db, clock)),
-                new TaskService(Db, clock), new CalendarService(Db, clock), new CategoryService(Db, clock), NullLogger<SyncService>.Instance);
+                new TaskService(Db, clock), new CalendarService(Db, clock), new CategoryService(Db, clock), new ContactService(Db, clock), NullLogger<SyncService>.Instance);
         }
 
         public async ValueTask DisposeAsync()

@@ -34,6 +34,7 @@ Drag across an open hour to book it. When plans move, drag the appointment to it
 - **Recurring appointments.** Schedule every other Friday or the second Tuesday of each month. Reschedule a single occurrence, all future occurrences or the whole series. Each event keeps its own time zone through daylight-saving changes.
 - **Shared plans.** Invite guests, track their replies and respond to invitations from the calendar. Connect your own mail account for invitations and email reminders, or choose a browser notification for a reminder.
 - **Your other calendars.** Toggle Work and Personal independently, subscribe to a holiday feed, or import and export `.ics` files (appointments and tasks). CalDAV lets other clients sync appointments and tasks with your server.
+- **Contacts.** Keep your address books next to your calendar: search, add and edit people, give them a picture, and import or export `.vcf` files from your phone, Google, Apple or Outlook (vCard 2.1, 3.0 and 4.0). CardDAV syncs them with your phone's contacts (DAVx⁵, iOS, Thunderbird) — the same server address and login as CalDAV.
 
 ## Android app
 

@@ -38,6 +38,10 @@ interface AccountDao {
     @Query("UPDATE accounts SET lastError = :error WHERE id = :id")
     suspend fun setError(id: String, error: String?)
 
+    /** The next pull lists everything again (contacts were turned on: they come whole). */
+    @Query("UPDATE accounts SET syncCursor = NULL WHERE kind = :kind")
+    suspend fun resetCursors(kind: String)
+
     @Query("UPDATE accounts SET certificateChanged = 1, lastError = :error WHERE id = :id")
     suspend fun setCertificateChanged(id: String, error: String)
 }
@@ -383,4 +387,86 @@ interface DavDao {
 
     @Query("DELETE FROM dav_accounts WHERE accountId = :accountId")
     suspend fun deleteAccount(accountId: String)
+}
+
+@Dao
+interface ContactDao {
+    @Query("SELECT * FROM address_books WHERE accountId = :accountId ORDER BY sortOrder")
+    suspend fun books(accountId: String): List<AddressBookEntity>
+
+    @Upsert
+    suspend fun upsertBooks(books: List<AddressBookEntity>)
+
+    @Query("DELETE FROM address_books WHERE accountId = :accountId AND id NOT IN (:keep)")
+    suspend fun deleteOtherBooks(accountId: String, keep: List<String>)
+
+    @Query("DELETE FROM address_books WHERE accountId = :accountId")
+    suspend fun deleteAccountBooks(accountId: String)
+
+    /** Every contact of the account as the user sees it: a pending edit over the server's copy. */
+    @Query(
+        "SELECT * FROM contacts c WHERE accountId = :accountId AND NOT EXISTS " +
+            "(SELECT 1 FROM contact_edits x WHERE x.accountId = c.accountId AND x.id = c.id) " +
+            "UNION ALL SELECT * FROM contact_edits WHERE accountId = :accountId AND localDeleted = 0",
+    )
+    suspend fun liveFor(accountId: String): List<ContactEntity>
+
+    @Query(
+        "SELECT * FROM contacts WHERE accountId = :accountId AND id = :id AND NOT EXISTS " +
+            "(SELECT 1 FROM contact_edits x WHERE x.accountId = :accountId AND x.id = :id) " +
+            "UNION ALL SELECT * FROM contact_edits WHERE accountId = :accountId AND id = :id AND localDeleted = 0",
+    )
+    suspend fun live(accountId: String, id: String): ContactEntity?
+
+    @Query("SELECT * FROM contacts WHERE accountId = :accountId AND id = :id")
+    suspend fun server(accountId: String, id: String): ContactEntity?
+
+    @Upsert
+    suspend fun upsert(contacts: List<ContactEntity>)
+
+    @Query("DELETE FROM contacts WHERE accountId = :accountId AND id IN (:ids)")
+    suspend fun deleteServer(accountId: String, ids: List<String>)
+
+    @Query("SELECT id FROM contacts WHERE accountId = :accountId")
+    suspend fun serverIds(accountId: String): List<String>
+
+    /** Contacts whose address book went. */
+    @Query(
+        "SELECT id FROM contacts c WHERE accountId = :accountId AND NOT EXISTS " +
+            "(SELECT 1 FROM address_books b WHERE b.accountId = c.accountId AND b.id = c.addressBookId)",
+    )
+    suspend fun orphans(accountId: String): List<String>
+
+    @Query("DELETE FROM contacts WHERE accountId = :accountId")
+    suspend fun deleteAccount(accountId: String)
+
+    @Query("SELECT * FROM contact_edits WHERE accountId = :accountId AND id = :id")
+    suspend fun edit(accountId: String, id: String): ContactEdit?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putEdit(edit: ContactEdit)
+
+    @Query("DELETE FROM contact_edits WHERE accountId = :accountId AND id = :id")
+    suspend fun deleteEdit(accountId: String, id: String)
+
+    @Query(
+        "DELETE FROM contact_edits WHERE accountId = :accountId AND NOT EXISTS (SELECT 1 FROM outbox o " +
+            "WHERE o.accountId = contact_edits.accountId AND o.entityKind = 'contact' AND o.entityId = contact_edits.id)",
+    )
+    suspend fun dropSettledEdits(accountId: String)
+
+    @Query("DELETE FROM contact_edits WHERE accountId = :accountId")
+    suspend fun deleteAccountEdits(accountId: String)
+
+    @Query("DELETE FROM outbox WHERE accountId = :accountId AND entityKind = 'contact'")
+    suspend fun deleteQueued(accountId: String)
+
+    /** All of an account's contacts go (contacts turned off on this phone, or the account removed).
+     *  Call it inside a transaction. */
+    suspend fun forget(accountId: String) {
+        deleteQueued(accountId)
+        deleteAccountEdits(accountId)
+        deleteAccount(accountId)
+        deleteAccountBooks(accountId)
+    }
 }

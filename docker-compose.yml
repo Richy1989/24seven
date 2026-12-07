@@ -90,7 +90,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}                          # optional, e.g. "24seven <noreply@example.com>"
       # optional (default 1200). Requests per account (per IP before sign-in) per minute,
       # beyond the auth limit above; 0 = off. QUOTA_EVENTS / _TASKS / _CALENDARS /
-      # _SUBSCRIPTIONS / _CATEGORIES cap what one account stores (see .env.example).
+      # _SUBSCRIPTIONS / _CATEGORIES / _CONTACTS / _ADDRESS_BOOKS cap what one account
+      # stores (see .env.example).
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-1200}
       # optional. Networks your proxy connects from (e.g. 172.16.0.0/12): only they are believed
       # about the client address. Unset = any direct peer (fine while only the proxy reaches us).
