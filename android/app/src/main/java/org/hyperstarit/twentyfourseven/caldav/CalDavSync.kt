@@ -56,18 +56,23 @@ class CalDavSync(
     private val clock: Clock,
     private val changes: LocalChanges,
     private val localZone: () -> ZoneId = { ZoneId.systemDefault() },
+    /** Whether contacts are synced to this phone (the user turned them on): only then are address books read. */
+    private val contactsOn: suspend () -> Boolean = { false },
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val cards = CardDavSync(db)
 
     suspend fun sync(account: AccountEntity) {
         val client = clients(account)
         val dav = db.dav().account(account.id) ?: throw IOException("This account isn't set up. Remove it and add it again.")
         push(account, client, dav)
         pull(account, client, dav)
+        if (contactsOn()) cards.pull(account, client, db.dav().account(account.id) ?: dav)
         db.withTransaction {
             db.events().dropSettledEdits(account.id)
             db.events().dropSettledOverrideEdits(account.id)
             db.tasks().dropSettledEdits(account.id)
+            db.contacts().dropSettledEdits(account.id)
         }
     }
 
@@ -96,7 +101,11 @@ class CalDavSync(
             if (ops.first().nextAttemptAt > clock.millis()) return
             val (kind, id) = key
             val outcome = try {
-                if (kind == EntityKind.EVENT) pushEvent(account, client, dav, id, ops) else pushTask(account, client, dav, id, ops)
+                when (kind) {
+                    EntityKind.EVENT -> pushEvent(account, client, dav, id, ops)
+                    EntityKind.CONTACT -> cards.push(account, client, id, ops).let { Outcome.Done }
+                    else -> pushTask(account, client, dav, id, ops)
+                }
             } catch (e: DavAuthException) {
                 throw e
             } catch (_: DavPreconditionException) {
@@ -133,10 +142,13 @@ class CalDavSync(
         val a = account.id
         val title = when (op.entityKind) {
             EntityKind.EVENT -> (db.events().edit(a, op.entityId)?.data ?: db.events().server(a, op.entityId)?.data)?.title
+            EntityKind.CONTACT -> (db.contacts().edit(a, op.entityId)?.data ?: db.contacts().server(a, op.entityId)?.data)
+                ?.let { org.hyperstarit.twentyfourseven.contacts.VCard.parse(it.vcard) }
+                ?.let { org.hyperstarit.twentyfourseven.contacts.ContactCard.read(it).fullName }
             else -> (db.tasks().edit(a, op.entityId)?.data ?: db.tasks().server(a, op.entityId)?.data)?.title
         } ?: "An item"
         // "Apply mine anyway" re-sends the last whole edit.
-        val retry = if (refused.retry) ops.lastOrNull { it.op == Ops.EVENT_UPDATE || it.op == Ops.TASK_UPDATE } else null
+        val retry = if (refused.retry) ops.lastOrNull { it.op == Ops.EVENT_UPDATE || it.op == Ops.TASK_UPDATE || it.op == Ops.CONTACT_UPDATE } else null
         // A refused split also takes back the new series it started.
         ops.filter { it.op == Ops.FOLLOWING_UPDATE }.mapNotNull { newSeriesId(it) }.forEach {
             db.events().deleteEdit(a, it)
@@ -327,44 +339,11 @@ class CalDavSync(
         val unchanged = stored != null && ((info.ctag != null && info.ctag == stored.ctag) || (info.syncToken != null && info.syncToken == stored.syncToken))
         if (unchanged) return false
 
-        var full: Boolean
-        val listed = LinkedHashMap<HttpUrl, String?>()
-        val deleted = ArrayList<HttpUrl>()
-        var token: String? = null
-        if (info.syncToken != null) {
-            var since = stored?.syncToken
-            full = since == null
-            var rounds = 0
-            while (true) {
-                val ms = try {
-                    client.syncCollection(info.url, since)
-                } catch (_: DavInvalidSyncTokenException) {
-                    if (since == null) throw IOException("The server refused to list the calendar.")
-                    since = null
-                    full = true
-                    listed.clear()
-                    deleted.clear()
-                    continue
-                }
-                var truncated = false
-                for (r in ms.responses) {
-                    if (r.url == info.url || r.url.encodedPath == info.url.encodedPath) {
-                        if (r.status == 507) truncated = true
-                        continue
-                    }
-                    if (r.status == 404 || r.status == 410) deleted += r.url
-                    else listed[r.url] = r.props.child(DavClient.DAV, "getetag")?.text
-                }
-                token = ms.syncToken
-                // A truncated answer continues from its token; one that doesn't move on is all there is.
-                if (!truncated || token == null || token == since || ++rounds >= 100) break
-                since = token
-            }
-        } else {
-            full = true
-            listed += client.etags(info.url)
-        }
-
+        val listing = client.changes(info.url, info.syncToken != null, stored?.syncToken)
+        val full = listing.full
+        val listed = listing.listed
+        val deleted = listing.deleted
+        val token = listing.token
         val known = db.dav().inCalendar(a, calendarId).associateBy { it.href }
         var tasks = false
         db.withTransaction {

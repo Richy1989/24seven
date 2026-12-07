@@ -278,7 +278,7 @@ fun SettingsScreen(
                 Hairline(Modifier.padding(start = 66.dp))
                 SettingRow(
                     Glyphs.users, "Show in phone's contacts",
-                    subtitle = "Your 24seven contacts appear in the Contacts app, dialer and messengers, and can be changed there.",
+                    subtitle = "Your accounts' contacts (24seven, or a CalDAV server's address books) appear in the Contacts app, dialer and messengers, and can be changed there.",
                     trailing = {
                         BrandSwitch(viewModel.inSystemContacts, { on ->
                             if (on) askContacts.launch(arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS))

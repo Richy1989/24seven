@@ -435,6 +435,15 @@ sync protocol), WorkManager (`SyncWorker`: every 15 min + after each change/app 
   rings them. Runs after every sync and local change, and when Android runs `CalendarSyncService`
   (another app changed something — Android schedules it, usually within a minute or two). Turning
   it off removes the Android accounts and with them their calendars. Tasks aren't there.
+- **System contacts** (`system/SystemContacts`, Settings switch "Show in phone's contacts", needs
+  READ/WRITE_CONTACTS, off by default): only while on are contacts pulled at all (24seven:
+  `?contacts=true`; turning on resets the cursors). Same Android account as the system calendar;
+  address book = group, contact = raw contact written as sync adapter (SOURCE_ID = id, SYNC1 =
+  book, SYNC2 = fingerprint, SYNC3 = picture as stored). Other apps' changes are written over the
+  vCard (changed fields only) and queued like any edit. CalDAV accounts get theirs from the same
+  server's CardDAV (`caldav/CardDavSync`, inside `CalDavSync`): home found once
+  (`DavAccountEntity.addressBookHomeUrl`, "" = none), books/cards in `dav_address_books`/`dav_cards`,
+  same listing as calendars (`caldav/Listing`), whole-vCard PUT `If-Match`, 412 → server wins.
 - **Instant updates (UnifiedPush, no Google)** (`push/`): one UnifiedPush registration per
   account (each server signs with its own VAPID key, fetched from `/api/push/public-key`); the
   distributor (e.g. ntfy) gives an endpoint + keys, stored in `PushPrefs` and sent with every

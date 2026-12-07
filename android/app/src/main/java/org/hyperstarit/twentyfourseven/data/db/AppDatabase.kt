@@ -17,10 +17,12 @@ import androidx.room.TypeConverters
         DavAccountEntity::class, DavCalendarEntity::class, DavResourceEntity::class,
         KeptTaskEntity::class,
         AddressBookEntity::class, ContactEntity::class, ContactEdit::class,
+        DavAddressBookEntity::class, DavCardEntity::class,
     ],
-    version = 3,
-    // 2: kept_tasks; 3: address_books, contacts, contact_edits (new tables: nothing existing changes).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    version = 4,
+    // 2: kept_tasks; 3: address_books, contacts, contact_edits (new tables: nothing existing changes);
+    // 4: dav_address_books, dav_cards, dav_accounts.addressBookHomeUrl (CardDAV for CalDAV accounts).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

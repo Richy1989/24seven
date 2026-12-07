@@ -21,9 +21,13 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     var supportsSync = true
     /** PUT answers without an ETag (as servers do when they changed what was sent). */
     var omitEtagOnPut = false
+    /** The principal names an address book home (CardDAV). */
+    var cardDav = true
 
     class Resource(var ics: String, var etag: String)
-    class Collection(val name: String, val components: List<String>, val color: String? = null, val readOnly: Boolean = false) {
+    class Collection(
+        val name: String, val components: List<String>, val color: String? = null, val readOnly: Boolean = false, val addressBook: Boolean = false,
+    ) {
         val resources = LinkedHashMap<String, Resource>()
     }
 
@@ -37,6 +41,11 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     @Synchronized
     fun addCalendar(path: String, name: String, vararg components: String, readOnly: Boolean = false) {
         collections[path] = Collection(name, components.toList(), "#FF0000FF", readOnly)
+    }
+
+    @Synchronized
+    fun addAddressBook(path: String, name: String, readOnly: Boolean = false) {
+        collections[path] = Collection(name, emptyList(), readOnly = readOnly, addressBook = true)
     }
 
     @Synchronized
@@ -100,7 +109,7 @@ class FakeCalDav(private val user: String = "me", private val password: String =
 
     private fun ms(inner: String, extra: String = "") = resp(
         207,
-        """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/">$inner$extra</d:multistatus>""",
+        """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/" xmlns:card="urn:ietf:params:xml:ns:carddav">$inner$extra</d:multistatus>""",
         "Content-Type" to "application/xml; charset=utf-8",
     )
 
@@ -109,12 +118,25 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     private fun ctag(path: String) = log.lastOrNull { it.second == path }?.first ?: 0
 
     private fun propfind(path: String, depth: String?, body: String): MockResponse = when {
-        path == "/" || path == "/.well-known/caldav" ->
+        path == "/" || path == "/.well-known/caldav" || path == "/.well-known/carddav" ->
             ms(ok(path, "<d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal><d:resourcetype><d:collection/></d:resourcetype>"))
         path == "/principals/me/" ->
-            ms(ok(path, "<c:calendar-home-set><d:href>/cal/me/</d:href></c:calendar-home-set><c:calendar-user-address-set><d:href>mailto:me@test</d:href><d:href>/principals/me/</d:href></c:calendar-user-address-set>"))
+            ms(ok(path, "<c:calendar-home-set><d:href>/cal/me/</d:href></c:calendar-home-set><c:calendar-user-address-set><d:href>mailto:me@test</d:href><d:href>/principals/me/</d:href></c:calendar-user-address-set>" +
+                (if (cardDav) "<card:addressbook-home-set><d:href>/card/me/</d:href></card:addressbook-home-set>" else "")))
+        path == "/card/me/" && cardDav -> ms(
+            ok(path, "<d:resourcetype><d:collection/></d:resourcetype>") + collections.entries.filter { it.value.addressBook }.joinToString("") { (p, c) ->
+                val privileges = if (c.readOnly) "<d:privilege><d:read/></d:privilege>" else "<d:privilege><d:read/></d:privilege><d:privilege><d:write/></d:privilege>"
+                ok(
+                    p,
+                    "<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>${c.name}</d:displayname>" +
+                        "<d:current-user-privilege-set>$privileges</d:current-user-privilege-set>" +
+                        "<cs:getctag>c${ctag(p)}</cs:getctag>" +
+                        (if (supportsSync) "<d:sync-token>tok-${ctag(p)}</d:sync-token>" else ""),
+                )
+            },
+        )
         path == "/cal/me/" -> ms(
-            ok(path, "<d:resourcetype><d:collection/></d:resourcetype>") + collections.entries.joinToString("") { (p, c) ->
+            ok(path, "<d:resourcetype><d:collection/></d:resourcetype>") + collections.entries.filter { !it.value.addressBook }.joinToString("") { (p, c) ->
                 val comps = c.components.joinToString("") { "<c:comp name=\"$it\"/>" }
                 val privileges = if (c.readOnly) "<d:privilege><d:read/></d:privilege>" else "<d:privilege><d:read/></d:privilege><d:privilege><d:write/></d:privilege>"
                 ok(
@@ -154,6 +176,7 @@ class FakeCalDav(private val user: String = "me", private val password: String =
             hrefs.joinToString("") { h ->
                 val res = c.resources[h.removePrefix(path)]
                 if (res == null) "<d:response><d:href>$h</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>"
+                else if (c.addressBook) ok(h, "<d:getetag>${res.etag}</d:getetag><card:address-data>${DavClient.xml(res.ics)}</card:address-data>")
                 else ok(h, "<d:getetag>${res.etag}</d:getetag><c:calendar-data>${DavClient.xml(res.ics)}</c:calendar-data>")
             },
         )

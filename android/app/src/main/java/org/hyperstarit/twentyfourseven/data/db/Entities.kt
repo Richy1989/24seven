@@ -218,6 +218,8 @@ data class DavAccountEntity(
     val homeUrl: String,
     /** The user's own addresses (calendar-user-address-set, mailto: dropped), one per line: who "me" is among guests. */
     val userAddresses: String,
+    /** Where the user's address books live (CardDAV addressbook-home-set); "" = the server has none, null = not looked yet. */
+    @ColumnInfo(defaultValue = "NULL") val addressBookHomeUrl: String? = null,
 )
 
 /** A CalDAV collection behind a [CalendarEntity] (whose id is the collection's path). */
@@ -253,6 +255,26 @@ data class DavResourceEntity(
     val ics: String,
     /** A task's RELATED-TO (its parent's UID), resolved to a parentId once the parent is known. */
     val relatedUid: String? = null,
+)
+
+/** A CardDAV address book behind an [AddressBookEntity] (whose id is the collection's path). */
+@Entity(tableName = "dav_address_books", primaryKeys = ["accountId", "addressBookId"])
+data class DavAddressBookEntity(
+    val accountId: String,
+    val addressBookId: String,
+    val href: String,
+    val syncToken: String?,
+    val ctag: String?,
+)
+
+/** One vCard resource on a CardDAV server, behind a contact (whose vCard is the text). */
+@Entity(tableName = "dav_cards", primaryKeys = ["accountId", "contactId"], indices = [Index("accountId", "href")])
+data class DavCardEntity(
+    val accountId: String,
+    val contactId: String,
+    val addressBookId: String,
+    val href: String,
+    val etag: String?,
 )
 
 // ---------------------------------------------------------------- contacts

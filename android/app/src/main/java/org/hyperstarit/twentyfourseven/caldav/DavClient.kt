@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -71,6 +72,14 @@ data class DavCalendarInfo(
     val timeZone: String?,
 )
 
+data class DavAddressBookInfo(
+    val url: HttpUrl,
+    val name: String?,
+    val readOnly: Boolean,
+    val ctag: String?,
+    val syncToken: String?,
+)
+
 data class Discovery(val principal: HttpUrl?, val home: HttpUrl, val addresses: List<String>)
 
 /**
@@ -128,6 +137,53 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         return Discovery(principal, home ?: throw DavHttpException(404, "No calendars found at this address."), addresses.distinct())
     }
 
+    /**
+     * Where the user's address books are (CardDAV, RFC 6352): the principal's addressbook-home-set,
+     * else that of the principal /.well-known/carddav leads to. Null when the server has none.
+     */
+    suspend fun discoverAddressBooks(start: HttpUrl, principal: HttpUrl?): HttpUrl? {
+        val principals = buildList {
+            principal?.let(::add)
+            // A CalDAV principal may not name it: the CardDAV entry point may lead to another one.
+            start.resolve("/.well-known/carddav")?.let { wellKnown ->
+                val r = runCatching { propfind(wellKnown, 0, listOf(DAV to "current-user-principal")).responses.firstOrNull() }
+                    .getOrElse { e -> if (e is DavAuthException) throw e; null }
+                r?.props?.child(DAV, "current-user-principal")?.child(DAV, "href")?.text?.let { r.url.resolve(it) }?.let(::add)
+            }
+        }.distinct()
+        for (p in principals) {
+            val r = runCatching { propfind(p, 0, listOf(CARDDAV to "addressbook-home-set")).responses.firstOrNull() }
+                .getOrElse { e -> if (e is DavAuthException) throw e; null }
+            r?.props?.child(CARDDAV, "addressbook-home-set")?.child(DAV, "href")?.text?.let { r.url.resolve(it) }?.let { return it }
+        }
+        return null
+    }
+
+    suspend fun addressBooks(home: HttpUrl): List<DavAddressBookInfo> {
+        val ms = propfind(
+            home, 1,
+            listOf(DAV to "resourcetype", DAV to "displayname", DAV to "current-user-privilege-set", CS to "getctag", DAV to "sync-token"),
+        )
+        return ms.responses.mapNotNull { r ->
+            val type = r.props.child(DAV, "resourcetype") ?: return@mapNotNull null
+            if (!type.has(CARDDAV, "addressbook") || r.status?.let { it !in 200..299 } == true) return@mapNotNull null
+            DavAddressBookInfo(
+                url = r.url,
+                name = r.props.child(DAV, "displayname")?.text?.takeIf { it.isNotEmpty() },
+                readOnly = !writable(r.props),
+                ctag = r.props.child(CS, "getctag")?.text?.takeIf { it.isNotEmpty() },
+                syncToken = r.props.child(DAV, "sync-token")?.text?.takeIf { it.isNotEmpty() },
+            )
+        }
+    }
+
+    private fun writable(props: XNode): Boolean {
+        val privileges = props.child(DAV, "current-user-privilege-set") ?: return true
+        return privileges.all(DAV, "privilege").any { p ->
+            p.has(DAV, "write") || p.has(DAV, "write-content") || p.has(DAV, "all") || p.has(DAV, "bind")
+        }
+    }
+
     suspend fun calendars(home: HttpUrl): List<DavCalendarInfo> {
         val ms = propfind(
             home, 1,
@@ -142,10 +198,6 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
             if (!type.has(CALDAV, "calendar") || r.status?.let { it !in 200..299 } == true) return@mapNotNull null
             val comps = r.props.child(CALDAV, "supported-calendar-component-set")?.all(CALDAV, "comp")
             val names = comps?.mapNotNull { c -> c.attrs["name"]?.uppercase() }
-            val privileges = r.props.child(DAV, "current-user-privilege-set")
-            val writable = privileges == null || privileges.all(DAV, "privilege").any { p ->
-                p.has(DAV, "write") || p.has(DAV, "write-content") || p.has(DAV, "all") || p.has(DAV, "bind")
-            }
             DavCalendarInfo(
                 url = r.url,
                 name = r.props.child(DAV, "displayname")?.text?.takeIf { it.isNotEmpty() },
@@ -153,7 +205,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
                 order = r.props.child(APPLE, "calendar-order")?.text?.toIntOrNull(),
                 events = names == null || names.isEmpty() || "VEVENT" in names,
                 tasks = names == null || names.isEmpty() || "VTODO" in names,
-                readOnly = !writable,
+                readOnly = !writable(r.props),
                 ctag = r.props.child(CS, "getctag")?.text?.takeIf { it.isNotEmpty() },
                 syncToken = r.props.child(DAV, "sync-token")?.text?.takeIf { it.isNotEmpty() },
                 timeZone = r.props.child(CALDAV, "calendar-timezone")?.text?.let(::tzidOf),
@@ -191,11 +243,20 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         return report(calendar, 1, body).responses.map { it to it.props.child(CALDAV, "calendar-data")?.text }
     }
 
+    /** The vCards at [urls], with their ETags (addressbook-multiget). */
+    suspend fun cardMultiget(book: HttpUrl, urls: List<HttpUrl>): List<Pair<DavResponse, String?>> {
+        val hrefs = urls.joinToString("") { "<d:href>${xml(it.encodedPath)}</d:href>" }
+        val body = """<?xml version="1.0" encoding="utf-8"?>""" +
+            """<card:addressbook-multiget xmlns:d="DAV:" xmlns:card="$CARDDAV">""" +
+            """<d:prop><d:getetag/><card:address-data/></d:prop>$hrefs</card:addressbook-multiget>"""
+        return report(book, 1, body).responses.map { it to it.props.child(CARDDAV, "address-data")?.text }
+    }
+
     // ---------------------------------------------------------------- writing
 
-    /** Writes [ics] at [url]; the new ETag when the server tells it (null = read it again). */
-    suspend fun put(url: HttpUrl, ics: String, ifMatch: String?, create: Boolean): String? {
-        val request = Request.Builder().url(url).put(ics.toRequestBody(ICS))
+    /** Writes [ics] (a vCard with [type] [VCARD]) at [url]; the new ETag when the server tells it (null = read it again). */
+    suspend fun put(url: HttpUrl, ics: String, ifMatch: String?, create: Boolean, type: MediaType = ICS): String? {
+        val request = Request.Builder().url(url).put(ics.toRequestBody(type))
             .apply {
                 if (create) header("If-None-Match", "*")
                 else if (ifMatch != null) header("If-Match", ifMatch)
@@ -223,9 +284,9 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
     // ---------------------------------------------------------------- plumbing
 
     suspend fun propfind(url: HttpUrl, depth: Int, props: List<Pair<String, String>>): Multistatus {
-        val prefixes = mapOf(DAV to "d", CALDAV to "c", CS to "cs", APPLE to "a")
+        val prefixes = mapOf(DAV to "d", CALDAV to "c", CS to "cs", APPLE to "a", CARDDAV to "card")
         val body = buildString {
-            append("""<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="$CALDAV" xmlns:cs="$CS" xmlns:a="$APPLE"><d:prop>""")
+            append("""<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="$CALDAV" xmlns:cs="$CS" xmlns:a="$APPLE" xmlns:card="$CARDDAV"><d:prop>""")
             for ((ns, name) in props) append('<').append(prefixes.getValue(ns)).append(':').append(name).append("/>")
             append("</d:prop></d:propfind>")
         }
@@ -269,9 +330,11 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         const val CALDAV = "urn:ietf:params:xml:ns:caldav"
         const val CS = "http://calendarserver.org/ns/"
         const val APPLE = "http://apple.com/ns/ical/"
+        const val CARDDAV = "urn:ietf:params:xml:ns:carddav"
         private const val MAX_RESPONSE = 32L * 1024 * 1024
         private val XML = "application/xml; charset=utf-8".toMediaType()
         private val ICS = "text/calendar; charset=utf-8".toMediaType()
+        val VCARD = "text/vcard; charset=utf-8".toMediaType()
 
         fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 

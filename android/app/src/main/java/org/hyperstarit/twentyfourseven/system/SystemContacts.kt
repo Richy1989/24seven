@@ -40,7 +40,7 @@ import org.hyperstarit.twentyfourseven.data.db.ContactData
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 
 /**
- * Shows 24seven's contacts in the phone's own contacts store, where the Contacts app, the dialer
+ * Shows the accounts' contacts (24seven, or a CalDAV account's CardDAV address books) in the phone's own contacts store, where the Contacts app, the dialer
  * and messengers see and edit them. Each 24seven account is the Android account the system
  * calendar uses too ([SystemAccounts]); each address book is a group of it; each contact a raw
  * contact written as its sync adapter.
@@ -72,7 +72,8 @@ class SystemContacts(
     /** On and allowed: only then are contacts synced to the phone at all. */
     fun active(): Boolean = enabled && permitted()
 
-    /** Turned on: the next pull of every 24seven account lists everything, contacts included. */
+    /** Turned on: the next pull of every 24seven account lists everything, contacts included
+     *  (CalDAV accounts read their address books whole: nothing of them was kept while off). */
     suspend fun turnOn() {
         enabled = true
         db.accounts().resetCursors(AccountKind.CALENDARIT)
@@ -96,8 +97,7 @@ class SystemContacts(
             if (!active()) return@withContext
             try {
                 for ((account, android) in systemAccounts.ensure(ContactsContract.AUTHORITY)) {
-                    if (account.kind != AccountKind.CALENDARIT) continue
-                    if (db.contacts().books(account.id).isEmpty()) continue // nothing pulled yet
+                    if (db.contacts().books(account.id).isEmpty()) continue // nothing pulled yet (or a server without address books)
                     showUngrouped(android)
                     val groups = syncGroups(account, android)
                     importChanges(account, android, groups)

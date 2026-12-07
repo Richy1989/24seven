@@ -387,6 +387,41 @@ interface DavDao {
 
     @Query("DELETE FROM dav_accounts WHERE accountId = :accountId")
     suspend fun deleteAccount(accountId: String)
+
+    @Query("UPDATE dav_accounts SET addressBookHomeUrl = :home WHERE accountId = :accountId")
+    suspend fun setAddressBookHome(accountId: String, home: String?)
+
+    // CardDAV
+
+    @Query("SELECT * FROM dav_address_books WHERE accountId = :accountId")
+    suspend fun addressBooks(accountId: String): List<DavAddressBookEntity>
+
+    @Upsert
+    suspend fun putAddressBooks(books: List<DavAddressBookEntity>)
+
+    @Query("UPDATE dav_address_books SET syncToken = :token, ctag = :ctag WHERE accountId = :accountId AND addressBookId = :addressBookId")
+    suspend fun setAddressBookSynced(accountId: String, addressBookId: String, token: String?, ctag: String?)
+
+    @Query("DELETE FROM dav_address_books WHERE accountId = :accountId AND addressBookId NOT IN (:keep)")
+    suspend fun deleteOtherAddressBooks(accountId: String, keep: List<String>)
+
+    @Query("DELETE FROM dav_cards WHERE accountId = :accountId AND addressBookId NOT IN (:keep)")
+    suspend fun deleteCardsOutside(accountId: String, keep: List<String>)
+
+    @Query("SELECT * FROM dav_cards WHERE accountId = :accountId AND contactId = :contactId")
+    suspend fun card(accountId: String, contactId: String): DavCardEntity?
+
+    @Query("SELECT * FROM dav_cards WHERE accountId = :accountId AND href = :href")
+    suspend fun cardByHref(accountId: String, href: String): DavCardEntity?
+
+    @Query("SELECT * FROM dav_cards WHERE accountId = :accountId AND addressBookId = :addressBookId")
+    suspend fun cardsIn(accountId: String, addressBookId: String): List<DavCardEntity>
+
+    @Upsert
+    suspend fun putCard(card: DavCardEntity)
+
+    @Query("DELETE FROM dav_cards WHERE accountId = :accountId AND contactId = :contactId")
+    suspend fun deleteCard(accountId: String, contactId: String)
 }
 
 @Dao
@@ -461,6 +496,12 @@ interface ContactDao {
     @Query("DELETE FROM outbox WHERE accountId = :accountId AND entityKind = 'contact'")
     suspend fun deleteQueued(accountId: String)
 
+    @Query("DELETE FROM dav_cards WHERE accountId = :accountId")
+    suspend fun deleteDavCards(accountId: String)
+
+    @Query("DELETE FROM dav_address_books WHERE accountId = :accountId")
+    suspend fun deleteDavAddressBooks(accountId: String)
+
     /** All of an account's contacts go (contacts turned off on this phone, or the account removed).
      *  Call it inside a transaction. */
     suspend fun forget(accountId: String) {
@@ -468,5 +509,8 @@ interface ContactDao {
         deleteAccountEdits(accountId)
         deleteAccount(accountId)
         deleteAccountBooks(accountId)
+        // A CardDAV account lists everything again next time.
+        deleteDavCards(accountId)
+        deleteDavAddressBooks(accountId)
     }
 }

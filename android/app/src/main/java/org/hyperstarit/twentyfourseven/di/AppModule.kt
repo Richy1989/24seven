@@ -167,8 +167,10 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun calDavSync(db: AppDatabase, accounts: Accounts, clock: Clock, changes: LocalChanges) =
-        org.hyperstarit.twentyfourseven.caldav.CalDavSync(db, { accounts.dav(it) }, clock, changes)
+    fun calDavSync(
+        db: AppDatabase, accounts: Accounts, clock: Clock, changes: LocalChanges,
+        contacts: dagger.Lazy<org.hyperstarit.twentyfourseven.system.SystemContacts>,
+    ) = org.hyperstarit.twentyfourseven.caldav.CalDavSync(db, { accounts.dav(it) }, clock, changes, contactsOn = { contacts.get().active() })
 
     @Provides
     @Singleton
