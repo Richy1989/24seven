@@ -16,7 +16,7 @@
 # (.github/dependabot.yml). Bump all FROM lines of an image together.
 
 # ---- 1. Build the React SPA (the committed OpenAPI client means no backend is needed here) ----
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS web
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
 WORKDIR /src
 # Static assets (favicon/logo) live in the repo-root public/ — Vite's publicDir is ../public.
 COPY public/ ./public/
@@ -28,7 +28,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---- 2. Publish the .NET API ----
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS api
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS api
 # Release version (git tag, e.g. 0.2.0) and commit sha, injected by the build script. A local
 # `docker build` without args produces an honest "0.0.0-dev".
 ARG VERSION=0.0.0-dev
@@ -43,7 +43,7 @@ RUN INFOVERSION="$VERSION"; [ -n "$COMMIT" ] && INFOVERSION="$VERSION+$COMMIT"; 
       /p:Version="$VERSION" /p:InformationalVersion="$INFOVERSION"
 
 # ---- 3a. Bundle: nginx + API in one container (published image, Unraid) ----
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS bundle
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS bundle
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nginx \
  && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
@@ -77,7 +77,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 ENTRYPOINT ["/entrypoint.sh"]
 
 # ---- 3b. Runtime (default): the .NET app serves API + SPA on :8080 (docker-compose.yml) ----
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS runtime
 WORKDIR /app
 COPY --from=api /app/publish ./
 # The API serves the SPA from wwwroot.
