@@ -48,7 +48,7 @@ public static class VCardReader
         var cards = new List<VCardDocument>();
         VCardDocument? card = null;
         var depth = 0;
-        foreach (var line in LogicalLines(text))
+        foreach (var line in LogicalLines(SafeText.Clean(text)))
         {
             if (ParseLine(line) is not { } property)
             {
@@ -338,7 +338,7 @@ public static class VCardReader
         {
             encoding = Encoding.UTF8;
         }
-        return encoding.GetString(bytes.ToArray());
+        return SafeText.Clean(encoding.GetString(bytes.ToArray()));
     }
 }
 

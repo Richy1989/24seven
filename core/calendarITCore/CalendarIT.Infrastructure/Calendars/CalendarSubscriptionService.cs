@@ -266,7 +266,7 @@ public sealed class CalendarSubscriptionService(
     {
         try
         {
-            return ICalCalendar.Load(ics);
+            return ICalCalendar.Load(SafeText.Clean(ics));
         }
         catch (Exception)
         {

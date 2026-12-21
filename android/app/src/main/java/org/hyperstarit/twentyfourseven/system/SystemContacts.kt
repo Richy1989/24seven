@@ -73,10 +73,11 @@ class SystemContacts(
     fun active(): Boolean = enabled && permitted()
 
     /** Turned on: the next pull of every 24seven account lists everything, contacts included
-     *  (CalDAV accounts read their address books whole: nothing of them was kept while off). */
+     *  (CalDAV accounts read their address books whole: nothing of them was kept while off), and one without any is asked again. */
     suspend fun turnOn() {
         enabled = true
         db.accounts().resetCursors(AccountKind.CALENDARIT)
+        db.dav().forgetMissingAddressBookHomes()
     }
 
     /** Turned off: 24seven's contacts leave the phone — the store's copy and the app's own. */

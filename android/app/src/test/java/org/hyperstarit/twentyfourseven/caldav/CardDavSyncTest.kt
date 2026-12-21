@@ -124,6 +124,32 @@ class CardDavSyncTest {
     }
 
     @Test
+    fun aServerThatCouldntAnswer_IsAskedAgain() = runBlocking {
+        fake.put("/card/me/family/", "anna.vcf", card("anna", "Anna"))
+        fake.cardDavDown = true
+        val account = add()
+        assertTrue(runner.syncAll()) // the calendars are synced all the same
+        assertEquals(listOf("Personal"), db.calendars().forAccount(account.id).map { it.name })
+        assertNull(db.dav().account(account.id)!!.addressBookHomeUrl)
+
+        fake.cardDavDown = false
+        assertTrue(runner.syncAll())
+        assertEquals(listOf("Anna"), live(account).map(::nameOf))
+    }
+
+    @Test
+    fun aServerThatGotCardDavLater_IsAskedAgain_WhenContactsAreTurnedOn() = runBlocking {
+        fake.put("/card/me/family/", "anna.vcf", card("anna", "Anna"))
+        fake.cardDav = false
+        val account = add()
+        runner.syncAll()
+        fake.cardDav = true
+        db.dav().forgetMissingAddressBookHomes()
+        assertTrue(runner.syncAll())
+        assertEquals(listOf("Anna"), live(account).map(::nameOf))
+    }
+
+    @Test
     fun anEdit_IsPutOnTheVersionEdited_AndKeepsWhatTheAppDoesntKnow() = runBlocking {
         fake.put("/card/me/family/", "anna.vcf", card("anna", "Anna"))
         val account = add()

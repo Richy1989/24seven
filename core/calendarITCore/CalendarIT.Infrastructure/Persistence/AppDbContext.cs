@@ -372,14 +372,44 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        CleanText();
         RecordDeletedResources();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        CleanText();
         RecordDeletedResources();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// Drops characters no database, XML answer or phone can take (<see cref="SafeText"/>) from
+    /// everything about to be written — here, so no write path can forget it: one such character
+    /// fails the whole save on Postgres, and SQLite wouldn't tell.
+    /// </summary>
+    private void CleanText()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+            foreach (var property in entry.Properties)
+            {
+                if (property.CurrentValue is string text && !property.Metadata.IsPrimaryKey()
+                    && (entry.State == EntityState.Added || property.IsModified))
+                {
+                    var clean = SafeText.Clean(text);
+                    if (!ReferenceEquals(clean, text))
+                    {
+                        property.CurrentValue = clean;
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>

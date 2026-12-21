@@ -23,6 +23,8 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     var omitEtagOnPut = false
     /** The principal names an address book home (CardDAV). */
     var cardDav = true
+    /** Asking for the address book home fails with a 503. */
+    var cardDavDown = false
 
     class Resource(var ics: String, var etag: String)
     class Collection(
@@ -118,6 +120,7 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     private fun ctag(path: String) = log.lastOrNull { it.second == path }?.first ?: 0
 
     private fun propfind(path: String, depth: String?, body: String): MockResponse = when {
+        cardDavDown && (path == "/.well-known/carddav" || body.contains("addressbook-home-set")) -> resp(503, "")
         path == "/" || path == "/.well-known/caldav" || path == "/.well-known/carddav" ->
             ms(ok(path, "<d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal><d:resourcetype><d:collection/></d:resourcetype>"))
         path == "/principals/me/" ->

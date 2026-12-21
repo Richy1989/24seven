@@ -139,23 +139,33 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
 
     /**
      * Where the user's address books are (CardDAV, RFC 6352): the principal's addressbook-home-set,
-     * else that of the principal /.well-known/carddav leads to. Null when the server has none.
+     * else that of the principal /.well-known/carddav leads to. Null when the server has none;
+     * throws when it couldn't be asked (offline, a server error) — that is no answer to keep.
      */
     suspend fun discoverAddressBooks(start: HttpUrl, principal: HttpUrl?): HttpUrl? {
+        var unanswered: IOException? = null
+        suspend fun ask(url: HttpUrl, prop: Pair<String, String>): DavResponse? = try {
+            propfind(url, 0, listOf(prop)).responses.firstOrNull()
+        } catch (e: DavAuthException) {
+            throw e
+        } catch (e: IOException) {
+            // 4xx says "not here"; anything else says nothing.
+            if (e !is DavHttpException || e.code !in 400..499 || e.code == 408 || e.code == 429) unanswered = e
+            null
+        }
         val principals = buildList {
             principal?.let(::add)
             // A CalDAV principal may not name it: the CardDAV entry point may lead to another one.
             start.resolve("/.well-known/carddav")?.let { wellKnown ->
-                val r = runCatching { propfind(wellKnown, 0, listOf(DAV to "current-user-principal")).responses.firstOrNull() }
-                    .getOrElse { e -> if (e is DavAuthException) throw e; null }
+                val r = ask(wellKnown, DAV to "current-user-principal")
                 r?.props?.child(DAV, "current-user-principal")?.child(DAV, "href")?.text?.let { r.url.resolve(it) }?.let(::add)
             }
         }.distinct()
         for (p in principals) {
-            val r = runCatching { propfind(p, 0, listOf(CARDDAV to "addressbook-home-set")).responses.firstOrNull() }
-                .getOrElse { e -> if (e is DavAuthException) throw e; null }
+            val r = ask(p, CARDDAV to "addressbook-home-set")
             r?.props?.child(CARDDAV, "addressbook-home-set")?.child(DAV, "href")?.text?.let { r.url.resolve(it) }?.let { return it }
         }
+        unanswered?.let { throw it }
         return null
     }
 

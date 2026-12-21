@@ -391,6 +391,10 @@ interface DavDao {
     @Query("UPDATE dav_accounts SET addressBookHomeUrl = :home WHERE accountId = :accountId")
     suspend fun setAddressBookHome(accountId: String, home: String?)
 
+    /** Accounts whose server had no address books are asked again. */
+    @Query("UPDATE dav_accounts SET addressBookHomeUrl = NULL WHERE addressBookHomeUrl = ''")
+    suspend fun forgetMissingAddressBookHomes()
+
     // CardDAV
 
     @Query("SELECT * FROM dav_address_books WHERE accountId = :accountId")

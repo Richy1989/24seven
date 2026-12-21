@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using CalendarIT.Domain;
+using CalendarIT.Infrastructure;
 using CalendarIT.Infrastructure.Calendars;
 using CalendarIT.Infrastructure.Contacts;
 using CalendarIT.Infrastructure.Persistence;
@@ -240,10 +241,7 @@ public sealed class CardDavHandler(AppDbContext db, TimeProvider timeProvider, Q
             new XAttribute(XNamespace.Xmlns + "card", CR.NamespaceName),
             responses,
             new XElement(D + "sync-token", SyncToken(now)));
-        return Results.Content(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + doc.ToString(SaveOptions.DisableFormatting),
-            "application/xml; charset=utf-8",
-            statusCode: StatusCodes.Status207MultiStatus);
+        return XmlResult(doc, StatusCodes.Status207MultiStatus);
     }
 
     private static XElement ContactResponse(Guid bookId, Contact c, bool withData)
@@ -422,19 +420,17 @@ public sealed class CardDavHandler(AppDbContext db, TimeProvider timeProvider, Q
     private static string? NameFromHref(string href)
     {
         var name = href.Trim().TrimEnd('/').Split('/').LastOrDefault();
-        return string.IsNullOrEmpty(name) ? null : Uri.UnescapeDataString(name);
+        return string.IsNullOrEmpty(name) ? null : SafeText.Clean(Uri.UnescapeDataString(name));
     }
 
     /// <summary>An RFC 6352 precondition failure, named in the body as the RFC asks.</summary>
     private static IResult Precondition(int status, string condition) =>
-        Results.Content(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-            + new XElement(D + "error",
+        XmlResult(
+            new XElement(D + "error",
                 new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName),
                 new XAttribute(XNamespace.Xmlns + "card", CR.NamespaceName),
-                new XElement(CR + condition)).ToString(SaveOptions.DisableFormatting),
-            "application/xml; charset=utf-8",
-            statusCode: status);
+                new XElement(CR + condition)),
+            status);
 }
 
 /// <summary>

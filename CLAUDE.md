@@ -273,6 +273,9 @@ CalDAV logins.
 
 Anything arriving by email, .ics import, or CalDAV PUT is untrusted — `ICalEventMapper.Apply`
 clips text to the column widths (Postgres enforces them; SQLite doesn't, so tests won't notice).
+Characters Postgres or XML can't take (NUL, control characters, U+FFFF, half an emoji) are dropped
+by `SafeText.Clean`: when iCalendar/vCard text is parsed, in `AppDbContext.SaveChanges` for every
+string written, and in DAV answers (`CalDavHandler.XmlResult` — write DAV XML only through it).
 Inbound iMIP messages are verified against the sender (`ImipMime.IsFromClaimedSender`, From-only):
 an unverified REPLY/CANCEL is ignored, so nobody can answer for a guest or delete your events; an
 unverified REQUEST (a forwarded invite) is delivered, but only ever as pending (NeedsAction).

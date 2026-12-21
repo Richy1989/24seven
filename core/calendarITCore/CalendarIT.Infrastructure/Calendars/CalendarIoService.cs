@@ -94,7 +94,7 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
         ICalCalendar? parsed;
         try
         {
-            parsed = ICalCalendar.Load(ics);
+            parsed = ICalCalendar.Load(SafeText.Clean(ics));
         }
         catch (Exception)
         {

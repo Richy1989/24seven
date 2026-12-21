@@ -309,4 +309,32 @@ public sealed class CardDavHandlerTests : IDisposable
         Assert.Equal(created.AddressBookId, book);
         Assert.Contains("FN:Web", vcard);
     }
+
+    [Fact]
+    public async Task ACardWithCharactersNothingCanCarry_IsKeptWithoutThem_AndTheBookStillSyncs()
+    {
+        var book = await DiscoverBookAsync();
+        var put = await PutAsync(book, "bad.vcf", "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:b\0ad\r\nFN:A\0n\uFFFFna\r\nNOTE:x\uFFFFy\r\nEND:VCARD\r\n");
+        Assert.Equal(StatusCodes.Status201Created, put.Response.StatusCode);
+        var row = await _db.Contacts.AsNoTracking().SingleAsync();
+        Assert.Equal(("bad", "Anna"), (row.Uid, row.FullName));
+        Assert.Contains("NOTE:xy", row.VCard);
+
+        // One stored before such characters were dropped doesn't take the address book down either.
+        await _db.Contacts.ExecuteUpdateAsync(s => s.SetProperty(c => c.VCard, row.VCard.Replace("NOTE:xy", "NOTE:x\uFFFFy")));
+        var xml = await ReportAsync(book,
+            "<d:sync-collection xmlns:d=\"DAV:\" xmlns:card=\"urn:ietf:params:xml:ns:carddav\"><d:sync-token/><d:sync-level>1</d:sync-level>" +
+            "<d:prop><d:getetag/><card:address-data/></d:prop></d:sync-collection>");
+        Assert.Contains("NOTE:xy", XDocument.Parse(xml).Descendants(CR + "address-data").Single().Value);
+    }
+
+    [Fact]
+    public async Task AnEmojiCutAtTheColumnsWidth_IsDroppedWhole()
+    {
+        var book = await DiscoverBookAsync();
+        await PutAsync(book, "long.vcf", $"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:long\r\nFN:{new string('x', 499)}😀\r\nEND:VCARD\r\n");
+        var row = await _db.Contacts.AsNoTracking().SingleAsync();
+        Assert.Equal(new string('x', 499), row.FullName); // half of it would be refused by Postgres
+        Assert.Contains("😀", row.VCard.Replace("\r\n ", string.Empty));
+    }
 }

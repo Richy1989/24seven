@@ -1,5 +1,6 @@
 package org.hyperstarit.twentyfourseven.caldav
 
+import android.util.Log
 import androidx.room.withTransaction
 import java.io.IOException
 import java.util.UUID
@@ -95,7 +96,15 @@ internal class CardDavSync(private val db: AppDatabase) {
 
     suspend fun pull(account: AccountEntity, client: DavClient, dav: DavAccountEntity) {
         val a = account.id
-        val home = home(account, client, dav)
+        val home = try {
+            home(account, client, dav)
+        } catch (e: DavAuthException) {
+            throw e
+        } catch (e: IOException) {
+            // Not known yet whether there are address books: asked again next time. The calendars are synced.
+            Log.w(TAG, "Couldn't look for address books", e)
+            return
+        }
         val infos = home?.let { client.addressBooks(it) }.orEmpty()
         val stored = db.dav().addressBooks(a).associateBy { it.addressBookId }
         val rows = infos.sortedBy { it.name.orEmpty().lowercase() }.mapIndexed { i, b ->
@@ -159,6 +168,7 @@ internal class CardDavSync(private val db: AppDatabase) {
     }
 
     companion object {
+        private const val TAG = "CardDavSync"
         private const val CHUNK = 500
         private const val MULTIGET = 50
     }

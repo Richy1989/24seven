@@ -48,7 +48,7 @@ public static class ImipRequestParser
         ICalCalendar? calendar;
         try
         {
-            calendar = ICalCalendar.Load(icsText);
+            calendar = ICalCalendar.Load(SafeText.Clean(icsText));
         }
         catch (Exception)
         {

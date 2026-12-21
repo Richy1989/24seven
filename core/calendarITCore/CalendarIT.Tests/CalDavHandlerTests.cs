@@ -645,4 +645,18 @@ public sealed class CalDavHandlerTests : IDisposable
         await ExecuteAsync(await _handler.PropfindCalendar(calId, stranger), stranger);
         Assert.Equal(StatusCodes.Status404NotFound, stranger.Response.StatusCode);
     }
+
+    [Fact]
+    public async Task ATitleWithCharactersXmlCantCarry_DoesNotStopTheCalendarFromSyncing()
+    {
+        var calId = await DiscoverCalendarIdAsync();
+        await PutAsync(calId, "bad@test", "Lu\0n\uFFFFch 😀");
+        Assert.Equal("Lunch 😀", _db.Events.AsNoTracking().Single().Title);
+
+        // Stored before such characters were dropped on the way in.
+        await _db.Events.ExecuteUpdateAsync(s => s.SetProperty(e => e.Title, "Lu\uFFFFnch"));
+        var (doc, status) = await SyncAsync(calId, string.Empty, withData: true);
+        Assert.Equal(StatusCodes.Status207MultiStatus, status);
+        Assert.Contains("SUMMARY:Lunch", doc.Descendants(C + "calendar-data").Single().Value);
+    }
 }

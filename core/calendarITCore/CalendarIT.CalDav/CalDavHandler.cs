@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Xml.Linq;
+using CalendarIT.Infrastructure;
 using CalendarIT.Infrastructure.Calendars;
 using CalendarIT.Infrastructure.Persistence;
 using Ical.Net.Serialization;
@@ -355,7 +356,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         ICalCalendar? parsed;
         try
         {
-            parsed = ICalCalendar.Load(ics);
+            parsed = ICalCalendar.Load(SafeText.Clean(ics));
         }
         catch (Exception)
         {
@@ -736,12 +737,9 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
 
     /// <summary>RFC 6578 §3.2: the token is unknown or too old — the client starts over.</summary>
     internal static IResult InvalidSyncToken() =>
-        Results.Content(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-            + new XElement(D + "error", new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName), new XElement(D + "valid-sync-token"))
-                .ToString(SaveOptions.DisableFormatting),
-            "application/xml; charset=utf-8",
-            statusCode: StatusCodes.Status403Forbidden);
+        XmlResult(
+            new XElement(D + "error", new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName), new XElement(D + "valid-sync-token")),
+            StatusCodes.Status403Forbidden);
 
     private async Task<IResult> SyncCollectionAsync(Calendar cal, XDocument body, CancellationToken ct)
     {
@@ -754,12 +752,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             if (since is null)
             {
                 // RFC 6578 §3.2: the client drops its state and syncs from scratch.
-                return Results.Content(
-                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
-                    + new XElement(D + "error", new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName), new XElement(D + "valid-sync-token"))
-                        .ToString(SaveOptions.DisableFormatting),
-                    "application/xml; charset=utf-8",
-                    statusCode: StatusCodes.Status403Forbidden);
+                return InvalidSyncToken();
             }
         }
 
@@ -844,10 +837,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             new XAttribute(XNamespace.Xmlns + "card", CR.NamespaceName),
             responses,
             new XElement(D + "sync-token", SyncToken(now)));
-        return Results.Content(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + doc.ToString(SaveOptions.DisableFormatting),
-            "application/xml; charset=utf-8",
-            statusCode: StatusCodes.Status207MultiStatus);
+        return XmlResult(doc, StatusCodes.Status207MultiStatus);
     }
 
     private static string CalendarHref(Guid id) => $"{HomeHref}{id:N}/";
@@ -860,7 +850,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     {
         var name = href.TrimEnd('/').Split('/').LastOrDefault();
         return name is not null && name.EndsWith(".ics", StringComparison.OrdinalIgnoreCase)
-            ? Uri.UnescapeDataString(name[..^4])
+            ? SafeText.Clean(Uri.UnescapeDataString(name[..^4]))
             : null;
     }
 
@@ -975,6 +965,24 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         return response;
     }
 
+    /// <summary>An XML answer. Text XML can't carry (<see cref="SafeText"/>), stored before it was
+    /// dropped on the way in, is dropped here: one bad entry must not fail the whole collection.</summary>
+    internal static IResult XmlResult(XElement doc, int status)
+    {
+        foreach (var text in doc.DescendantNodes().OfType<XText>())
+        {
+            var clean = SafeText.Clean(text.Value);
+            if (!ReferenceEquals(clean, text.Value))
+            {
+                text.Value = clean;
+            }
+        }
+        return Results.Content(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + doc.ToString(SaveOptions.DisableFormatting),
+            "application/xml; charset=utf-8",
+            statusCode: status);
+    }
+
     internal static IResult MultiStatus(params XElement[] responses)
     {
         var doc = new XElement(D + "multistatus",
@@ -983,9 +991,6 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             new XAttribute(XNamespace.Xmlns + "cs", CS.NamespaceName),
             new XAttribute(XNamespace.Xmlns + "card", CR.NamespaceName),
             responses);
-        return Results.Content(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + doc.ToString(SaveOptions.DisableFormatting),
-            "application/xml; charset=utf-8",
-            statusCode: StatusCodes.Status207MultiStatus);
+        return XmlResult(doc, StatusCodes.Status207MultiStatus);
     }
 }
