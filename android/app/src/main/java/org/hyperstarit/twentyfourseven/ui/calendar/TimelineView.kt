@@ -69,6 +69,7 @@ fun TimelineView(
     shown: Shown?,
     formats: Formats,
     onFocus: (LocalDate, Long, ViewMode) -> Unit,
+    onPassing: (LocalDate, Long, ViewMode) -> Unit,
     onDay: (LocalDate) -> Unit,
     onOpen: (Occurrence) -> Unit,
     onCreateAt: ((LocalDate, java.time.LocalTime) -> Unit)? = null,
@@ -90,10 +91,11 @@ fun TimelineView(
         coroutineScope {
             launch { pager.animateScrollToPage(target) }
         }
-        snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }.collect { page ->
-            if (page != null && pageOf(latestDate) != page) {
-                onFocus(startOf(page), focus.navigationId, mode)
-            }
+        // The current page changes halfway through a swipe, however fast the next one follows.
+        snapshotFlow { pager.currentPage to pager.isScrollInProgress }.collect { (page, moving) ->
+            val date = if (page == pageOf(latestDate)) latestDate else startOf(page)
+            if (moving || date == latestDate) onPassing(date, focus.navigationId, mode)
+            else onFocus(date, focus.navigationId, mode)
         }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current

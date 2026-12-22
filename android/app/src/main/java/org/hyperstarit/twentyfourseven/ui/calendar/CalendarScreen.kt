@@ -81,6 +81,7 @@ fun CalendarScreen(
     val formats = rememberFormats()
     val calendarFocus by viewModel.focus.collectAsStateWithLifecycle()
     val focus = calendarFocus.date
+    val visibleDate by viewModel.visibleDate.collectAsStateWithLifecycle()
     val shown by viewModel.shown.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val calendars by viewModel.calendars.collectAsStateWithLifecycle()
@@ -136,7 +137,7 @@ fun CalendarScreen(
                         Modifier.size(58.dp)
                             .shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = c.highlight, spotColor = c.highlight.copy(alpha = 0.7f * c.glow))
                             .clip(RoundedCornerShape(18.dp)).background(c.grad)
-                            .clickable(role = Role.Button) { editing = EditTarget.New(focus, nextHour(focus, formats)) },
+                            .clickable(role = Role.Button) { editing = EditTarget.New(visibleDate, nextHour(visibleDate, formats)) },
                         contentAlignment = Alignment.Center,
                     ) { Icon(Glyphs.plus, "New appointment", tint = c.onAccent, modifier = Modifier.size(26.dp)) }
                 }
@@ -144,14 +145,14 @@ fun CalendarScreen(
             topBar = {
                 Column {
                     TopBar(
-                        title = if (viewModel.mode == ViewMode.DAY) formats.shortDay(focus) else formats.monthTitle(focus),
+                        title = if (viewModel.mode == ViewMode.DAY) formats.shortDay(visibleDate) else formats.monthTitle(visibleDate),
                         subtitle = when (viewModel.mode) {
-                            ViewMode.WEEK -> "Week ${focus.get(WeekFields.of(formats.locale).weekOfWeekBasedYear())}"
-                            ViewMode.DAY -> when (focus) {
+                            ViewMode.WEEK -> "Week ${visibleDate.get(WeekFields.of(formats.locale).weekOfWeekBasedYear())}"
+                            ViewMode.DAY -> when (visibleDate) {
                                 today -> "Today"
                                 today.plusDays(1) -> "Tomorrow"
                                 today.minusDays(1) -> "Yesterday"
-                                else -> focus.year.toString()
+                                else -> visibleDate.year.toString()
                             }
                             ViewMode.AGENDA -> "Coming up"
                             ViewMode.MONTH -> null
@@ -187,13 +188,13 @@ fun CalendarScreen(
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when (viewModel.mode) {
-                    ViewMode.MONTH -> MonthView(calendarFocus, shown, formats, viewModel::pageSettled, viewModel::openDay)
+                    ViewMode.MONTH -> MonthView(calendarFocus, shown, formats, viewModel::pageSettled, viewModel::pagePassing, viewModel::openDay)
                     ViewMode.WEEK -> TimelineView(
-                        7, calendarFocus, shown, formats, onFocus = viewModel::pageSettled, onDay = viewModel::openDay, onOpen = { open = it },
+                        7, calendarFocus, shown, formats, onFocus = viewModel::pageSettled, onPassing = viewModel::pagePassing, onDay = viewModel::openDay, onOpen = { open = it },
                         onCreateAt = if (canCreate) ({ date, time -> editing = EditTarget.New(date, time) }) else null,
                     )
                     ViewMode.DAY -> TimelineView(
-                        1, calendarFocus, shown, formats, onFocus = viewModel::pageSettled, onDay = viewModel::openDay, onOpen = { open = it },
+                        1, calendarFocus, shown, formats, onFocus = viewModel::pageSettled, onPassing = viewModel::pagePassing, onDay = viewModel::openDay, onOpen = { open = it },
                         onCreateAt = if (canCreate) ({ date, time -> editing = EditTarget.New(date, time) }) else null,
                     )
                     ViewMode.AGENDA -> AgendaView(focus, shown, formats, onOpen = { open = it })

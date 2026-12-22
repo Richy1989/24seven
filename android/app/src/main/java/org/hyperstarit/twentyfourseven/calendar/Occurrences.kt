@@ -81,8 +81,8 @@ object Occurrences {
     const val UNCATEGORIZED = "uncategorized"
 
     /** At most this many per build, as the server caps a range response. */
-    const val MAX = 20_000
-    private const val MAX_PER_SERIES = 3_000
+    const val MAX = 50_000
+    private const val MAX_PER_SERIES = 6_000
     private const val HOUR = 3_600_000L
     private const val DAY = 86_400_000L
 

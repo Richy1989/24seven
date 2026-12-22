@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kizitonwose.calendar.compose.CalendarState
 import com.kizitonwose.calendar.compose.ContentHeightMode
 import com.kizitonwose.calendar.compose.HorizontalCalendar
 import com.kizitonwose.calendar.compose.rememberCalendarState
@@ -56,6 +57,7 @@ fun MonthView(
     shown: Shown?,
     formats: Formats,
     onMonthShown: (LocalDate, Long, ViewMode) -> Unit,
+    onPassing: (LocalDate, Long, ViewMode) -> Unit,
     onDay: (LocalDate) -> Unit,
 ) {
     val today = LocalDate.now(formats.zone)
@@ -70,7 +72,7 @@ fun MonthView(
         firstVisibleMonth = initialMonth,
         firstDayOfWeek = formats.firstDayOfWeek,
     )
-    val latestMonth by rememberUpdatedState(focusMonth)
+    val latestDate by rememberUpdatedState(focus.date)
     LaunchedEffect(state, focus.navigationId) {
         // Observe after the requested move. A gesture can cancel the move and still settle.
         coroutineScope {
@@ -80,10 +82,13 @@ fun MonthView(
                 state.scrollToMonth(focusMonth)
             }
         }
-        snapshotFlow { if (state.isScrollInProgress) null else state.firstVisibleMonth.yearMonth }.collect { month ->
-            if (month != null && month != latestMonth) {
-                onMonthShown(month.atDay(1), focus.navigationId, ViewMode.MONTH)
-            }
+        snapshotFlow {
+            val moving = state.isScrollInProgress
+            (if (moving) state.middleMonth() else state.firstVisibleMonth.yearMonth) to moving
+        }.collect { (month, moving) ->
+            val date = if (month == YearMonth.from(latestDate)) latestDate else month.atDay(1)
+            if (moving || date == latestDate) onPassing(date, focus.navigationId, ViewMode.MONTH)
+            else onMonthShown(date, focus.navigationId, ViewMode.MONTH)
         }
     }
     val c = Brand.colors
@@ -102,6 +107,13 @@ fun MonthView(
             dayContent = { day -> MonthDay(day, shown?.on(day.date).orEmpty(), day.date == today, onDay) },
         )
     }
+}
+
+/** The month in the middle of the screen: during a swipe it changes halfway, in both directions. */
+private fun CalendarState.middleMonth(): YearMonth {
+    val layout = layoutInfo
+    val middle = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+    return (layout.visibleMonthsInfo.firstOrNull { it.offset + it.size > middle }?.month ?: firstVisibleMonth).yearMonth
 }
 
 @Composable

@@ -29,12 +29,37 @@ import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.sync.SyncRunner
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 
 enum class ViewMode { MONTH, WEEK, DAY, AGENDA }
 
 /** What the views show: every date of [range] with its appointments. */
 data class Shown(val range: DateRange, val byDate: Map<LocalDate, List<Occurrence>>) {
     fun on(date: LocalDate): List<Occurrence> = byDate[date].orEmpty()
+}
+
+/**
+ * The months loaded around the one on screen. The paged views have three on either side and move on
+ * once the screen is more than a month from the middle, so the next two are always there already
+ * and most swipes load nothing. The agenda looks further ahead.
+ */
+data class LoadedWindow(val middle: YearMonth, val agenda: Boolean) {
+    val range: DateRange
+        get() = if (agenda) DateRange(middle.minusMonths(1).atDay(1), middle.plusMonths(7).atDay(1))
+        else DateRange(middle.minusMonths(3).atDay(1), middle.plusMonths(4).atDay(1))
+
+    companion object {
+        fun around(date: LocalDate, agenda: Boolean, loaded: LoadedWindow?): LoadedWindow {
+            val month = YearMonth.from(date)
+            val near = loaded != null && !agenda && !loaded.agenda && abs(ChronoUnit.MONTHS.between(loaded.middle, month)) <= 1
+            return if (near) loaded else LoadedWindow(month, agenda)
+        }
+    }
 }
 
 /** A swipe updates the date, while controls also issue a new page navigation request. */
@@ -58,9 +83,14 @@ class CalendarViewModel @Inject constructor(
         private set
     private val modeFlow = MutableStateFlow(ViewMode.MONTH)
 
-    /** The date the views are at; the title follows it, "Today" sets it. */
+    /** The date the views have come to rest at; "Today" sets it. */
     private val _focus = MutableStateFlow(CalendarFocus(LocalDate.now(zone)))
     val focus = _focus.asStateFlow()
+
+    /** The date on screen: the focus, or while swiping the page passing by. The title and the
+     * appointments loaded follow it, so each page can be judged without waiting for the swipe to end. */
+    private val _visibleDate = MutableStateFlow(_focus.value.date)
+    val visibleDate = _visibleDate.asStateFlow()
 
     var syncing by mutableStateOf(false)
         private set
@@ -71,13 +101,10 @@ class CalendarViewModel @Inject constructor(
     val hiddenCategories = prefs.hiddenCategories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     val hidden = prefs.hidden.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    /** The dates expanded: a few months around the focus (more ahead for the agenda) — the same
-     * window while the focus stays in one month, so paging within it costs nothing. */
-    private val window = combine(focus, modeFlow) { focus, mode ->
-        val month = focus.date.withDayOfMonth(1)
-        if (mode == ViewMode.AGENDA) DateRange(month.minusMonths(1), month.plusMonths(7))
-        else DateRange(month.minusMonths(1), month.plusMonths(2))
-    }.distinctUntilChanged()
+    /** The dates expanded: it moves on during a swipe, before the swipe reaches its edge. */
+    private val window = combine(visibleDate, modeFlow) { date, mode -> date to (mode == ViewMode.AGENDA) }
+        .runningFold(null as LoadedWindow?) { loaded, (date, agenda) -> LoadedWindow.around(date, agenda, loaded) }
+        .filterNotNull().map { it.range }.distinctUntilChanged()
 
     private val stored = combine(
         db.events().observeLive(), db.events().observeLiveOverrides(), db.calendars().observeAll(), db.categories().observeAll(), prefs.hidden,
@@ -124,6 +151,8 @@ class CalendarViewModel @Inject constructor(
     }
 
     fun show(mode: ViewMode) {
+        // Switched in the middle of a swipe: the new view opens on the date the title shows.
+        if (visibleDate.value != focus.value.date) goTo(visibleDate.value)
         this.mode = mode
         modeFlow.value = mode
         viewModelScope.launch { prefs.setView(mode.name) }
@@ -136,13 +165,20 @@ class CalendarViewModel @Inject constructor(
 
     fun goTo(date: LocalDate) {
         _focus.value = CalendarFocus(date, focus.value.navigationId + 1)
+        _visibleDate.value = date
     }
 
     fun pageSettled(date: LocalDate, navigationId: Long, view: ViewMode) {
         val current = focus.value
         if (mode == view && current.navigationId == navigationId) {
             _focus.value = current.copy(date = date)
+            _visibleDate.value = date
         }
+    }
+
+    /** A page going by in a swipe that hasn't settled yet: the pager itself isn't moved by it. */
+    fun pagePassing(date: LocalDate, navigationId: Long, view: ViewMode) {
+        if (mode == view && focus.value.navigationId == navigationId) _visibleDate.value = date
     }
 
     fun today() {
@@ -152,7 +188,7 @@ class CalendarViewModel @Inject constructor(
     /** The ‹ › arrows: a month, a week or a day back or ahead, as the view shows. */
     fun step(forward: Boolean) {
         val d = if (forward) 1L else -1L
-        val date = focus.value.date
+        val date = visibleDate.value
         val target = when (mode) {
             ViewMode.MONTH -> date.plusMonths(d)
             ViewMode.WEEK, ViewMode.AGENDA -> date.plusWeeks(d)
