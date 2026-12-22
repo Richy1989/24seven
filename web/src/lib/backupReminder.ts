@@ -1,4 +1,4 @@
-// Every 30 days the app suggests a fresh .ics export, so a self-hosted calendar is never only
+// Every 30 days the app suggests a fresh backup, so a self-hosted calendar is never only
 // in one place. Per browser and account, in localStorage: nothing for the server to track.
 
 const DAY = 24 * 60 * 60 * 1000
@@ -26,7 +26,7 @@ export function isBackupDue(userId: string, now = Date.now()): boolean {
   }
 }
 
-/** After an export: the next reminder is 30 days out. */
+/** After a backup: the next reminder is 30 days out. */
 export function markBackedUp(userId: string, now = Date.now()): void {
   try {
     localStorage.setItem(keyFor(userId), String(now + BACKUP_EVERY_MS))

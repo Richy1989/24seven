@@ -1,0 +1,23 @@
+import type { components } from './schema'
+import { authHeaders } from '../auth/session'
+import { problemMessage } from './errors'
+
+export type RestoreResult = components['schemas']['RestoreResult']
+
+/** The whole account as a zip: calendars with guests, reminders and tasks, categories, contacts. */
+export async function downloadBackup(): Promise<Blob> {
+  const res = await fetch('/api/backup', { headers: await authHeaders() })
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'The backup couldn’t be made.'))
+  return res.blob()
+}
+
+/** Adds what the backup holds and the account doesn't; changes nothing that is there. */
+export async function restoreBackup(file: Blob): Promise<RestoreResult> {
+  const res = await fetch('/api/backup/restore', {
+    method: 'POST',
+    headers: { ...(await authHeaders()), 'Content-Type': 'application/zip' },
+    body: file,
+  })
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'The backup couldn’t be restored.'))
+  return res.json()
+}

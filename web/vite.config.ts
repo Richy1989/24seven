@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 // In dev, the Vite server proxies API calls to the ASP.NET Core backend so the SPA
@@ -12,6 +12,8 @@ export default defineConfig({
   // Static assets (incl. the favicon) live in the repo-root public/ folder — one source
   // shared by the app and the README.
   publicDir: '../public',
+  // e2e/ is Playwright's (npm run test:e2e).
+  test: { exclude: [...configDefaults.exclude, 'e2e/**'] },
   server: {
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

@@ -15,11 +15,15 @@ export interface EventWrites {
   resetOccurrence: (seriesId: string, occurrence: string) => Promise<unknown>
 }
 
+/** Undo and redo put a state back whatever the event's version is by then — the user's own later
+ *  edits move it on, and stepping back past them is the point. */
+const unversioned = (body: SaveEventRequest): SaveEventRequest => ({ ...body, baseVersion: null })
+
 /** A whole event (or series) edited from `before` to `after`. */
 export function eventEditUndo(writes: EventWrites, id: string, before: SaveEventRequest, after: SaveEventRequest): UndoEntry {
   return {
-    undo: () => writes.updateEvent(id, before),
-    redo: () => writes.updateEvent(id, after),
+    undo: () => writes.updateEvent(id, unversioned(before)),
+    redo: () => writes.updateEvent(id, unversioned(after)),
   }
 }
 
@@ -39,10 +43,19 @@ export function occurrenceEditUndo(
   return {
     undo: () =>
       ref.hadOwnEdits && before
-        ? writes.upsertOccurrence(seriesId, occurrence, before)
+        ? writes.upsertOccurrence(seriesId, occurrence, unversioned(before))
         : writes.resetOccurrence(seriesId, occurrence),
-    redo: () => writes.upsertOccurrence(seriesId, occurrence, after),
+    redo: () => writes.upsertOccurrence(seriesId, occurrence, unversioned(after)),
   }
+}
+
+/**
+ * Notes the version a save gave an event on the copies the grid shows, so the next drag — which may
+ * come before the list is fetched again — isn't taken for a change made on an old version.
+ */
+export function withVersion(events: EventDto[] | undefined, saved: Pick<EventDto, 'id' | 'seriesMasterId' | 'version'>): EventDto[] | undefined {
+  const series = saved.seriesMasterId ?? saved.id
+  return events?.map((e) => ((e.seriesMasterId ?? e.id) === series ? { ...e, version: saved.version } : e))
 }
 
 /**

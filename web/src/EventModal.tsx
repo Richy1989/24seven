@@ -42,6 +42,9 @@ export type EventDraft = {
   /** The zone an existing event lives in (null: none), sent back unchanged so an edit never
    *  moves it. Undefined on a new event, which takes the browser's. */
   timeZone?: string | null
+  /** The version the draft was opened on, sent with the save: if the event has been changed
+   *  elsewhere since, the save is refused instead of undoing that. */
+  version?: string | null
   /** Set when the draft belongs to a repeating series: the series (master) id. */
   seriesId?: string
   /** With `seriesId`: the occurrence the editor was opened on — its start in the series' rule. */
@@ -77,6 +80,8 @@ export default function EventModal({
   draft,
   calendars = [],
   onSave,
+  saving = false,
+  error,
   onDelete,
   onCopy,
   onRespond,
@@ -93,6 +98,10 @@ export default function EventModal({
     defaultReminders?: { minutesBefore: number | string; channel: string }[] | null
   }[]
   onSave: (draft: EventDraft) => void
+  /** A save is under way: the form stays open until it is through. */
+  saving?: boolean
+  /** Why the last save failed; what was typed is still here. */
+  error?: string | null
   /** Deletes what the editor shows: the occurrence or the series, per `draft.scope`. */
   onDelete?: () => void
   /** Present for a repeating event: switches the editor between one occurrence and the series. */
@@ -164,7 +173,11 @@ export default function EventModal({
   }
 
   const [pushHint, setPushHint] = useState<string | null>(null)
-  const addReminder = () => setReminders((rs) => [...rs, { minutesBefore: 15, channel: 'Email' }])
+  // A notification needs nothing set up on the server; mail needs a connected account.
+  const addReminder = () => {
+    setReminders((rs) => [...rs, { minutesBefore: 15, channel: 'WebPush' }])
+    void prepareNotifications()
+  }
   const removeReminder = (i: number) => setReminders((rs) => rs.filter((_, idx) => idx !== i))
   const setReminderOffset = (i: number, minutesBefore: number) =>
     setReminders((rs) => rs.map((r, idx) => (idx === i ? { ...r, minutesBefore } : r)))
@@ -172,24 +185,25 @@ export default function EventModal({
   // browser for notifications: real Web Push, or on a browser that can't subscribe (e.g. Brave
   // with Google services off) local mode — notifications shown while 24seven is open. A browser
   // that blocks them (or can't notify at all) only gets a hint: the phone app still rings.
-  const setReminderChannel = async (i: number, channel: string) => {
-    if (channel === 'WebPush') {
-      const result = await enableNotifications()
-      if (result === 'denied' || result === 'unsupported') {
-        setPushHint(
-          result === 'denied'
-            ? 'Notifications are blocked in this browser (enable them in its settings to get them here). The 24seven app on your phone still rings.'
-            : "This browser can't show notifications. The 24seven app on your phone still rings.",
-        )
-      } else if (result === 'local') {
-        // In local mode this browser only shows notifications while 24seven is open, so start
-        // the poller now and say so.
-        startLocalReminderPoller()
-        setPushHint('This browser will show reminders while 24seven is open in a tab or installed as an app.')
-      } else {
-        setPushHint(null)
-      }
+  const prepareNotifications = async () => {
+    const result = await enableNotifications()
+    if (result === 'denied' || result === 'unsupported') {
+      setPushHint(
+        result === 'denied'
+          ? 'Notifications are blocked in this browser (enable them in its settings to get them here). The 24seven app on your phone still rings.'
+          : "This browser can't show notifications. The 24seven app on your phone still rings.",
+      )
+    } else if (result === 'local') {
+      // In local mode this browser only shows notifications while 24seven is open, so start
+      // the poller now and say so.
+      startLocalReminderPoller()
+      setPushHint('This browser will show reminders while 24seven is open in a tab or installed as an app.')
+    } else {
+      setPushHint(null)
     }
+  }
+  const setReminderChannel = async (i: number, channel: string) => {
+    if (channel === 'WebPush') await prepareNotifications()
     setReminders((rs) => rs.map((r, idx) => (idx === i ? { ...r, channel } : r)))
   }
   const [description, setDescription] = useState(draft.description)
@@ -283,7 +297,7 @@ export default function EventModal({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (readOnly || !title.trim()) return
+    if (readOnly || saving || !title.trim()) return
     onSave({
       ...draft,
       calendarId, title: title.trim(), start, end, allDay, categoryId, location, description,
@@ -328,6 +342,7 @@ export default function EventModal({
                   key={s}
                   type="button"
                   className={`invite-btn${draft.invitationStatus === s ? ' is-current' : ''}`}
+                  disabled={saving}
                   onClick={() => onRespond(s)}
                 >
                   {RSVP_LABEL[s]}
@@ -486,6 +501,12 @@ export default function EventModal({
               </button>
             </div>
             {pushHint && <p className="field-hint">{pushHint}</p>}
+            {mailAccount === null && reminders.some((r) => r.channel === 'Email') && (
+              <p className="field-hint">
+                Email reminders aren't sent yet — connect an email account in Settings → Email first, or
+                choose Notification.
+              </p>
+            )}
           </div>
         </div>
 
@@ -554,6 +575,7 @@ export default function EventModal({
 
         </fieldset>
 
+        {error && <p className="field-error" role="alert">{error}</p>}
         <div className="modal-actions">
           {isEdit && onDelete && !readOnly && (
             <button type="button" className="btn-danger" onClick={onDelete}>
@@ -582,8 +604,8 @@ export default function EventModal({
               <button type="button" className="btn-ghost" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" className="btn-primary" disabled={!title.trim()}>
-                Save
+              <button type="submit" className="btn-primary" disabled={!title.trim() || saving}>
+                {saving ? 'Saving…' : 'Save'}
               </button>
             </>
           )}

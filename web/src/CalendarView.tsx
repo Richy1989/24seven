@@ -45,7 +45,7 @@ import { Popover } from './components/Popover'
 import { addDays, allDayDate, dayKey, formatTime, parseLocalValue, toLocalInput, toOffsetIso } from './lib/dates'
 import { occurrenceOf, type OccurrenceRef } from './lib/occurrences'
 import { useUndoStack } from './lib/useUndoStack'
-import { canUndoDelete, dtoToRequest, eventEditUndo, occurrenceEditUndo, type EventWrites } from './lib/eventOps'
+import { canUndoDelete, dtoToRequest, eventEditUndo, occurrenceEditUndo, type EventWrites, withVersion } from './lib/eventOps'
 import { NARROW_QUERY, useMediaQuery } from './lib/useMediaQuery'
 import TaskPanel from './components/TaskPanel'
 import Sidebar from './components/Sidebar'
@@ -117,6 +117,7 @@ function dtoToInput(dto: EventDto): EventInput {
       invitationStatus: dto.invitationStatus ?? null,
       organizerEmail: dto.organizerEmail ?? null,
       timeZone: dto.timeZone ?? null,
+      version: dto.version ?? null,
     },
   }
 }
@@ -142,6 +143,7 @@ function draftToRequest(d: EventDraft): SaveEventRequest {
     timeZone: d.timeZone === undefined ? browserTz : d.timeZone,
     reminders: d.reminders.map((r) => ({ minutesBefore: r.minutesBefore, channel: r.channel })),
     attendees: d.attendees.map((a) => ({ email: a.email, name: a.name ?? null })),
+    baseVersion: d.version ?? null,
   }
 }
 
@@ -173,6 +175,7 @@ function dtoToDraft(dto: EventDto): EventDraft {
     invitationStatus: dto.invitationStatus ?? null,
     organizerEmail: dto.organizerEmail ?? null,
     timeZone: dto.timeZone ?? null,
+    version: dto.version ?? null,
   }
 }
 
@@ -435,8 +438,13 @@ export default function CalendarView({
   const refreshTasks = () => queryClient.invalidateQueries({ queryKey: ['tasks'] })
   const taskSaveMut = useMutation({
     mutationFn: (v: { id?: string; body: SaveTaskRequest }) => (v.id ? updateTask(v.id, v.body) : createTask(v.body)),
-    onSuccess: refreshTasks,
-    onError: (e: Error) => showToast(e.message),
+    onSuccess: () => {
+      void refreshTasks()
+    },
+    onError: (e: Error) => {
+      showToast(e.message)
+      void refreshTasks() // it may have been changed elsewhere
+    },
   })
   const taskDoneMut = useMutation({
     mutationFn: (t: TaskDto) => setTaskDone(t.id, !isDone(t)),
@@ -448,6 +456,11 @@ export default function CalendarView({
     onSuccess: refreshTasks,
     onError: (e: Error) => showToast(e.message),
   })
+  // An old failure doesn't belong in the next editor opened.
+  const resetTaskSave = taskSaveMut.reset
+  useEffect(() => {
+    if (taskEdit !== undefined) resetTaskSave()
+  }, [taskEdit, resetTaskSave])
   const findTask = (id: string) => openTasks.find((t) => t.id === id)
   // Whether the clipboard holds a copied event — drives the "Paste" affordance, and stays in
   // sync when another tab copies (subscribeClipboard also listens for the storage event).
@@ -660,14 +673,25 @@ export default function CalendarView({
     setYearPop(null)
   }
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['events'] })
+  // Not returned to the mutations: they'd wait for the reload, and the editor with them.
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ['events'] })
+  }
   // A failed save used to vanish without a word; the server's reason (an unparseable repeat
-  // rule, an end before the start) now reaches the user.
-  const failed = (e: Error) => showToast(e.message || 'That didn’t work')
+  // rule, an end before the start) now reaches the user. The list is fetched again as well: the
+  // reason may be that the appointment was changed or deleted elsewhere.
+  const failed = (e: Error) => {
+    showToast(e.message || 'That didn’t work')
+    invalidate()
+  }
+  const saved = (dto: EventDto) => {
+    queryClient.setQueriesData<EventDto[]>({ queryKey: ['events'] }, (events) => withVersion(events, dto))
+    invalidate()
+  }
   const createMut = useMutation({ mutationFn: createEvent, onSuccess: invalidate, onError: failed })
   const updateMut = useMutation({
     mutationFn: (v: { id: string; body: SaveEventRequest }) => updateEvent(v.id, v.body),
-    onSuccess: invalidate,
+    onSuccess: saved,
     onError: failed,
   })
   const deleteMut = useMutation({
@@ -678,7 +702,7 @@ export default function CalendarView({
   const occurrenceMut = useMutation({
     mutationFn: (v: { seriesId: string; occurrence: string; body: SaveEventRequest }) =>
       updateOccurrence(v.seriesId, v.occurrence, { ...v.body, recurrence: null }),
-    onSuccess: invalidate,
+    onSuccess: saved,
     onError: failed,
   })
   const followingMut = useMutation({
@@ -700,6 +724,7 @@ export default function CalendarView({
   const rsvpMut = useMutation({
     mutationFn: (v: { id: string; status: RsvpStatus }) => respondToInvitation(v.id, v.status),
     onSuccess: invalidate,
+    onError: failed,
   })
 
   // The writes undo/redo entries make, shared by the editor and drag-and-drop (lib/eventOps).
@@ -827,6 +852,7 @@ export default function CalendarView({
 
   // Closes the editor and clears any pending drag-selection highlight behind it.
   const closeDraft = () => {
+    setSaveError(null)
     setDraft(null)
     setQuickMode(false)
     calendarRef.current?.getApi().unselect()
@@ -943,12 +969,35 @@ export default function CalendarView({
     }
   }
 
+  // The editor stays open until the server has the change: closing first threw away what was
+  // typed whenever the save failed. `saveError` is the reason, shown in the form.
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const saving = createMut.isPending || updateMut.isPending || occurrenceMut.isPending || followingMut.isPending || rsvpMut.isPending
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  /** What to do once a save of the open editor is through: close it — unless it was closed
+   *  meanwhile, or another one opened. */
+  const closing = () => {
+    const open = draftRef.current
+    setSaveError(null)
+    return {
+      done: () => {
+        if (draftRef.current === open) closeDraft()
+      },
+      onError: (e: Error) => {
+        if (draftRef.current === open) setSaveError(e.message || 'That couldn’t be saved. Try again.')
+      },
+    }
+  }
+
   const respond = (id: string, status: RsvpStatus) => {
-    rsvpMut.mutate({ id, status })
-    closeDraft()
+    const { done, onError } = closing()
+    rsvpMut.mutate({ id, status }, { onSuccess: done, onError })
   }
 
   const save = (d: EventDraft) => {
+    if (saving) return
+    const { done, onError } = closing()
     const body = draftToRequest(d)
     const label = d.title.trim() || 'event'
     if (d.seriesId && d.scope === 'following' && d.occurrence) {
@@ -956,7 +1005,13 @@ export default function CalendarView({
       // phones and guests), and putting the halves together again isn't something to guess at.
       followingMut.mutate(
         { seriesId: d.seriesId, occurrence: d.occurrence, body },
-        { onSuccess: () => showToast(`Changed “${label}” from this occurrence on`) },
+        {
+          onSuccess: () => {
+            done()
+            showToast(`Changed “${label}” from this occurrence on`)
+          },
+          onError,
+        },
       )
     } else if (d.seriesId && d.scope === 'occurrence' && d.occurrence) {
       const seriesId = d.seriesId
@@ -967,7 +1022,13 @@ export default function CalendarView({
       const entry = occurrenceEditUndo(writes, { seriesId, occurrence, hadOwnEdits: !!d.isOverride }, prevBody, body)
       occurrenceMut.mutate(
         { seriesId, occurrence, body },
-        { onSuccess: () => entry && record({ label: `edited “${label}” (this occurrence)`, ...entry }) },
+        {
+          onSuccess: () => {
+            done()
+            if (entry) record({ label: `edited “${label}” (this occurrence)`, ...entry })
+          },
+          onError,
+        },
       )
     } else if (d.id) {
       const id = d.id
@@ -978,9 +1039,11 @@ export default function CalendarView({
         { id, body },
         {
           onSuccess: () => {
+            done()
             if (!prevBody) return
             record({ label: `edited “${label}”`, ...eventEditUndo(writes, id, prevBody, body) })
           },
+          onError,
         },
       )
     } else {
@@ -988,6 +1051,7 @@ export default function CalendarView({
         // Undo deletes what we just made; redo re-creates it. A recreate mints a new id, so the
         // live id is tracked in the closure for a later undo to delete the right row.
         onSuccess: (created) => {
+          done()
           let liveId = created.id
           record({
             label: `created “${label}”`,
@@ -995,9 +1059,9 @@ export default function CalendarView({
             redo: async () => { liveId = (await createMut.mutateAsync(body)).id },
           })
         },
+        onError,
       })
     }
-    closeDraft()
   }
 
   // Deletes a whole event. A one-off can be undone (re-created from its snapshot). A series
@@ -1226,6 +1290,7 @@ export default function CalendarView({
       minutesBefore: r.minutesBefore,
       channel: r.channel,
     })) ?? null,
+    baseVersion: (ev.extendedProps.version as string | null | undefined) ?? null,
   })
 
   const applyChange = (info: EventChangeArg) => {
@@ -1591,9 +1656,14 @@ export default function CalendarView({
           calendars={writableCalendars}
           defaultCalendarId={defaultCalendarId()}
           onSave={(body) => {
-            taskSaveMut.mutate({ id: taskEdit?.id, body })
-            setTaskEdit(undefined)
+            const open = taskEdit
+            taskSaveMut.mutate(
+              { id: open?.id, body },
+              { onSuccess: () => setTaskEdit((now) => (now === open ? undefined : now)) }, // stays open when it fails
+            )
           }}
+          saving={taskSaveMut.isPending}
+          error={taskSaveMut.isError ? taskSaveMut.error.message : null}
           onDelete={
             taskEdit
               ? () => {
@@ -1823,6 +1893,8 @@ export default function CalendarView({
             mobile={isNarrow}
             onChange={setDraft}
             onSave={save}
+            saving={saving}
+            error={saveError}
             onMore={(d) => {
               setQuickMode(false)
               setDraft(d)
@@ -1837,6 +1909,8 @@ export default function CalendarView({
           calendars={subscribedIds.has(draft.calendarId ?? '') ? calendars : writableCalendars}
           readOnly={subscribedIds.has(draft.calendarId ?? '')}
           onSave={save}
+          saving={saving}
+          error={saveError}
           onDelete={
             !draft.id
               ? undefined

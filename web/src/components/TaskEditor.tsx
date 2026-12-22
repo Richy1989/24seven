@@ -43,6 +43,8 @@ export default function TaskEditor({
   calendars,
   defaultCalendarId,
   onSave,
+  saving = false,
+  error,
   onDelete,
   onClose,
 }: {
@@ -51,6 +53,10 @@ export default function TaskEditor({
   calendars: CalendarDto[]
   defaultCalendarId?: string
   onSave: (body: SaveTaskRequest) => void
+  /** A save is under way: the form stays open until it is through. */
+  saving?: boolean
+  /** Why the last save failed; what was typed is still here. */
+  error?: string | null
   /** Deletes the task (and its subtasks); absent for a new one. */
   onDelete?: () => void
   onClose: () => void
@@ -84,8 +90,9 @@ export default function TaskEditor({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim()) return
+    if (!title.trim() || saving) return
     onSave({
+      baseVersion: task?.version ?? null,
       title: title.trim(),
       notes: notes.trim() || null,
       due: due ? dueToApi(due, allDay) : null,
@@ -271,6 +278,7 @@ export default function TaskEditor({
           </div>
         )}
 
+        {error && <p className="field-error" role="alert">{error}</p>}
         <div className="modal-actions">
           {task && onDelete && (
             <button type="button" className="btn-danger" onClick={onDelete}>
@@ -281,8 +289,8 @@ export default function TaskEditor({
           <button type="button" className="btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn-primary" disabled={!title.trim()}>
-            Save
+          <button type="submit" className="btn-primary" disabled={!title.trim() || saving}>
+            {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       </form>

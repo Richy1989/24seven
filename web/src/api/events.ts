@@ -137,7 +137,7 @@ export async function respondToInvitation(id: string, status: RsvpStatus): Promi
     headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
     body: JSON.stringify({ status }),
   })
-  if (!res.ok) throw new Error('RSVP failed')
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'Your answer couldn’t be saved. Try again.'))
   return res.json()
 }
 

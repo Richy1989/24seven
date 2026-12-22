@@ -1497,6 +1497,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/zip": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backup/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RestoreResult"];
+                        "application/json": components["schemas"]["RestoreResult"];
+                        "text/json": components["schemas"]["RestoreResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendars": {
         parameters: {
             query?: never;
@@ -4873,6 +4956,7 @@ export interface components {
             hasPhoto?: boolean;
             /** Format: date-time */
             updatedAt?: string;
+            version?: null | string;
             fullName?: null | string;
             prefix?: null | string;
             givenName?: null | string;
@@ -4982,6 +5066,7 @@ export interface components {
             /** Format: uuid */
             effectiveCategoryId?: null | string;
             timeZone?: null | string;
+            version?: null | string;
         };
         EventSearchResult: {
             /** Format: uuid */
@@ -5124,6 +5209,16 @@ export interface components {
             token: string;
             newPassword: string;
         };
+        RestoreResult: {
+            /** Format: int32 */
+            calendars: number | string;
+            /** Format: int32 */
+            entries: number | string;
+            /** Format: int32 */
+            contacts: number | string;
+            /** Format: int32 */
+            skipped: number | string;
+        };
         RevokedSessions: {
             /** Format: int32 */
             count: number | string;
@@ -5153,6 +5248,7 @@ export interface components {
         SaveContactRequest: {
             /** Format: uuid */
             id?: null | string;
+            baseVersion?: null | string;
             /** Format: uuid */
             addressBookId?: null | string;
             fullName?: null | string;
@@ -5187,6 +5283,7 @@ export interface components {
             allDay?: boolean;
             recurrence?: null | string;
             timeZone?: null | string;
+            baseVersion?: null | string;
             reminders?: null | components["schemas"]["ReminderInput"][];
             /** Format: uuid */
             calendarId?: null | string;
@@ -5211,6 +5308,7 @@ export interface components {
         SaveTaskRequest: {
             /** Format: uuid */
             id?: null | string;
+            baseVersion?: null | string;
             /** Format: uuid */
             calendarId?: null | string;
             title: string;
@@ -5389,6 +5487,7 @@ export interface components {
             organizerEmail: null | string;
             overrides: components["schemas"]["SyncOccurrenceDto"][];
             version: string;
+            rDates?: null | string[];
         };
         SyncTaskDto: {
             /** Format: uuid */
@@ -5434,6 +5533,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             reminders?: null | components["schemas"]["ReminderDto"][];
+            version?: null | string;
         };
         TestPushDto: {
             result: string;

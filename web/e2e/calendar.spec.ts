@@ -1,0 +1,96 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+
+const account = { email: 'e2e@example.com', password: 'EndToEnd1#test' }
+
+/** The API as another device of the same user has it. */
+async function device(request: APIRequestContext) {
+  const login = await request.post('/api/auth/login', { data: account })
+  const headers = { Authorization: `Bearer ${(await login.json()).accessToken}` }
+  return {
+    create: async (event: object) => (await (await request.post('/api/events', { headers, data: event })).json()) as { id: string },
+    update: (id: string, event: object) => request.put(`/api/events/${id}`, { headers, data: event }),
+    get: async (id: string) => (await request.get(`/api/events/${id}`, { headers })).json(),
+  }
+}
+
+/** Today at an hour, in the browser's zone (Vienna), as the API takes it. */
+const at = (hour: number) => {
+  const d = new Date()
+  const day = d.toISOString().slice(0, 10)
+  return `${day}T${String(hour).padStart(2, '0')}:00:00Z`
+}
+
+async function signIn(page: Page) {
+  await page.goto('/')
+  await page.getByLabel(/email/i).fill(account.email)
+  await page.getByLabel(/^password/i).first().fill(account.password)
+  await page.locator('form button[type=submit]').click()
+  await expect(page.locator('.fc-view-harness')).toBeVisible()
+}
+
+const editor = (page: Page) => page.locator('form.event-form')
+
+test.beforeAll(async ({ request }) => {
+  // The first account on a server activates itself. (Refused when a retry finds it there already.)
+  await request.post('/api/auth/register', { data: account })
+  expect((await request.post('/api/auth/login', { data: account })).ok()).toBeTruthy()
+})
+
+test('a new appointment is there after a reload, and search finds it by its umlaut', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('button', { name: /new/i }).first().click()
+  await page.getByPlaceholder('Add title').fill('Ärztetermin')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByPlaceholder('Add title')).toBeHidden()
+  await page.reload()
+  await expect(page.locator('.fc-event', { hasText: 'Ärztetermin' }).first()).toBeVisible()
+
+  await page.keyboard.type('ärzte')
+  await expect(page.getByRole('option', { name: /Ärztetermin/ })).toBeVisible()
+})
+
+test('a save that fails keeps the form and what was typed', async ({ page, request }) => {
+  await (await device(request)).create({ title: 'Fragile', start: at(10), end: at(11) })
+  await signIn(page)
+  await page.locator('.fc-event', { hasText: 'Fragile' }).first().dblclick()
+  await editor(page).getByLabel('Title').fill('Fragile, but kept')
+
+  await page.route('**/api/events/*', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 503, body: 'away' }) : route.continue()))
+  await editor(page).getByRole('button', { name: 'Save' }).click()
+  await expect(editor(page).getByRole('alert')).toBeVisible()
+  await expect(editor(page).getByLabel('Title')).toHaveValue('Fragile, but kept')
+
+  await page.unroute('**/api/events/*')
+  await editor(page).getByRole('button', { name: 'Save' }).click()
+  await expect(editor(page)).toBeHidden()
+  await expect(page.locator('.fc-event', { hasText: 'Fragile, but kept' }).first()).toBeVisible()
+})
+
+test('a change made on a phone meanwhile is not overwritten from an old editor', async ({ page, request }) => {
+  const phone = await device(request)
+  const { id } = await phone.create({ title: 'Shared', start: at(12), end: at(13) })
+  await signIn(page)
+  await page.locator('.fc-event', { hasText: 'Shared' }).first().dblclick()
+  await expect(editor(page)).toBeVisible()
+
+  await phone.update(id, { title: 'Shared, from the phone', start: at(12), end: at(13) })
+  await editor(page).getByLabel('Location').fill('Room 1')
+  await editor(page).getByRole('button', { name: 'Save' }).click()
+
+  await expect(editor(page).getByRole('alert')).toContainText('changed somewhere else')
+  expect((await phone.get(id)).title).toBe('Shared, from the phone')
+})
+
+test('a backup can be downloaded and restored', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('button', { name: /profile|account/i }).first().click()
+  await page.getByText('Settings', { exact: true }).first().click()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download backup' }).click()
+  const file = await (await downloading).path()
+
+  const choosing = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Restore backup…' }).click()
+  await (await choosing).setFiles(file)
+  await expect(page.getByText(/Restored 0 appointments and tasks/)).toBeVisible()
+})

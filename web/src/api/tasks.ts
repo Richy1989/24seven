@@ -41,6 +41,7 @@ export async function deleteTask(id: string): Promise<void> {
 /** A task as a save request — for edits that change one thing (a new due date, say). */
 export function taskToRequest(t: TaskDto): SaveTaskRequest {
   return {
+    baseVersion: t.version ?? null,
     calendarId: t.calendarId,
     title: t.title,
     notes: t.notes,

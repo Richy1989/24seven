@@ -15,6 +15,13 @@ function isExpiringSoon(expiresAtIso: string): boolean {
   return Number.isNaN(expiresAt) || expiresAt - Date.now() < EXPIRY_SKEW_MS
 }
 
+/** The access token while it still works: a refresh starts half a minute before it expires, so one
+ *  that fails costs nothing yet. */
+function stillValid(): string | null {
+  const tokens = getTokens()
+  return tokens && Date.parse(tokens.accessTokenExpiresAt) > Date.now() ? tokens.accessToken : null
+}
+
 async function refresh(refreshToken: string): Promise<string | null> {
   try {
     const res = await fetch('/api/auth/refresh', {
@@ -27,6 +34,10 @@ async function refresh(refreshToken: string): Promise<string | null> {
       // its fresh tokens rather than signing out.
       const current = getTokens()
       if (current && current.refreshToken !== refreshToken) return current.accessToken
+      // Only "this token is no good" ends the session. Anything else — the server restarting for an
+      // update, a proxy's error page, too many requests — says nothing about it: the next call
+      // tries again.
+      if (res.status !== 401) return stillValid()
       // Refresh token is invalid/expired — force a fresh login.
       setTokens(null)
       window.dispatchEvent(new Event('auth-expired'))
@@ -36,7 +47,7 @@ async function refresh(refreshToken: string): Promise<string | null> {
     setTokens(next)
     return next.accessToken as string
   } catch {
-    return null
+    return stillValid() // offline
   }
 }
 

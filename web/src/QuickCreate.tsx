@@ -35,6 +35,8 @@ export default function QuickCreate({
   mobile,
   onChange,
   onSave,
+  saving = false,
+  error,
   onMore,
   onClose,
 }: {
@@ -47,6 +49,10 @@ export default function QuickCreate({
   mobile: boolean
   onChange: (draft: EventDraft) => void
   onSave: (draft: EventDraft) => void
+  /** A save is under way: the form stays, untouchable, until it is through. */
+  saving?: boolean
+  /** Why the last save failed. */
+  error?: string | null
   /** Opens the full editor on this draft (`customRepeat`: with the custom repeat editor open). */
   onMore: (draft: EventDraft) => void
   onClose: () => void
@@ -63,7 +69,7 @@ export default function QuickCreate({
   const calendar = calendars.find((c) => c.id === draft.calendarId) ?? calendars[0]
   const presets = repeatPresets(startDate)
   const repeatLabel = presets.find((p) => p.rule === draft.recurrence)?.label ?? describeRule(draft.recurrence, startDate)
-  const canSave = draft.title.trim() !== ''
+  const canSave = draft.title.trim() !== '' && !saving
 
   // Moving the start drags the end along, keeping the duration.
   const changeStart = (next: string) => {
@@ -378,6 +384,7 @@ export default function QuickCreate({
           </span>
         </div>
 
+        {error && <p className="field-error" role="alert">{error}</p>}
         <div className="qc-actions">
           {!mobile && <span className="form-kbd">Ctrl+Enter</span>}
           <span className="spacer" />
@@ -385,7 +392,7 @@ export default function QuickCreate({
             More options
           </button>
           <button type="submit" className="btn-primary" disabled={!canSave}>
-            Save
+            {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>

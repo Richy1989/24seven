@@ -788,7 +788,7 @@ function ContactEditor({
   const save = useMutation({
     mutationFn: async () => {
       const body = fromForm(form)
-      return contact ? updateContact(contact.id!, body) : createContact(body)
+      return contact ? updateContact(contact.id!, { ...body, baseVersion: contact.version ?? null }) : createContact(body)
     },
     onSuccess: onSaved,
     onError: (e) => setError((e as Error).message),

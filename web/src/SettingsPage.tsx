@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteAvatar, getProfile, uploadAvatar } from './api/profile'
+import { downloadBackup, restoreBackup } from './api/backup'
 import { exportIcs, importIcs } from './api/events'
 import {
   REFRESH_CHOICES,
@@ -32,7 +33,7 @@ import { startLocalReminderPoller, stopLocalReminderPoller } from './push/localR
 import Logo from './Logo'
 import ConfirmDialog from './components/ConfirmDialog'
 import CategoryPicker from './components/CategoryPicker'
-import { downloadIcs } from './lib/download'
+import { backupFileName, downloadFile, downloadIcs } from './lib/download'
 import { formatRelative } from './lib/dates'
 import { markBackedUp } from './lib/backupReminder'
 import { nextCategoryColor } from './lib/categoryColors'
@@ -345,11 +346,6 @@ function GeneralSection() {
   // file colors in one go).
   const [importCategoryId, setImportCategoryId] = useState<string | null>(null)
 
-  const download = (blob: Blob) => {
-    downloadIcs(blob)
-    if (profile?.email) markBackedUp(profile.email)
-  }
-
   const handleExport = async () => {
     setDataNotice(null)
     if (calendars.length > 1) {
@@ -358,7 +354,7 @@ function GeneralSection() {
       return
     }
     try {
-      download(await exportIcs())
+      downloadIcs(await exportIcs())
     } catch {
       setDataNotice('Export failed.')
     }
@@ -368,7 +364,7 @@ function GeneralSection() {
     if (!exportSel?.length) return
     try {
       // Sending no filter when everything is selected keeps the URL clean.
-      download(await exportIcs(exportSel.length === calendars.length ? undefined : exportSel))
+      downloadIcs(await exportIcs(exportSel.length === calendars.length ? undefined : exportSel))
       setExportSel(null)
     } catch {
       setDataNotice('Export failed.')
@@ -507,9 +503,11 @@ function GeneralSection() {
 
     <NotificationsCard />
 
+    <BackupCard userKey={profile?.email ?? null} />
+
     <div className="settings-card">
       <h2>Import &amp; export</h2>
-      <p className="settings-sub">Move your appointments and tasks in and out as standard iCalendar (.ics).</p>
+      <p className="settings-sub">Move appointments and tasks to and from other calendars as standard iCalendar (.ics).</p>
       <div className="data-actions">
         <button type="button" className="btn-ghost" onClick={handleExport}>
           Export .ics
@@ -620,6 +618,60 @@ function GeneralSection() {
       {dataNotice && <p className="field-hint">{dataNotice}</p>}
     </div>
     </>
+  )
+}
+
+/** The whole account in one file, and back. */
+function BackupCard({ userKey }: { userKey: string | null }) {
+  const queryClient = useQueryClient()
+  const [notice, setNotice] = useState<string | null>(null)
+  const backupMut = useMutation({
+    mutationFn: downloadBackup,
+    onSuccess: (blob) => {
+      downloadFile(blob, backupFileName())
+      if (userKey) markBackedUp(userKey)
+      setNotice(null)
+    },
+    onError: (e: Error) => setNotice(e.message),
+  })
+  const restoreMut = useMutation({
+    mutationFn: restoreBackup,
+    onSuccess: async (r) => {
+      setNotice(`Restored ${r.entries} appointments and tasks and ${r.contacts} contacts. ${r.skipped} were here already.`)
+      await queryClient.invalidateQueries()
+    },
+    onError: (e: Error) => setNotice(e.message),
+  })
+  const pickBackup = () => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.zip,application/zip'
+    input.onchange = () => {
+      const chosen = input.files?.[0]
+      if (!chosen) return
+      setNotice(null)
+      restoreMut.mutate(chosen)
+    }
+    input.click()
+  }
+  const busy = backupMut.isPending || restoreMut.isPending
+  return (
+    <div className="settings-card">
+      <h2>Backup</h2>
+      <p className="settings-sub">
+        Everything in one file: all calendars with guests, reminders and tasks, your subscriptions, categories
+        and contacts. Restoring adds what is missing and leaves the rest as it is; nobody is invited again.
+      </p>
+      <div className="data-actions">
+        <button type="button" className="btn-ghost" onClick={() => backupMut.mutate()} disabled={busy}>
+          {backupMut.isPending ? 'Preparing…' : 'Download backup'}
+        </button>
+        <button type="button" className="btn-ghost" onClick={pickBackup} disabled={busy}>
+          {restoreMut.isPending ? 'Restoring…' : 'Restore backup…'}
+        </button>
+      </div>
+      {notice && <p className="field-hint" role="status">{notice}</p>}
+    </div>
   )
 }
 
@@ -1146,7 +1198,7 @@ function DefaultRemindersEditor({ calendar, onChange }: { calendar: CalendarDto;
           className="form-link"
           onClick={() => {
             const unused = REMINDER_OFFSETS.find((o) => o.value >= 15 && !reminders.some((r) => r.minutesBefore === o.value))
-            onChange([...reminders, { minutesBefore: unused?.value ?? 15, channel: 'Email' }])
+            onChange([...reminders, { minutesBefore: unused?.value ?? 15, channel: 'WebPush' }])
           }}
         >
           {reminders.length ? '+ Add' : '+ Default reminder'}
@@ -1411,7 +1463,18 @@ function EmailSection() {
     onError: (e) => setNotice({ ok: false, text: (e as Error).message }),
   })
 
-  const canSave = address.trim() && smtpHost.trim() && username.trim() && (password || account?.hasPassword)
+  // As the server checks it: the stored password isn't sent anywhere new.
+  const same = (a: string | null | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
+  const needsPassword =
+    !!account?.hasPassword &&
+    !password &&
+    (!same(account.smtpHost, smtpHost) ||
+      Number(account.smtpPort) !== smtpPort ||
+      account.smtpUseSsl !== smtpUseSsl ||
+      account.username !== username.trim() ||
+      (imapHost.trim() !== '' &&
+        (!same(account.imapHost, imapHost) || Number(account.imapPort) !== imapPort || account.imapUseSsl !== imapUseSsl)))
+  const canSave = address.trim() && smtpHost.trim() && username.trim() && (password || (account?.hasPassword && !needsPassword))
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -1463,6 +1526,11 @@ function EmailSection() {
             />
           </div>
         </div>
+        {needsPassword && (
+          <p className="field-hint" role="status">
+            The server or user name changed: enter the password again, so it only ever goes where you say.
+          </p>
+        )}
         <p className="field-hint">
           For Gmail and most big providers you'll need an app password (requires two-factor auth).
         </p>

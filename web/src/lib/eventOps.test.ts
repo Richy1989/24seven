@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EventDto, SaveEventRequest } from '../api/events'
-import { canUndoDelete, dtoToRequest, eventEditUndo, occurrenceEditUndo, type EventWrites } from './eventOps'
+import { canUndoDelete, dtoToRequest, eventEditUndo, occurrenceEditUndo, withVersion, type EventWrites } from './eventOps'
 
 const body = (title: string): SaveEventRequest =>
   ({ title, start: '2026-11-02T08:00:00Z', end: null, allDay: false, recurrence: null, reminders: null }) as SaveEventRequest
@@ -46,6 +46,25 @@ describe('eventEditUndo', () => {
     await entry.undo()
     await entry.redo()
     expect(calls).toEqual(['update e before', 'update e after'])
+  })
+})
+
+describe('versions', () => {
+  it('are left out of undo and redo, which go past later edits on purpose', async () => {
+    const sent: unknown[] = []
+    const writes = { updateEvent: async (_: string, b: SaveEventRequest) => sent.push(b.baseVersion) } as unknown as EventWrites
+    const entry = eventEditUndo(writes, 'e', { ...body('a'), baseVersion: '1' }, { ...body('b'), baseVersion: '1' })
+    await entry.undo()
+    await entry.redo()
+    expect(sent).toEqual([null, null])
+  })
+
+  it('move on every shown occurrence of the saved series, and on nothing else', () => {
+    const shown = [
+      { id: 's', version: '1' }, { id: 'o', seriesMasterId: 's', version: '1' }, { id: 'x', version: '1' },
+    ] as EventDto[]
+    expect(withVersion(shown, { id: 'o', seriesMasterId: 's', version: '2' })!.map((e) => e.version)).toEqual(['2', '2', '1'])
+    expect(withVersion(undefined, { id: 's', version: '2' })).toBeUndefined()
   })
 })
 

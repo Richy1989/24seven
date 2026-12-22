@@ -1,5 +1,6 @@
 import { api } from './client'
 import type { components } from './schema'
+import { problemMessage } from './errors'
 
 export type MailAccountDto = components['schemas']['MailAccountDto']
 export type SaveMailAccountRequest = components['schemas']['SaveMailAccountRequest']
@@ -15,7 +16,7 @@ export async function getMailAccount(): Promise<MailAccountDto | null> {
 
 export async function saveMailAccount(body: SaveMailAccountRequest): Promise<MailAccountDto> {
   const { data, error } = await api.PUT('/api/mail-account', { body })
-  if (error || !data) throw new Error('Failed to save the email account')
+  if (error || !data) throw new Error(problemMessage(error, 'Failed to save the email account'))
   return data
 }
 
