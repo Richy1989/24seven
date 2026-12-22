@@ -237,4 +237,46 @@ class SyncEngineTest {
         assertTrue(db.calendars().observeAll().first().isEmpty())
         assertNull(db.accounts().get(account.id))
     }
+
+    @Test
+    fun aChangeTheServerKeepsFailing_HoldsUpOnlyWhatDependsOnIt() = runBlocking {
+        fake.pages = mutableListOf(
+            FakeServer.page(events = listOf(FakeServer.event("e1", "Bad"), FakeServer.event("e2", "Good")), tasks = listOf(FakeServer.task("t1", "Milk"))),
+        )
+        runner.syncAll()
+        fun answer(op: kotlinx.serialization.json.JsonObject, status: String) =
+            """{"opId":"${op["opId"]!!.jsonPrimitive.content}","status":"$status"${if (status == "error") ",\"error\":\"Out of order.\"" else ""}}"""
+        val parent = db.tasks().live(account.id, "t1")!!.data
+        val newParent = changes.createTask(parent.copy(id = "", title = "Party", version = null))
+        val child = changes.createTask(parent.copy(id = "", title = "Balloons", parentId = newParent, version = null))
+        changes.updateEvent(db.events().live(account.id, "e1")!!.data.copy(title = "Bad, edited"))
+        changes.updateEvent(db.events().live(account.id, "e2")!!.data.copy(title = "Good, edited"))
+        val broken = setOf("e1", newParent)
+        fake.pushAnswer = { op -> answer(op, if (op["id"]!!.jsonPrimitive.content in broken) "error" else "ok") }
+
+        runner.syncAll()
+
+        val sent = fake.pushes.flatMap { it["ops"]!!.jsonArray }.map { it.jsonObject["id"]!!.jsonPrimitive.content }
+        assertEquals(setOf("e1", "e2", newParent), sent.toSet()) // the subtask waits for its task
+        assertEquals(3, sent.size) // each once
+        val left = db.outbox().forAccount(account.id)
+        assertEquals(setOf("e1", newParent, child), left.map { it.entityId }.toSet())
+        assertEquals("Out of order.", left.first { it.entityId == "e1" }.lastError)
+        assertTrue(db.notices().observeAll().first().isEmpty())
+    }
+
+    @Test
+    fun extraDates_ComeWithASeries() = runBlocking {
+        fake.pages = mutableListOf(
+            FakeServer.page(
+                events = listOf(
+                    FakeServer.event("e1", "Course", recurrence = "FREQ=WEEKLY").replace("\"exDates\":[]", "\"exDates\":[],\"rDates\":[\"2026-08-05T07:00:00+00:00\"]"),
+                    FakeServer.event("e2", "From an older server"),
+                ),
+            ),
+        )
+        runner.syncAll()
+        assertEquals(listOf(java.time.Instant.parse("2026-08-05T07:00:00Z").toEpochMilli()), db.events().live(account.id, "e1")!!.data.rDates)
+        assertTrue(db.events().live(account.id, "e2")!!.data.rDates.isEmpty())
+    }
 }

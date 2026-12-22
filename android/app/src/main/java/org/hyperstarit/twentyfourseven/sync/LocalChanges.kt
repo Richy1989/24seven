@@ -82,7 +82,14 @@ class LocalChanges(
             val moved = event.recurrence != current.recurrence || event.start != current.start ||
                 event.allDay != current.allDay || (!event.allDay && event.timeZone != current.timeZone)
             val firstEdit = db.events().edit(a, event.id) == null
-            db.events().putEdit(EventEdit(event.copy(version = current.version, exDates = if (moved) emptyList() else current.exDates)))
+            db.events().putEdit(
+                EventEdit(
+                    event.copy(
+                        version = current.version,
+                        exDates = if (moved) emptyList() else current.exDates, rDates = if (moved) emptyList() else current.rDates,
+                    ),
+                ),
+            )
             when {
                 moved || event.recurrence == null -> {
                     db.events().deleteOverrideEdits(a, event.id)
@@ -361,6 +368,19 @@ class LocalChanges(
         )
     }
 
+    /** Gives up on what waits to be sent about one thing: the server's copy shows again (or, for
+     *  something it never had, nothing does). */
+    suspend fun discard(accountId: String, kind: String, entityId: String) {
+        db.withTransaction {
+            val queued = db.outbox().forEntity(accountId, entityId)
+            db.outbox().delete(queued.map { it.seq })
+            dropEdit(accountId, kind, entityId)
+            // The new series a split started goes with it.
+            queued.mapNotNull(PendingChanges::startedSeries).forEach { dropEdit(accountId, EntityKind.EVENT, it) }
+        }
+        onQueued()
+    }
+
     /** A thing created and deleted before the server saw it leaves no trace. */
     private suspend fun dropEdit(accountId: String, kind: String, entityId: String) {
         when (kind) {
@@ -372,6 +392,15 @@ class LocalChanges(
             else -> db.tasks().deleteEdit(accountId, entityId)
         }
     }
+
+    /** What a change is called when telling the user about it. */
+    suspend fun titleOf(accountId: String, kind: String, entityId: String): String = when (kind) {
+        EntityKind.EVENT -> (db.events().edit(accountId, entityId)?.data ?: db.events().server(accountId, entityId)?.data)?.title
+        EntityKind.CONTACT -> (db.contacts().edit(accountId, entityId)?.data ?: db.contacts().server(accountId, entityId)?.data)
+            ?.let { org.hyperstarit.twentyfourseven.contacts.VCard.parse(it.vcard) }
+            ?.let { org.hyperstarit.twentyfourseven.contacts.ContactCard.read(it).fullName }
+        else -> (db.tasks().edit(accountId, entityId)?.data ?: db.tasks().server(accountId, entityId)?.data)?.title
+    } ?: "An item"
 
     internal fun notice(
         accountId: String, kind: String, entityKind: String, entityId: String, title: String, message: String,

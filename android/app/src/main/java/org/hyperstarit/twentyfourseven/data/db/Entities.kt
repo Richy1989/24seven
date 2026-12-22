@@ -101,6 +101,8 @@ data class EventData(
     val organizerEmail: String?,
     /** The server's version this copy is (or, for an edit, was made on); null = never on the server. */
     val version: String?,
+    /** Starts a series has besides those of its rule (iCalendar RDATE); [exDates] applies to them too. */
+    @ColumnInfo(defaultValue = "[]") val rDates: List<Long> = emptyList(),
 )
 
 @Entity(tableName = "events", primaryKeys = ["accountId", "id"], indices = [Index("accountId", "calendarId")])

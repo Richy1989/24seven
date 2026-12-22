@@ -101,8 +101,8 @@ class SystemContacts(
                     if (db.contacts().books(account.id).isEmpty()) continue // nothing pulled yet (or a server without address books)
                     showUngrouped(android)
                     val groups = syncGroups(account, android)
-                    importChanges(account, android, groups)
-                    export(account, android, groups)
+                    val taken = importChanges(account, android, groups)
+                    export(account, android, groups, taken)
                 }
             } catch (e: Exception) {
                 // A store that misbehaves must not take 24seven's sync down with it.
@@ -176,13 +176,14 @@ class SystemContacts(
 
     // ------------------------------------------------------------------ in: what other apps changed
 
-    private suspend fun importChanges(account: AccountEntity, android: Account, groups: Map<String, Long>) {
+    private suspend fun importChanges(account: AccountEntity, android: Account, groups: Map<String, Long>): Map<Long, Long?> {
+        val taken = HashMap<Long, Long?>()
         val rawUri = RawContacts.CONTENT_URI.asSyncAdapter(android)
         val books = db.contacts().books(account.id).map { it.id }
-        val firstBook = books.firstOrNull() ?: return
+        val firstBook = books.firstOrNull() ?: return taken
         val bookOfGroup = groups.entries.associate { (book, group) -> group to book }
         val rows = query(
-            rawUri, arrayOf(RawContacts._ID, RawContacts.SOURCE_ID, RawContacts.DELETED, RawContacts.SYNC1, RawContacts.SYNC3),
+            rawUri, arrayOf(RawContacts._ID, RawContacts.SOURCE_ID, RawContacts.DELETED, RawContacts.SYNC1, RawContacts.SYNC3, RawContacts.VERSION),
             "${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ? AND " +
                 "(${RawContacts.DIRTY} = 1 OR ${RawContacts.DELETED} = 1 OR ${RawContacts.SOURCE_ID} IS NULL)",
             arrayOf(android.name, android.type),
@@ -190,6 +191,7 @@ class SystemContacts(
         for (row in rows) {
             val rawId = (row[RawContacts._ID] as Number).toLong()
             val sourceId = row[RawContacts.SOURCE_ID] as? String
+            taken[rawId] = (row[RawContacts.VERSION] as? Number)?.toLong()
             try {
                 if ((row[RawContacts.DELETED] as? Number)?.toInt() == 1) {
                     if (sourceId != null) changes.deleteContact(account.id, sourceId)
@@ -236,6 +238,7 @@ class SystemContacts(
                 Log.w(TAG, "Couldn't take in a change from the contacts store", e)
             }
         }
+        return taken
     }
 
     /** The picture the store holds for a raw contact: the full one, made small enough for a vCard. */
@@ -270,12 +273,13 @@ class SystemContacts(
 
     // ------------------------------------------------------------------ out: 24seven's state
 
-    private suspend fun export(account: AccountEntity, android: Account, groups: Map<String, Long>) {
+    /** [taken]: the rows whose changes were just read, with the version they had. */
+    private suspend fun export(account: AccountEntity, android: Account, groups: Map<String, Long>, taken: Map<Long, Long?>) {
         val rawUri = RawContacts.CONTENT_URI.asSyncAdapter(android)
         val dataUri = Data.CONTENT_URI.asSyncAdapter(android)
         val contacts = db.contacts().liveFor(account.id).map { it.data }
         val present = query(
-            rawUri, arrayOf(RawContacts._ID, RawContacts.SOURCE_ID, RawContacts.SYNC2, RawContacts.DIRTY),
+            rawUri, arrayOf(RawContacts._ID, RawContacts.SOURCE_ID, RawContacts.SYNC2, RawContacts.DIRTY, RawContacts.VERSION),
             "${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ? AND ${RawContacts.DELETED} = 0",
             arrayOf(android.name, android.type),
         ).mapNotNull { r -> (r[RawContacts.SOURCE_ID] as? String)?.let { it to r } }.toMap()
@@ -287,12 +291,18 @@ class SystemContacts(
             ops.clear()
         }
         val withPicture = mutableListOf<String>()
+        val people = HashSet<String>()
         for (c in contacts) {
             val card = VCard.parse(c.vcard) ?: continue
+            if (ContactCard.isGroup(card)) continue // a group card ("Family") is nobody to call
+            people += c.id
             val group = groups[c.addressBookId]
             val fingerprint = hash("${c.vcard}\u0000${c.addressBookId}\u0000$group".toByteArray())
             val row = present[c.id]
-            if (row != null && row[RawContacts.SYNC2] == fingerprint && (row[RawContacts.DIRTY] as? Number)?.toInt() != 1) continue
+            val dirty = (row?.get(RawContacts.DIRTY) as? Number)?.toInt() == 1
+            if (row != null && row[RawContacts.SYNC2] == fingerprint && !dirty) continue
+            // Changed by another app since it was read above: left for the next sync to take in.
+            if (row != null && dirty && taken[(row[RawContacts._ID] as Number).toLong()] != (row[RawContacts.VERSION] as? Number)?.toLong()) continue
             val photo = ContactCard.photo(card)
             val rows = ProviderContacts.rows(ContactCard.read(card), photo) +
                 listOfNotNull(group?.let { DataRow(GroupMembership.CONTENT_ITEM_TYPE, mapOf(GroupMembership.GROUP_ROW_ID to it)) })
@@ -325,7 +335,8 @@ class SystemContacts(
                 flush()
             }
         }
-        val wanted = contacts.map { it.id }.toSet()
+        // A card that can't be read keeps the row it has.
+        val wanted = contacts.filter { it.id in people || VCard.parse(it.vcard) == null }.map { it.id }.toSet()
         for ((id, row) in present) if (id !in wanted) ops += ContentProviderOperation.newDelete(withId(rawUri, (row[RawContacts._ID] as Number).toLong())).build()
         flush()
         if (withPicture.isNotEmpty()) rememberPictures(android, withPicture)

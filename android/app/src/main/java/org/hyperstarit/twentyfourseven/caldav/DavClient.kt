@@ -95,6 +95,9 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
     /**
      * Where the user's calendars are: [start] itself, or its /.well-known/caldav, names the
      * principal; the principal names the calendar home and the user's addresses.
+     *
+     * "No calendars" is said only when the server said so (4xx). A certificate that isn't trusted, a
+     * server that is down or can't be reached is thrown as what it is: the user can act on that.
      */
     suspend fun discover(start: HttpUrl): Discovery {
         val props = listOf(DAV to "current-user-principal", CALDAV to "calendar-home-set", DAV to "resourcetype")
@@ -102,11 +105,17 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         var home: HttpUrl? = null
         var startIsCalendar = false
         var startIsCollection = false
+        var unanswered: IOException? = null
+        suspend fun ask(url: HttpUrl, wanted: List<Pair<String, String>>): DavResponse? = try {
+            propfind(url, 0, wanted).responses.firstOrNull()
+        } catch (e: DavAuthException) {
+            throw e
+        } catch (e: IOException) {
+            if (saysNothing(e)) unanswered = unanswered ?: e
+            null
+        }
         for (url in listOfNotNull(start, start.resolve("/.well-known/caldav"))) {
-            val r = runCatching { propfind(url, 0, props).responses.firstOrNull() }.getOrElse { e ->
-                if (e is DavAuthException) throw e
-                null
-            } ?: continue
+            val r = ask(url, props) ?: continue
             if (url == start) {
                 startIsCalendar = r.props.child(DAV, "resourcetype")?.has(CALDAV, "calendar") == true
                 startIsCollection = r.props.child(DAV, "resourcetype")?.has(DAV, "collection") == true
@@ -117,9 +126,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         }
         var addresses = emptyList<String>()
         if (principal != null) {
-            val r = runCatching {
-                propfind(principal, 0, listOf(CALDAV to "calendar-home-set", CALDAV to "calendar-user-address-set")).responses.firstOrNull()
-            }.getOrElse { e -> if (e is DavAuthException) throw e; null }
+            val r = ask(principal, listOf(CALDAV to "calendar-home-set", CALDAV to "calendar-user-address-set"))
             if (r != null) {
                 home = r.props.child(CALDAV, "calendar-home-set")?.child(DAV, "href")?.text?.let { r.url.resolve(it) } ?: home
                 addresses = r.props.child(CALDAV, "calendar-user-address-set")?.all(DAV, "href").orEmpty()
@@ -134,7 +141,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
                 else -> null
             }
         }
-        return Discovery(principal, home ?: throw DavHttpException(404, "No calendars found at this address."), addresses.distinct())
+        return Discovery(principal, home ?: throw unanswered ?: DavHttpException(404, "No calendars found at this address."), addresses.distinct())
     }
 
     /**
@@ -149,8 +156,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         } catch (e: DavAuthException) {
             throw e
         } catch (e: IOException) {
-            // 4xx says "not here"; anything else says nothing.
-            if (e !is DavHttpException || e.code !in 400..499 || e.code == 408 || e.code == 429) unanswered = e
+            if (saysNothing(e)) unanswered = e
             null
         }
         val principals = buildList {
@@ -168,6 +174,9 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         unanswered?.let { throw it }
         return null
     }
+
+    /** 4xx says "not here"; anything else — offline, a certificate, a server error — says nothing. */
+    private fun saysNothing(e: IOException) = e !is DavHttpException || e.code !in 400..499 || e.code == 408 || e.code == 429
 
     suspend fun addressBooks(home: HttpUrl): List<DavAddressBookInfo> {
         val ms = propfind(

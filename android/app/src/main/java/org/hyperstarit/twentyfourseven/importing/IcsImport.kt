@@ -61,13 +61,17 @@ object IcsImport {
             val master = e.copy(
                 id = UUID.randomUUID().toString(), accountId = calendar.accountId, calendarId = calendar.id,
                 categoryId = if (keepCategories) e.categoryId else null, color = if (keepCategories) e.color else null,
-                timeZone = zone, exDates = emptyList(), attendees = emptyList(), invitationStatus = null, organizerEmail = null, version = null,
+                timeZone = zone, exDates = emptyList(), rDates = if (keepCategories) e.rDates else emptyList(), attendees = emptyList(), invitationStatus = null, organizerEmail = null, version = null,
             )
             val id = changes.createEvent(master)
             if (master.recurrence != null) {
                 // Exclusions and edited occurrences go as their own changes: a create carries neither.
                 val edited = s.overrides.map { it.recurrenceId }.toSet()
                 for (rid in e.exDates.filter { it !in edited }) changes.deleteOccurrence(calendar.accountId, id, rid)
+                // A 24seven server takes no extra dates (RDATE) with a new series: they come as appointments of their own.
+                if (!keepCategories) for (at in e.rDates.filter { it !in e.exDates }) {
+                    changes.createEvent(master.copy(id = UUID.randomUUID().toString(), start = at, end = e.end?.let { at + (it - e.start) }, recurrence = null))
+                }
                 for (o in s.overrides) {
                     changes.editOccurrence(
                         calendar.accountId, id, o.recurrenceId,

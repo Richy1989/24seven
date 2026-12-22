@@ -42,7 +42,7 @@ internal fun SyncSeriesDto.row(accountId: String) = EventData(
     location = location, categoryId = categoryId, color = color, start = millis(start), end = end?.let(::millis),
     allDay = allDay, timeZone = timeZone, recurrence = recurrence, exDates = exDates.map(::millis),
     reminders = reminders.rows(), attendees = attendees.map { Attendee(it.email, it.name, it.status) },
-    invitationStatus = invitationStatus, organizerEmail = organizerEmail, version = version,
+    invitationStatus = invitationStatus, organizerEmail = organizerEmail, version = version, rDates = rDates.orEmpty().map(::millis),
 )
 
 internal fun SyncSeriesDto.overrideRows(accountId: String) = overrides.map {

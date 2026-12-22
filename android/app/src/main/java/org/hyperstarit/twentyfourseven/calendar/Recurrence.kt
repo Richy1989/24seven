@@ -37,6 +37,8 @@ object Recurrence {
         from: Long,
         to: Long,
         allDay: Boolean,
+        /** Extra starts besides the rule's (RDATE): as long as the others, and excluded like them. */
+        rDates: Collection<Long> = emptyList(),
     ): List<Span> = runCatching {
         val duration = (end - start).coerceAtLeast(0)
         val span = if (allDay) duration + DAY else duration
@@ -49,21 +51,25 @@ object Recurrence {
         val excludedDays = if (allDay) exDates.map { LocalDate.ofEpochDay(Math.floorDiv(it, DAY)) }.toHashSet() else null
         val excluded = if (allDay) null else exDates.map { truncateToSeconds(it) }.toHashSet()
 
+        fun shown(s: Long): Boolean {
+            if (s >= to) return false
+            val overlaps = if (span > 0) s + span > from else s >= from
+            val skip = excludedDays?.contains(LocalDate.ofEpochDay(Math.floorDiv(s, DAY))) ?: (truncateToSeconds(s) in excluded!!)
+            return overlaps && !skip
+        }
+
         val result = ArrayList<Span>()
         // getDates is bounded by its count; ical4j's lazy stream yields nothing when iterated
         // (only when collected), so the list is the safe form.
         for (occurrence in Recur<ZonedDateTime>(rrule).getDates(seed, lower, upper, MAX_OCCURRENCES * 2)) {
             if (result.size >= MAX_OCCURRENCES) break
-            run {
-                val s = occurrence.toInstant().toEpochMilli()
-                if (s >= to) return@run
-                val overlaps = if (span > 0) s + span > from else s >= from
-                val skip = excludedDays?.contains(occurrence.withZoneSameInstant(ZoneOffset.UTC).toLocalDate())
-                    ?: (truncateToSeconds(s) in excluded!!)
-                if (overlaps && !skip && s >= start) result += Span(s, s + duration)
-            }
+            val s = occurrence.toInstant().toEpochMilli()
+            if (s >= start && shown(s)) result += Span(s, s + duration)
         }
-        result
+        if (rDates.isEmpty()) return@runCatching result
+        val fromRule = result.map { truncateToSeconds(it.start) }.toHashSet()
+        rDates.map(::truncateToSeconds).distinct().filter { it !in fromRule && shown(it) }.mapTo(result) { Span(it, it + duration) }
+        result.sortedBy { it.start }.take(MAX_OCCURRENCES)
     }.getOrDefault(emptyList())
 
     private fun zoneOf(id: String?): ZoneId =

@@ -34,6 +34,15 @@ class CertificatesTest {
     private val held = HeldCertificate.Builder().commonName("calendar.home").addSubjectAlternativeName("localhost").build()
     private val other = HeldCertificate.Builder().commonName("someone.else").addSubjectAlternativeName("localhost").build()
     private val server = MockWebServer()
+    private val noSecrets = object : SecretStore {
+        override suspend fun tokens(accountId: String): Tokens? = null
+        override suspend fun saveTokens(accountId: String, tokens: Tokens?) {}
+        override suspend fun deviceId() = "d"
+    }
+    private val device = object : DeviceInfo {
+        override val name = "T"
+        override val appVersion = "0"
+    }
 
     private fun serve(cert: HeldCertificate) {
         server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory())
@@ -81,19 +90,25 @@ class CertificatesTest {
     }
 
     @Test
+    fun addingACalDavAccount_AlsoShowsTheCertificate_InsteadOfFindingNoCalendars() = runBlocking {
+        serve(held)
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
+        val accounts = Accounts(db, noSecrets, OkHttpClient(), Json { ignoreUnknownKeys = true }, Clock.systemUTC(), device)
+        try {
+            accounts.addCalDav(server.url("/"), "me", "pw", pin = null)
+            fail()
+        } catch (e: UntrustedCertificateException) {
+            assertEquals(Certificates.sha256(held.certificate), e.certificate.sha256)
+        }
+        assertEquals(0, server.requestCount) // no request, no password
+        db.close()
+    }
+
+    @Test
     fun addingAnAccount_StopsForTheUser_BeforeThePasswordGoesOut() = runBlocking {
         serve(held)
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).allowMainThreadQueries().build()
-        val secrets = object : SecretStore {
-            override suspend fun tokens(accountId: String): Tokens? = null
-            override suspend fun saveTokens(accountId: String, tokens: Tokens?) {}
-            override suspend fun deviceId() = "d"
-        }
-        val device = object : DeviceInfo {
-            override val name = "T"
-            override val appVersion = "0"
-        }
-        val accounts = Accounts(db, secrets, OkHttpClient(), Json { ignoreUnknownKeys = true }, Clock.systemUTC(), device)
+        val accounts = Accounts(db, noSecrets, OkHttpClient(), Json { ignoreUnknownKeys = true }, Clock.systemUTC(), device)
 
         val info = try {
             accounts.addCalendarIt(server.url("/"), "me@test", "pw", pin = null)

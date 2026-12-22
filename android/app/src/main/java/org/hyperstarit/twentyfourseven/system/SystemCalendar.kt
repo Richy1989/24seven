@@ -60,8 +60,8 @@ class SystemCalendar(
             if (!enabled || !permitted()) return@withContext
             try {
                 for ((account, android) in systemAccounts.ensure(CalendarContract.AUTHORITY)) {
-                    importChanges(account, android)
-                    export(account, android)
+                    val taken = importChanges(account, android)
+                    export(account, android, taken)
                 }
             } catch (e: Exception) {
                 // A provider that misbehaves must not take 24seven's sync down with it.
@@ -97,10 +97,11 @@ class SystemCalendar(
 
     // ------------------------------------------------------------------ in: what other apps changed
 
-    private suspend fun importChanges(account: AccountEntity, android: Account) {
+    /** Returns the rows it looked at: only their "changed" marks may be cleared by the export. */
+    private suspend fun importChanges(account: AccountEntity, android: Account): Set<Long> {
         val calendars = db.calendars().forAccount(account.id).associateBy { it.id }
         val byRow = providerCalendars(android).entries.associate { (sync, id) -> id to sync }
-        if (byRow.isEmpty()) return
+        if (byRow.isEmpty()) return emptySet()
         val uri = Events.CONTENT_URI.asSyncAdapter(android)
         val rows = query(
             uri, IMPORT_COLUMNS,
@@ -131,6 +132,7 @@ class SystemCalendar(
                 Log.w(TAG, "Couldn't take in a change from the system calendar", e)
             }
         }
+        return rows.map { (it[Events._ID] as Number).toLong() }.toSet()
     }
 
     private suspend fun importException(account: AccountEntity, row: Map<String, Any?>, seriesId: String, deleted: Boolean, syncId: String?, uri: Uri, rowId: Long) {
@@ -189,7 +191,7 @@ class SystemCalendar(
 
     // ------------------------------------------------------------------ out: 24seven's state
 
-    private suspend fun export(account: AccountEntity, android: Account) {
+    private suspend fun export(account: AccountEntity, android: Account, taken: Set<Long>) {
         val calUri = Calendars.CONTENT_URI.asSyncAdapter(android)
         val calendars = db.calendars().forAccount(account.id)
         val existing = providerCalendars(android)
@@ -247,9 +249,12 @@ class SystemCalendar(
         for ((syncId, v) in desired) {
             val fingerprint = v.getAsString(Events.SYNC_DATA2)
             val row = present[syncId]
+            val dirty = (row?.get(Events.DIRTY) as? Number)?.toInt() == 1
             when {
+                // Changed by another app since the import above read them: the next sync takes it in.
+                row != null && dirty && (row[Events._ID] as Number).toLong() !in taken -> Unit
                 row == null -> ops += ContentProviderOperation.newInsert(evUri).withValues(v).build()
-                row[Events.SYNC_DATA2] != fingerprint || (row[Events.DIRTY] as? Number)?.toInt() == 1 ||
+                row[Events.SYNC_DATA2] != fingerprint || dirty ||
                     (row[Events.CALENDAR_ID] as Number).toLong() != v.getAsLong(Events.CALENDAR_ID) ->
                     ops += ContentProviderOperation.newUpdate(ContentUris(evUri, (row[Events._ID] as Number).toLong()))
                         .withValues(ContentValues(v).apply { put(Events.DIRTY, 0) }).build()

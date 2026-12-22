@@ -370,4 +370,84 @@ class CalDavSyncTest {
         assertTrue(db.dav().calendars(account.id).isEmpty())
         assertNull(secrets.passwords[account.id])
     }
+
+    @Test
+    fun aServerThatIsDown_IsNotAServerWithoutCalendars() = runBlocking {
+        fake.answerAll = 503
+        try {
+            add()
+            fail()
+        } catch (e: DavHttpException) {
+            assertEquals(503, e.code)
+        }
+        fake.answerAll = 404
+        try {
+            add()
+            fail()
+        } catch (e: DavHttpException) {
+            assertEquals("No calendars found at this address.", e.message)
+        }
+    }
+
+    private fun event(uid: String, vararg lines: String) =
+        (listOf("BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//x//EN", "BEGIN:VEVENT", "UID:$uid", "DTSTAMP:20260101T000000Z") + lines +
+            listOf("END:VEVENT", "END:VCALENDAR", "")).joinToString("\r\n")
+
+    @Test
+    fun extraDatesAndCancelledOccurrences_AreReadAndKept() = runBlocking {
+        val ics = event(
+            "course", "SUMMARY:Course", "DTSTART;TZID=Europe/Berlin:20261102T090000", "DTEND;TZID=Europe/Berlin:20261102T100000",
+            "RRULE:FREQ=WEEKLY;COUNT=3", "RDATE;TZID=Europe/Berlin:20261105T110000,20261120T090000", "END:VEVENT",
+            "BEGIN:VEVENT", "UID:course", "DTSTAMP:20260101T000000Z", "RECURRENCE-ID;TZID=Europe/Berlin:20261109T090000",
+            "DTSTART;TZID=Europe/Berlin:20261109T090000", "SUMMARY:Course", "STATUS:CANCELLED",
+        )
+        fake.put("/cal/me/personal/", "course.ics", ics)
+        fake.put("/cal/me/personal/", "dates.ics", event("dates", "SUMMARY:Only dates", "DTSTART;VALUE=DATE:20261102", "RDATE;VALUE=DATE:20261104"))
+        val account = add()
+        runner.syncAll()
+
+        val events = db.events().observeLive().first().map { it.data }
+        val course = events.single { it.title == "Course" }
+        fun shown(e: org.hyperstarit.twentyfourseven.data.db.EventData) = org.hyperstarit.twentyfourseven.calendar.Recurrence
+            .expand(e.start, e.end!!, e.timeZone, e.recurrence!!, e.exDates, berlinMillis(2026, 11, 1, 0), berlinMillis(2026, 12, 1, 0), e.allDay, e.rDates).map { it.start }
+        assertEquals(listOf(berlinMillis(2026, 11, 2, 9), berlinMillis(2026, 11, 5, 11), berlinMillis(2026, 11, 16, 9), berlinMillis(2026, 11, 20, 9)), shown(course))
+        assertTrue(db.events().observeLiveOverrides().first().isEmpty())
+        assertEquals(2, shown(events.single { it.title == "Only dates" }).size)
+
+        // An edit that has nothing to do with them leaves them as they were written.
+        changes.updateEvent(course.copy(title = "Course, renamed"))
+        runner.syncAll()
+        val written = fake.ics("/cal/me/personal/", "course.ics")!!.replace("\r\n ", "")
+        assertTrue(written, "RDATE;TZID=Europe/Berlin:20261105T110000,20261120T090000" in written)
+        assertTrue(written, "EXDATE;TZID=Europe/Berlin:20261109T090000" in written)
+
+        changes.updateEvent(events.single { it.title == "Only dates" }.copy(title = "Dates, renamed"))
+        runner.syncAll()
+        val dates = fake.ics("/cal/me/personal/", "dates.ics")!!
+        assertTrue(dates, "SUMMARY:Dates, renamed".replace(",", "\\,") in dates && "RRULE" !in dates && "RDATE;VALUE=DATE:20261104" in dates)
+        assertNull(db.accounts().get(account.id)!!.lastError)
+    }
+
+    @Test
+    fun aChangeTheServerChokesOn_DoesNotHoldUpTheOthers() = runBlocking {
+        fake.put("/cal/me/personal/", "a.ics", event("a", "SUMMARY:A", "DTSTART:20261102T090000Z"))
+        fake.put("/cal/me/personal/", "b.ics", event("b", "SUMMARY:B", "DTSTART:20261103T090000Z"))
+        val account = add()
+        runner.syncAll()
+        val byTitle = db.events().observeLive().first().map { it.data }.associateBy { it.title }
+        fake.failPutsWith = "Poison"
+        changes.updateEvent(byTitle.getValue("A").copy(title = "Poison"))
+        changes.updateEvent(byTitle.getValue("B").copy(title = "B, renamed"))
+        runner.syncAll()
+
+        assertTrue("SUMMARY:B\\, renamed" in fake.ics("/cal/me/personal/", "b.ics")!!)
+        val left = db.outbox().forAccount(account.id).single()
+        assertEquals(byTitle.getValue("A").id, left.entityId)
+        assertEquals("The server had a problem (500).", left.lastError)
+        assertEquals("Poison", changes.titleOf(account.id, left.entityKind, left.entityId))
+
+        changes.discard(account.id, left.entityKind, left.entityId)
+        assertEquals(listOf("A", "B, renamed"), db.events().observeLive().first().map { it.data.title }.sorted())
+        assertTrue(db.outbox().forAccount(account.id).isEmpty())
+    }
 }

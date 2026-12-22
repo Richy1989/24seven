@@ -26,6 +26,11 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     /** Asking for the address book home fails with a 503. */
     var cardDavDown = false
 
+    /** Every request is answered with this status (a server that is down). */
+    var answerAll: Int? = null
+    /** Writes to a resource whose text contains this are answered with 500. */
+    var failPutsWith: String? = null
+
     class Resource(var ics: String, var etag: String)
     class Collection(
         val name: String, val components: List<String>, val color: String? = null, val readOnly: Boolean = false, val addressBook: Boolean = false,
@@ -76,6 +81,8 @@ class FakeCalDav(private val user: String = "me", private val password: String =
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
+                answerAll?.let { return resp(it, "") }
+                failPutsWith?.let { if (request.method == "PUT" && it in request.body?.utf8().orEmpty()) return resp(500, "") }
                 if (!authorized(request)) {
                     val challenge = if (digest) "Digest realm=\"test\", nonce=\"$nonce\", qop=\"auth\", algorithm=MD5" else "Basic realm=\"test\""
                     return resp(401, "", "WWW-Authenticate" to challenge)

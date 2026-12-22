@@ -77,12 +77,20 @@ import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.net.CertificateInfo
 import org.hyperstarit.twentyfourseven.net.UnauthorizedException
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
+import org.hyperstarit.twentyfourseven.sync.PendingChanges
 import org.hyperstarit.twentyfourseven.sync.SyncRunner
 import org.hyperstarit.twentyfourseven.ui.accounts.CertificateDialog
 
 data class AccountSection(val account: AccountEntity, val calendars: List<Pair<CalendarEntity, Int>>)
 
-data class HomeState(val sections: List<AccountSection> = emptyList(), val notices: List<NoticeEntity> = emptyList(), val pending: Int = 0)
+data class HomeState(val sections: List<AccountSection> = emptyList(), val notices: List<NoticeEntity> = emptyList(),
+    /** Changes waiting to be sent, per account. */
+    val pending: Map<String, Int> = emptyMap(),
+    val stuck: List<StuckChange> = emptyList(),
+)
+
+/** A change that has failed several times: which, and why. The rest is sent regardless. */
+data class StuckChange(val accountId: String, val kind: String, val entityId: String, val title: String, val reason: String?)
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -93,13 +101,15 @@ class HomeViewModel @Inject constructor(
     private val push: org.hyperstarit.twentyfourseven.push.PushRegistrar,
 ) : ViewModel() {
     val state = combine(
-        accounts.all, db.calendars().observeAll(), db.events().observeCounts(), db.notices().observeAll(), db.outbox().observePending(),
-    ) { all, calendars, counts, notices, pending ->
+        accounts.all, db.calendars().observeAll(), db.events().observeCounts(), db.notices().observeAll(), db.outbox().observeAll(),
+    ) { all, calendars, counts, notices, queue ->
         val byCalendar = counts.associate { scopedKey(it.accountId, it.calendarId) to it.count }
         HomeState(
             sections = all.map { a -> AccountSection(a, calendars.filter { it.accountId == a.id }.map { it to (byCalendar[scopedKey(it.accountId, it.id)] ?: 0) }) },
             notices = notices,
-            pending = pending,
+            pending = queue.groupingBy { it.accountId }.eachCount(),
+            stuck = queue.filter { it.attempts >= PendingChanges.TELL_AFTER }.distinctBy { it.accountId to it.entityId }
+                .map { StuckChange(it.accountId, it.entityKind, it.entityId, changes.titleOf(it.accountId, it.entityKind, it.entityId), it.lastError) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 
@@ -186,6 +196,10 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { changes.reapply(notice.id) }
     }
 
+    fun discard(change: StuckChange) {
+        viewModelScope.launch { changes.discard(change.accountId, change.kind, change.entityId) }
+    }
+
     fun dismiss(notice: NoticeEntity) {
         viewModelScope.launch { changes.dismiss(notice.id) }
     }
@@ -218,8 +232,12 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, onProfile: (Acc
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (state.pending > 0) {
-                item { Banner(if (state.pending == 1) "1 change waiting to be sent" else "${state.pending} changes waiting to be sent", warning = false) }
+            val pending = state.pending.values.sum()
+            if (pending > 0) {
+                item { Banner(if (pending == 1) "1 change waiting to be sent" else "$pending changes waiting to be sent", warning = false) }
+            }
+            items(state.stuck, key = { "s${it.accountId}/${it.entityId}" }) { change ->
+                StuckCard(change, onDiscard = { viewModel.discard(change) })
             }
             viewModel.message?.let { item { Banner(it) } }
             items(state.notices, key = { "n${it.id}" }) { notice ->
@@ -248,7 +266,18 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, onProfile: (Acc
             onDismissRequest = { removing = null },
             icon = { Icon(Glyphs.alert, null, tint = c.dangerInk) },
             title = { Text("Remove this account?") },
-            text = { Text("${account.username} is signed out and its calendars are removed from this phone. Nothing is deleted on the server.", color = c.textDim) },
+            text = {
+                val unsent = state.pending[account.id] ?: 0
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (unsent > 0) {
+                        Text(
+                            if (unsent == 1) "1 change made here hasn't been sent yet and will be lost." else "$unsent changes made here haven't been sent yet and will be lost.",
+                            color = c.dangerInk,
+                        )
+                    }
+                    Text("${account.username} is signed out and its calendars are removed from this phone. Nothing is deleted on the server.", color = c.textDim)
+                }
+            },
             confirmButton = { TextAction("Remove", { viewModel.remove(account); removing = null }, color = c.dangerInk) },
             dismissButton = { TextAction("Cancel", { removing = null }, color = c.textDim) },
         )
@@ -321,6 +350,22 @@ private fun AccountCard(section: AccountSection, onSignIn: () -> Unit, onReviewC
                 }
             }
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** A change the server keeps failing: it is tried again, unless the user gives it up. */
+@Composable
+private fun StuckCard(change: StuckChange, onDiscard: () -> Unit) {
+    val c = Brand.colors
+    Panel {
+        Text("“${change.title}” couldn't be sent yet", style = MaterialTheme.typography.titleSmall, color = c.text)
+        Text(
+            (change.reason?.trimEnd('.')?.plus(". ") ?: "") + "24seven keeps trying; your other changes are sent as usual.",
+            style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 6.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+            TextAction("Discard this change", onDiscard, color = c.dangerInk)
         }
     }
 }

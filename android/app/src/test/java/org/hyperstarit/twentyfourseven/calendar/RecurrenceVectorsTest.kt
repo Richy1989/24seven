@@ -34,6 +34,7 @@ class RecurrenceVectorsTest {
                 from = ms(v["from"]!!.jsonPrimitive.content),
                 to = ms(v["to"]!!.jsonPrimitive.content),
                 allDay = v["allDay"]!!.jsonPrimitive.boolean,
+                rDates = v["rDates"]?.jsonArray?.map { ms(it.jsonPrimitive.content) }.orEmpty(),
             ).map { Instant.ofEpochMilli(it.start).toString() }
             val expected = v["expected"]!!.jsonArray.map { it.jsonPrimitive.content }
             if (got != expected) failures += "${v["name"]!!.jsonPrimitive.content}:\n  expected $expected\n  got      $got"

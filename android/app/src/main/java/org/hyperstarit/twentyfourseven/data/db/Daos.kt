@@ -246,8 +246,8 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE accountId = :accountId AND entityId = :entityId ORDER BY seq")
     suspend fun forEntity(accountId: String, entityId: String): List<OutboxEntity>
 
-    @Query("SELECT COUNT(*) FROM outbox")
-    fun observePending(): Flow<Int>
+    @Query("SELECT * FROM outbox ORDER BY seq")
+    fun observeAll(): Flow<List<OutboxEntity>>
 
     @Insert
     suspend fun insert(op: OutboxEntity): Long

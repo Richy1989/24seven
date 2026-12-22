@@ -154,7 +154,7 @@ object Occurrences {
             val end = event.end ?: (event.start + HOUR)
             val spans = Recurrence.expand(
                 event.start, end, event.timeZone, event.recurrence, event.exDates,
-                if (event.allDay) fromDay else from, if (event.allDay) toDay else to, event.allDay,
+                if (event.allDay) fromDay else from, if (event.allDay) toDay else to, event.allDay, event.rDates,
             )
             for (span in spans.take(MAX_PER_SERIES)) {
                 add(event, "${event.id}@${span.start}", span.start, span.end, event.id, span.start)

@@ -30,6 +30,7 @@ data class DavTask(override val uid: String, val task: TaskData, val relatedUid:
 object DavMapping {
     private const val DAY = 86_400_000L
     private const val CATEGORY_PREFIX = "dav:"
+    private const val ONCE = "FREQ=DAILY;COUNT=1"
     private const val PRODID = "-//CalendarIT//24seven Android//EN"
 
     /** CalDAV has no category list: a category is its name. */
@@ -127,7 +128,7 @@ object DavMapping {
         val isMaster = master.prop("RECURRENCE-ID") == null
         val f = fields(master, ctx.floating) ?: return null
         val uid = master.prop("UID")?.value?.trim()?.takeIf { it.isNotEmpty() } ?: id
-        val rule = if (isMaster) master.prop("RRULE")?.value?.trim()?.takeIf(::usableRule) else null
+        val rule = if (isMaster) ruleOf(master) else null
         val attendees = master.props("ATTENDEE").mapNotNull { a ->
             mail(a.value)?.let { Attendee(it, a.param("CN")?.takeIf(String::isNotBlank), status(a.param("PARTSTAT"))) }
         }
@@ -135,7 +136,10 @@ object DavMapping {
         val mine = attendees.firstOrNull { it.email in ctx.me }
         val invitation = if (organizer != null && organizer !in ctx.me && mine != null) mine.status else null
 
-        val overrides = if (rule == null) emptyList() else events.filter { it !== master && it.prop("RECURRENCE-ID") != null }.mapNotNull { o ->
+        // An occurrence called off (STATUS:CANCELLED) is a deleted one, however it is written.
+        val (off, edited) = events.filter { it !== master && it.prop("RECURRENCE-ID") != null }.partition(::isCancelled)
+        val cancelled = off.mapNotNull { ICalTime.parse(it.prop("RECURRENCE-ID"), ctx.floating)?.millis?.let(::truncate) }
+        val overrides = if (rule == null) emptyList() else edited.mapNotNull { o ->
             val rid = ICalTime.parse(o.prop("RECURRENCE-ID"), ctx.floating)?.millis ?: return@mapNotNull null
             val of = fields(o, ctx.floating) ?: return@mapNotNull null
             OverrideData(
@@ -145,16 +149,32 @@ object DavMapping {
             )
         }.distinctBy { it.recurrenceId }
         val exDates = if (rule == null) emptyList() else
-            (master.props("EXDATE").flatMap { ICalTime.parseAll(it, ctx.floating) }.map { truncate(it.millis) } + overrides.map { it.recurrenceId })
+            (master.props("EXDATE").flatMap { ICalTime.parseAll(it, ctx.floating) }.map { truncate(it.millis) } + cancelled + overrides.map { it.recurrenceId })
                 .distinct().sorted()
         val event = EventData(
             id = id, accountId = ctx.accountId, calendarId = ctx.calendarId, title = f.title, description = f.description,
             location = f.location, categoryId = f.categoryId, color = master.prop("COLOR")?.value?.let(DavClient::cssColor),
             start = f.start, end = f.end, allDay = f.allDay, timeZone = f.timeZone, recurrence = rule, exDates = exDates,
             reminders = f.reminders, attendees = attendees, invitationStatus = invitation, organizerEmail = organizer, version = etag,
+            rDates = if (rule == null) emptyList() else extraDates(master, ctx.floating).filter { it != truncate(f.start) },
         )
         return DavSeries(uid, event, overrides)
     }
+
+    private fun isCancelled(c: ICalComponent) = c.prop("STATUS")?.value?.trim().equals("CANCELLED", true)
+
+    /** The rule a series repeats by; one of nothing but extra dates (RDATE) has [ONCE], as on the server. */
+    private fun ruleOf(master: ICalComponent): String? =
+        master.prop("RRULE")?.value?.trim()?.takeIf(::usableRule) ?: ONCE.takeIf { master.prop("RDATE") != null }
+
+    /** RDATE values; of a period, its start. */
+    private fun extraDates(c: ICalComponent, floating: ZoneId): List<Long> = c.props("RDATE").flatMap { p ->
+        if (p.param("VALUE").equals("PERIOD", true)) {
+            ICal.splitList(p.value).mapNotNull { ICalTime.parse(ICalProperty("RDATE", p.params.filter { it.first != "VALUE" }.toMutableList(), it.substringBefore('/')), floating) }
+        } else {
+            ICalTime.parseAll(p, floating)
+        }
+    }.map { truncate(it.millis) }.distinct().sorted()
 
     /** As on the server: a rule that repeats more often than hourly isn't one this app expands. */
     private fun usableRule(rule: String): Boolean {
@@ -208,7 +228,7 @@ object DavMapping {
         val created = master == null
         val m = master ?: ICalComponent("VEVENT").also { root.components += it }
         val old = if (created) null else fields(m, ctx.floating)
-        val oldRule = if (wasOneInstance) null else m.prop("RRULE")?.value?.trim()
+        val oldRule = if (wasOneInstance) null else ruleOf(m)
         if (created) {
             m.set("UID", uid)
             m.set("CREATED", ICalTime.utc(now))
@@ -218,7 +238,7 @@ object DavMapping {
             if (event.allDay) null else event.timeZone, event.reminders,
         )
         apply(m, old, new, now, task = false)
-        if (!wasOneInstance && event.recurrence?.trim() != oldRule?.takeIf(::usableRule)) {
+        if (!wasOneInstance && event.recurrence?.trim() != oldRule) {
             m.set("RRULE", event.recurrence)
             if (old != null) bumpSequence(m)
         }
@@ -226,6 +246,7 @@ object DavMapping {
 
         if (wasOneInstance || event.recurrence == null) {
             m.remove("EXDATE")
+            m.remove("RDATE")
             root.components.removeAll { it.name == "VEVENT" && it !== m }
         } else {
             val overrideIds = overrides.map { truncate(it.recurrenceId) }.toSet()
@@ -237,6 +258,14 @@ object DavMapping {
                 if (wanted.isNotEmpty()) {
                     val values = wanted.map { ICalTime.format(it, new.allDay, new.timeZone) }
                     m.properties += ICalProperty("EXDATE", values.first().second.toMutableList(), values.joinToString(",") { it.first })
+                }
+            }
+            val wantedExtra = event.rDates.map(::truncate).distinct().sorted()
+            if (wantedExtra != extraDates(m, ctx.floating).filter { it != truncate(old?.start ?: event.start) } || (formatChanged && wantedExtra.isNotEmpty())) {
+                m.remove("RDATE")
+                if (wantedExtra.isNotEmpty()) {
+                    val values = wantedExtra.map { ICalTime.format(it, new.allDay, new.timeZone) }
+                    m.properties += ICalProperty("RDATE", values.first().second.toMutableList(), values.joinToString(",") { it.first })
                 }
             }
             val byRid = existing.filter { it !== m }.associateBy { o ->

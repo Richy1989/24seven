@@ -38,17 +38,22 @@ object ProviderMapping {
         )
         if (e.recurrence != null) {
             row["rrule"] = e.recurrence
-            row["exdate"] = deletedOnly.sorted().joinToString(",") { EXDATE_FORMAT.format(Instant.ofEpochMilli(it)) }.ifEmpty { null }
+            row["rdate"] = dates(e.rDates)
+            row["exdate"] = dates(deletedOnly)
             row["duration"] = duration(end - e.start, e.allDay)
             row["dtend"] = null
         } else {
             row["rrule"] = null
+            row["rdate"] = null
             row["exdate"] = null
             row["duration"] = null
             row["dtend"] = end
         }
         return row
     }
+
+    private fun dates(millis: List<Long>): String? =
+        millis.sorted().joinToString(",") { EXDATE_FORMAT.format(Instant.ofEpochMilli(it)) }.ifEmpty { null }
 
     /** The exception row for an edited occurrence of [series]. */
     fun exceptionRow(o: OverrideData, series: EventData, color: Int?): Map<String, Any?> = linkedMapOf(
@@ -66,6 +71,7 @@ object ProviderMapping {
         "eventColor" to color,
         "hasAlarm" to 0,
         "rrule" to null,
+        "rdate" to null,
         "exdate" to null,
         "duration" to null,
     )

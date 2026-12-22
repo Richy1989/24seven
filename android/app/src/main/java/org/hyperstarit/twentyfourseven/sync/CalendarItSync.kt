@@ -53,8 +53,7 @@ class CalendarItSync(
         db.outbox().clearSending(account.id) // a sync that died half-way left its flags behind
         while (true) {
             val now = clock.millis()
-            // In order, up to the first change that waits for a retry: later ones may depend on it.
-            val batch = db.outbox().forAccount(account.id).takeWhile { it.nextAttemptAt <= now }.take(MAX_OPS)
+            val batch = PendingChanges.sendable(db.outbox().forAccount(account.id), now).take(MAX_OPS)
             if (batch.isEmpty()) return
             db.outbox().update(batch.map { it.copy(sending = true) })
             val response = try {
@@ -63,9 +62,10 @@ class CalendarItSync(
                 db.outbox().clearSending(account.id)
                 throw e
             }
-            val failed = db.withTransaction { settle(account, batch, response.results) }
+            // One the server had trouble with waits for its retry; what doesn't depend on it goes on.
+            db.withTransaction { settle(account, batch, response.results) }
             db.outbox().clearSending(account.id)
-            if (failed) return // the server had trouble: the rest waits for the retry
+            if (batch.none { op -> response.results.any { it.opId == op.opId } }) return // nothing was answered: later
         }
     }
 
@@ -74,12 +74,11 @@ class CalendarItSync(
         data = data?.let { Json.parseToJsonElement(it) },
     )
 
-    /** Applies the server's answers; true when one of them asks to try again later. */
-    private suspend fun settle(account: AccountEntity, batch: List<OutboxEntity>, results: List<SyncOpResult>): Boolean {
+    /** Applies the server's answers. */
+    private suspend fun settle(account: AccountEntity, batch: List<OutboxEntity>, results: List<SyncOpResult>) {
         val byOpId = results.associateBy { it.opId }
         val versions = mutableMapOf<String, String>()
         val dropped = mutableSetOf<String>() // entities whose queue was abandoned
-        var failed = false
         for (op in batch) {
             if (op.entityId in dropped) continue
             val result = byOpId[op.opId] ?: continue // not answered: stays queued
@@ -111,7 +110,6 @@ class CalendarItSync(
                     db.outbox().update(
                         listOf(op.copy(attempts = attempts, nextAttemptAt = clock.millis() + backoff(attempts), lastError = result.error, sending = false)),
                     )
-                    failed = true
                 }
             }
         }
@@ -120,7 +118,6 @@ class CalendarItSync(
             val queued = db.outbox().forEntity(account.id, entityId)
             if (queued.isNotEmpty()) db.outbox().update(queued.map { it.copy(baseVersion = version) })
         }
-        return failed
     }
 
     /** Drops every queued change for [op]'s thing and tells the user why. */
@@ -128,13 +125,7 @@ class CalendarItSync(
         val queued = db.outbox().forEntity(account.id, op.entityId)
         db.outbox().delete(queued.map { it.seq })
         val a = account.id
-        val title = when (op.entityKind) {
-            EntityKind.EVENT -> (db.events().edit(a, op.entityId)?.data ?: db.events().server(a, op.entityId)?.data)?.title
-            EntityKind.CONTACT -> (db.contacts().edit(a, op.entityId)?.data ?: db.contacts().server(a, op.entityId)?.data)
-                ?.let { org.hyperstarit.twentyfourseven.contacts.VCard.parse(it.vcard) }
-                ?.let { org.hyperstarit.twentyfourseven.contacts.ContactCard.read(it).fullName }
-            else -> (db.tasks().edit(a, op.entityId)?.data ?: db.tasks().server(a, op.entityId)?.data)?.title
-        } ?: "An item"
+        val title = changes.titleOf(a, op.entityKind, op.entityId)
         // "Apply mine anyway" re-sends the last whole edit; a refused delete can be sent again as it is.
         val retry = if (keepForRetry) queued.lastOrNull { it.op !in Ops.creates } else null
         db.notices().insert(

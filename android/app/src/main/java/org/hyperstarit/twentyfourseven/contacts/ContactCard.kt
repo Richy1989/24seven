@@ -47,6 +47,10 @@ data class ContactFields(
 object ContactCard {
     const val PRODID = "-//24seven//Android//EN"
 
+    /** A group card: vCard 4.0's KIND, or the X- property Apple's clients write in 3.0. As on the server. */
+    fun isGroup(card: VCardDoc): Boolean =
+        (card.all("KIND") + card.all("X-ADDRESSBOOKSERVER-KIND")).any { it.value.trim().equals("group", ignoreCase = true) }
+
     fun newCard(uid: String): VCardDoc = VCardDoc(
         mutableListOf(
             VProperty(null, "VERSION", value = "3.0"),

@@ -40,7 +40,7 @@ object SeriesEdits {
         if (s.overrides.any { it.recurrenceId < rid }) return true
         val e = s.event
         val rule = e.recurrence ?: return false
-        return Recurrence.expand(e.start, e.end ?: (e.start + HOUR), e.timeZone, rule, e.exDates, e.start, rid, e.allDay)
+        return Recurrence.expand(e.start, e.end ?: (e.start + HOUR), e.timeZone, rule, e.exDates, e.start, rid, e.allDay, e.rDates)
             .any { it.start < rid }
     }
 
@@ -52,6 +52,7 @@ object SeriesEdits {
             s.event.copy(
                 recurrence = withEnd(s.event.recurrence!!, until = untilBefore(rid, s.event.allDay)),
                 exDates = s.event.exDates.filter { it < rid },
+                rDates = s.event.rDates.filter { it < rid },
             ),
             s.overrides.filter { it.recurrenceId < rid },
         )
@@ -74,7 +75,7 @@ object SeriesEdits {
         var nextRule = next.recurrence
         if (sameRule) countOf(rule)?.let { count -> nextRule = withEnd(rule, count = maxOf(1, count - generatedBefore(master, rid))) }
         val kept = Series(
-            master.copy(recurrence = withEnd(rule, until = untilBefore(rid, master.allDay)), exDates = master.exDates.filter { it < rid }),
+            master.copy(recurrence = withEnd(rule, until = untilBefore(rid, master.allDay)), exDates = master.exDates.filter { it < rid }, rDates = master.rDates.filter { it < rid }),
             s.overrides.filter { it.recurrenceId < rid },
         )
         val carried = unmoved && nextRule != null
@@ -83,6 +84,7 @@ object SeriesEdits {
                 recurrence = nextRule,
                 timeZone = next.timeZone ?: master.timeZone,
                 exDates = if (carried) master.exDates.filter { it >= rid } else emptyList(),
+                rDates = if (carried) master.rDates.filter { it > rid } else emptyList(),
                 version = null,
             ),
             if (carried) s.overrides.filter { it.recurrenceId >= rid }.map { it.copy(seriesId = next.id) } else emptyList(),

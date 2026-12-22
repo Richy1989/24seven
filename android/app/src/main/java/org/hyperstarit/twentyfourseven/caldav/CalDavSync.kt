@@ -37,6 +37,7 @@ import org.hyperstarit.twentyfourseven.sync.CalendarItSync
 import org.hyperstarit.twentyfourseven.sync.EntityKind
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 import org.hyperstarit.twentyfourseven.sync.Ops
+import org.hyperstarit.twentyfourseven.sync.PendingChanges
 
 /**
  * Syncs a CalDAV account: the same local store, pending edits and outbox as a 24seven account,
@@ -96,10 +97,14 @@ class CalDavSync(
     private suspend fun push(account: AccountEntity, client: DavClient, dav: DavAccountEntity) {
         db.outbox().clearSending(account.id)
         val byEntity = db.outbox().forAccount(account.id).groupBy { it.entityKind to it.entityId }
+        val waiting = HashSet<String>() // things whose change couldn't be sent: what builds on them waits too
         for ((key, ops) in byEntity) {
-            // In order, up to the first change that waits for a retry: later ones may depend on it.
-            if (ops.first().nextAttemptAt > clock.millis()) return
             val (kind, id) = key
+            if (ops.first().nextAttemptAt > clock.millis() || ops.any { op -> PendingChanges.refs(op).any { it in waiting } }) {
+                waiting += id
+                ops.mapNotNullTo(waiting, PendingChanges::startedSeries)
+                continue
+            }
             val outcome = try {
                 when (kind) {
                     EntityKind.EVENT -> pushEvent(account, client, dav, id, ops)
@@ -114,11 +119,16 @@ class CalDavSync(
                 when (e.code) {
                     404, 410 -> Outcome.Refused("gone", "It was deleted elsewhere.", retry = false)
                     400, 403, 409, 415, 422, 507 -> Outcome.Refused("rejected", e.message ?: "The server didn't accept this change.", retry = false)
-                    else -> { backoff(ops, e.message); return }
+                    else -> { // the server's trouble with this one; the others may go through
+                        backoff(ops, e.message)
+                        waiting += id
+                        ops.mapNotNullTo(waiting, PendingChanges::startedSeries)
+                        continue
+                    }
                 }
             } catch (e: IOException) {
                 backoff(ops, e.message)
-                return
+                return // no connection: nothing else gets through either
             }
             when (outcome) {
                 Outcome.Done -> db.outbox().delete(ops.map { it.seq })
@@ -140,13 +150,7 @@ class CalDavSync(
         val op = ops.first()
         db.outbox().delete(ops.map { it.seq })
         val a = account.id
-        val title = when (op.entityKind) {
-            EntityKind.EVENT -> (db.events().edit(a, op.entityId)?.data ?: db.events().server(a, op.entityId)?.data)?.title
-            EntityKind.CONTACT -> (db.contacts().edit(a, op.entityId)?.data ?: db.contacts().server(a, op.entityId)?.data)
-                ?.let { org.hyperstarit.twentyfourseven.contacts.VCard.parse(it.vcard) }
-                ?.let { org.hyperstarit.twentyfourseven.contacts.ContactCard.read(it).fullName }
-            else -> (db.tasks().edit(a, op.entityId)?.data ?: db.tasks().server(a, op.entityId)?.data)?.title
-        } ?: "An item"
+        val title = changes.titleOf(a, op.entityKind, op.entityId)
         // "Apply mine anyway" re-sends the last whole edit.
         val retry = if (refused.retry) ops.lastOrNull { it.op == Ops.EVENT_UPDATE || it.op == Ops.TASK_UPDATE || it.op == Ops.CONTACT_UPDATE } else null
         // A refused split also takes back the new series it started.

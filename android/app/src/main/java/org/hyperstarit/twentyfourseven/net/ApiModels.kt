@@ -88,6 +88,8 @@ data class SyncSeriesDto(
     val timeZone: String? = null,
     val recurrence: String? = null,
     val exDates: List<String> = emptyList(),
+    /** Extra starts besides the rule's; a server from before it had them sends none. */
+    val rDates: List<String>? = null,
     val reminders: List<ReminderDto> = emptyList(),
     val attendees: List<AttendeeDto> = emptyList(),
     val invitationStatus: String? = null,
