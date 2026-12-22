@@ -4,7 +4,7 @@ agp = "9.5.3"
 # directory's path — F-Droid could not reproduce our APK. See android/build.gradle.kts.
 r8 = "9.5.34"
 # Kotlin 2.5 waits for a Hilt that reads its metadata (2.61 stops at 2.4).
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.16"
 hilt = "2.61"
 androidx-hilt = "1.4.0"
