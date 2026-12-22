@@ -1,11 +1,11 @@
 # CalendarIT — Architecture
 
-> Status: **Built and running** — the full v1 scope below ships, Web Push included.
-> Last updated: 2026-07-24
+> Last updated: 2026-12-22
 >
-> This document is the *design rationale*: why the pieces are shaped the way they are. For
-> what currently works, the **Status section in [README.md](./README.md)** is authoritative
-> and kept current; this file explains the decisions behind it.
+> This document is the *design rationale*: why the pieces are shaped the way they are, starting
+> from the first version's plan. For what currently works see [README.md](./README.md) and the
+> [release notes](./docs/releases); how the code is organised today is described in
+> [CLAUDE.md](./CLAUDE.md). Where this file and the code disagree, the code is right.
 
 A modern, browser-based calendar application with a .NET backend, user accounts,
 standard iCalendar file support, and CalDAV sync so mobile clients (via **DAVx⁵**)
@@ -128,7 +128,7 @@ same data, never a parallel copy.
 
 ## 4. Backend Architecture
 
-### 4.1 Project layout (proposed)
+### 4.1 Project layout (as planned)
 
 **Current state (scaffolded):** a .NET 10 ASP.NET Core Web API from the default
 template, with OpenAPI already wired. This is the `calendarITCore` host project.
@@ -182,7 +182,7 @@ themed sink of this first version was later replaced by `ConsoleLogFormatter`; s
 **Security TODO — resolved:** the `Microsoft.OpenApi` NU1903 advisory is cleared by
 pinning `Microsoft.OpenApi 2.11.0` (and `Microsoft.AspNetCore.OpenApi 10.0.10`).
 
-### 4.2 Data model (first cut)
+### 4.2 Data model (first cut; today: `CalendarIT.Domain`)
 
 - **User** — provided by ASP.NET Core Identity (Id, email, password hash, etc.).
 - **Calendar** — `Id`, `OwnerUserId`, `Name`, `Color`, `TimeZoneId`, `Ctag` (CalDAV
@@ -257,28 +257,24 @@ categories at startup (one per distinct color, named after its nearest CSS3 colo
   - `POST /api/calendars/{id}/import` (.ics upload), `GET /api/calendars/{id}/export.ics`
   - `POST /api/push/subscribe`, reminder CRUD nested under events.
 
-### 4.5 CalDAV server
+### 4.5 CalDAV and CardDAV server
 
-- DAVx⁵ speaks **CalDAV** (WebDAV + calendar extensions: `PROPFIND`, `REPORT`,
-  `PUT`, `DELETE`, `MKCALENDAR`, sync-token / ctag, ETags).
-- Approach: **adapt an existing .NET WebDAV/CalDAV library** as the protocol layer,
-  backed by our shared event store and Ical.Net serialization.
-- **Open research item (spike required):** pick the library. Candidates to evaluate —
-  `NWebDav` (OSS WebDAV base, would need CalDAV extensions), IT Hit WebDAV Server for
-  .NET (has CalDAV; commercial, free tier), or porting SabreDAV-style logic. Decision
-  recorded here after a spike. This is the **highest-risk** component.
-- CalDAV auth: DAVx⁵ needs an auth scheme it supports — **HTTP Basic over TLS** (proxy
-  provides TLS) or app-specific passwords. JWT is not suitable for DAVx⁵; plan a
-  separate credential path for the DAV endpoint (e.g. app passwords tied to the account).
-- Each `Calendar` maps to a CalDAV collection; each `Event` (by `Uid`) to a `.ics`
-  resource with an `ETag`; collection `ctag` / sync-token drives incremental sync.
+- Written by hand (`CalendarIT.CalDav`): no .NET library fitted a server this small. It covers what
+  clients use — discovery, ETag/CTag, calendar-query/multiget, incremental sync (RFC 6578),
+  GET/PUT/DELETE — for appointments and tasks, and the same for contacts.
+- Sign-in is **HTTP Basic over TLS** against the same accounts as the web, with a short-lived cache
+  of verified passwords and the web login's protection against guessing.
+- **What a client writes comes back as it wrote it.** Fields the app has are stored as fields; every
+  other line (URL, TRANSP, attachments, X- properties, alarms it can't show) is kept as text beside
+  them and written out again (`ICalText`, `KeptICal`). A resource keeps the name its client gave it.
 
 ### 4.6 Background jobs (Quartz.NET)
 
 - **Reminder dispatch** — scan upcoming occurrences, send due reminders via email /
   Web Push, log to `NotificationLog` for idempotency.
 - **Recurrence horizon / cleanup** — housekeeping, expired token cleanup, etc.
-- Quartz persists to the primary DB so jobs survive restarts.
+- Jobs are scheduled in memory. The reminder job notes when it last finished (`JobStates`) and
+  catches up on what came due while the server was away, up to 12 hours, marked as late.
 
 ### 4.7 Two invariants worth stating outright
 
@@ -390,20 +386,18 @@ Modern, structured logging is a first-class requirement — not `Console.WriteLi
 1. ~~CalDAV library choice (highest risk)~~ — **resolved:** no library. Nothing in the .NET
    ecosystem was a good fit for a server this small, so `CalendarIT.CalDav` implements the
    subset RFC 4791 clients actually use (discovery, ETag/CTag, calendar-query/multiget,
-   GET/PUT/DELETE) directly over the shared event core. Still no RFC 6578 sync-tokens —
-   clients fall back to CTag polling, which is fine at personal-calendar scale.
+   GET/PUT/DELETE, RFC 6578 sync) directly over the shared event core.
 2. ~~CalDAV auth for DAVx⁵~~ — **resolved, but not as planned:** HTTP Basic validated against
    the *same* Identity credentials as the web login, rather than a separate app-password
    store. One password, one place to change it. Two consequences that had to be handled:
-   the login is now reachable from the internet on `/dav`, so it shares the account lockout
-   counter; and Basic means a password check per request, so successful verifications are
+   the login is now reachable from the internet on `/dav`, so it shares the protection against
+   guessing (`LoginLockout`); and Basic means a password check per request, so successful verifications are
    cached briefly (`CalDavCredentialCache`) instead of running PBKDF2 on every poll.
    Revisit app passwords if per-device revocation is ever wanted.
-3. **Recurrence correctness** across DST and edit modes (this / this-and-future / all) —
-   requires a strong test suite; align our model with iCal semantics via Ical.Net.
-   Single-occurrence override edits and this-and-following are still not built.
-4. **iCal round-trip fidelity** (import → store → export → CalDAV) — one canonical
-   serialization path to avoid divergence.
+3. ~~Recurrence correctness~~ — **resolved:** one expander on the server (`RecurrenceExpander`), one
+   on the phone, both held to the same recorded cases (`testdata/recurrence-vectors.json`).
+4. ~~iCal round-trip fidelity~~ — **resolved:** one mapper for import, export and CalDAV
+   (`ICalEventMapper`), which keeps what it doesn't understand (§4.5).
 5. ~~Refresh-token strategy~~ — **resolved:** access + rotating refresh token, server-side
    refresh-token tracking (see §4.4). SPA token storage detail decided in Phase 1/2.
 6. **Web Push** browser support & VAPID key lifecycle/rotation — now built (VAPID keys
@@ -415,96 +409,3 @@ Modern, structured logging is a first-class requirement — not `Console.WriteLi
    floating (`TimeZones`), expansion is capped, and the claimed sender is checked against the
    message headers (`ImipMime.IsFromClaimedSender`): a REPLY or CANCEL that fails is ignored, a
    REQUEST that fails (a forward) lands only as a pending invitation the user answers.
-
----
-
-## 10. Proposed Build Phases (draft)
-
-1. **Foundations** — repo structure, Docker skeleton, EF Core + dual provider, Identity
-   + JWT, OpenAPI, generated FE client, empty React shell, **Serilog structured logging
-   + health endpoints** wired in from day one.
-   - ✅ *Done:* solution skeleton (host + 6 libs incl. two provider migration projects),
-     Serilog (colour/JSON) + `/health` + `/ready`, template cleanup, OpenApi advisory fix.
-   - ✅ *Done:* EF Core dual provider (Postgres/SQLite) with **separate per-provider
-     migration assemblies**, ASP.NET Core Identity (Guid keys), **JWT access + rotating
-     refresh tokens** with reuse detection, startup migrations, DB readiness check.
-     Verified end-to-end (register/login/refresh/reuse/logout). SQLitePCLRaw advisory fixed.
-   - ✅ *Done:* React + Vite shell (`/web`), **openapi-typescript + openapi-fetch +
-     TanStack Query** typed client generated from the live OpenAPI doc, FullCalendar views,
-     working auth screen. Frontend typechecks + builds.
-   - ✅ *Done:* Docker single-container build (SPA built + served from API `wwwroot`),
-     `docker-compose.yml` (app + Postgres + `appdata`/`pgdata` volumes), `.env.example`,
-     `.dockerignore`. ⚠️ *Image build not yet run* — Docker Desktop daemon was offline;
-     files authored but `docker build` unverified.
-2. **Core calendar** — Calendars + Events CRUD, timezone-correct storage, FullCalendar
-   views, event editor.
-   - ✅ *Done:* `Calendar` + `CalendarEvent` entities, per-user default calendar
-     (auto-created), events REST API (`/api/events` GET/POST/PUT/DELETE, `[Authorize]`,
-     range filter), EF migrations for both providers, frontend wired via TanStack Query
-     (in-memory state replaced by real persistence — create/edit/delete/drag). Verified
-     end-to-end incl. survival across restart.
-   - **Note:** times stored as **UTC `DateTime`** (not `DateTimeOffset`) — SQLite can't
-     `ORDER BY`/compare `DateTimeOffset` in SQL; `DateTimeOffset` is used only at the API
-     boundary. Per-event IANA `TimeZoneId` column exists but full per-zone/DST handling is
-     Phase 3.
-3. **Recurrence** — RRULE store + expand-on-read, edit modes, exceptions; heavy tests.
-   - ✅ *Done:* `RRule` + `ExDates` on the event; **server-side expansion via Ical.Net**
-     (timezone/DST-correct — verified across a Europe/Berlin spring-forward); range query
-     returns one occurrence per date; `GET /api/events/{id}` returns the unexpanded master
-     for editing; **delete one occurrence (EXDATE) or the whole series**; migrations for
-     both providers. Frontend: "Repeats" presets (daily/weekday/weekly/monthly/yearly),
-     range-scoped loading via `datesSet`, series edit, this-occurrence/series delete;
-     recurring occurrences aren't drag-editable yet.
-   - ⬜ *Deferred:* editing a **single occurrence** (override) and **this-and-following**;
-     richer RRULE UI (interval/until/count/BYDAY picker). Arbitrary imported RRULEs rely on
-     Ical.Net for full fidelity (comes with iCal import, Phase 4).
-4. **iCal import/export** — Ical.Net round-trip.
-   - ✅ *Done:* `GET /api/events/export.ics` (VCALENDAR of all the user's events) and
-     `POST /api/events/import` (parses .ics into the default calendar, UID-dedup /
-     idempotent). Round-trips SUMMARY/DESCRIPTION/LOCATION, DTSTART/DTEND with `TZID`,
-     all-day `VALUE=DATE`, `RRULE`, `UID`, and **COLOR** (hex → nearest CSS3 name on
-     export via `CssColorMap`, name → hex on import). Frontend: Export downloads the
-     `.ics`; Import uploads a file and refetches. Verified round-trip incl. re-import dedup.
-   - ✅ **VALARM ↔ reminders** both ways: export/PUT emit a `DISPLAY` alarm per reminder
-     (`TRIGGER:-PTnM`, channel preserved in `X-CALENDARIT-CHANNEL`); import/PUT read alarms
-     back into `Reminder` rows. A PUT with no VALARM leaves existing reminders intact.
-   - ⬜ *Deferred:* reading **EXDATE back on import** (export writes it; Ical.Net v5's
-     `ExceptionDates` shape needs extra plumbing) and attendee mapping.
-5. **Reminders** — Quartz.NET jobs, email (via each user's connected mail account), Web Push (VAPID), reminder UI.
-   - ✅ *Done (5a — email):* `Reminder` (per event, `MinutesBefore` + `Channel`) and
-     `NotificationLog` (unique on ReminderId+occurrence → idempotent) entities; migrations
-     both providers. **Quartz.NET** `ReminderDispatchJob` runs every minute, computes each
-     reminder's trigger via a shifted window, expands recurrence per reminder, dedups, and
-     sends **email via MailKit/SMTP** (falls back to a log-only sender when SMTP unset, so
-     dev works). Reminders round-trip through the events API + the modal's reminder editor
-     (offset presets). Verified: reminder dispatched with timezone-correct start time.
-   - ✅ *Done (5b — Web Push):* `VapidKeyStore` (keys from `VAPID_*`, else generated once and
-     persisted to `appdata/vapid.json`), `PushSubscription` + migration, `/api/push` subscribe
-     endpoints, a `sw.js` service worker + browser subscribe flow, and the `ReminderDispatchJob`
-     WebPush branch delivering to each of the owner's subscriptions (pruning gone ones).
-6. **CalDAV** — library spike, protocol endpoints, app-password auth, DAVx⁵ validation.
-   - ✅ *Done:* hand-rolled `CalendarIT.CalDav` (see §9.1) — discovery, ETags/CTag,
-     calendar-query (time-range honoured server-side) / calendar-multiget, GET/PUT/DELETE.
-     Auth is Basic against the web login's own credentials, not app passwords (§9.2).
-   - ✅ Reminders sync as **VALARM** both directions (see §4 phase 4 note).
-   - ⬜ *Deferred:* RFC 6578 sync-collection.
-7. **Hardening & deploy** — sample compose, docs, env-var config, migrations on startup.
-   - ✅ *Done:* single-container image (`Dockerfile --target bundle`: nginx serving the SPA + reverse
-     proxying the API, SQLite under `/data`), `docker-compose.yml` with Postgres, Unraid
-     templates, `deploy/dev.*` and `seed.*` scripts, and a `v*`-tag release workflow pushing
-     to Docker Hub. Image build + run verified 2026-07-24.
-   - ✅ *Done:* security pass (2026-07-24) — account lockout across web + CalDAV, per-IP auth
-     rate limiting, bounded `X-Forwarded-For` trust, required STARTTLS for mail, iMIP sender
-     verification, CSP and friends from nginx. See §9.7.
-
-**Beyond the original plan.** Several things now shipping were never in this roadmap:
-multiple calendars, categories as the colour model, instant search, the agenda list view,
-profile avatars, a 12/24-hour clock preference, a bespoke date-time picker, and the whole
-invitation story (outbound iMIP, inbound REQUEST/REPLY over IMAP, same-instance delivery,
-and RSVP). The README's Status section tracks these; they are described here only where they
-changed a design decision.
-
----
-
-*This document is the living architecture reference. Decisions above are locked unless
-revisited; open items in §8 are resolved during their build phase and recorded here.*

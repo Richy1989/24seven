@@ -8,7 +8,7 @@ CalendarIT is a self-hosted calendar: an ASP.NET Core (.NET 10 preview) Web API 
 React + Vite + TypeScript SPA. It does events, recurring events, reminders (email and browser
 Web Push), .ics import/export, a CalDAV server for phone sync, and iMIP email
 invitations. `README.md` "Status" is the authoritative feature list. `ARCHITECTURE.md` is design
-rationale only and its header/phase list can lag reality — trust the code over both.
+rationale only — trust the code over both.
 
 ## Commands
 
@@ -21,6 +21,11 @@ dotnet test --filter "FullyQualifiedName~ReminderDispatch"   # one test class/me
 cd calendarITCore && dotnet run           # run the API on http://localhost:5299 (Development)
 ```
 
+Tests run on in-memory SQLite, or on Postgres with `TEST_POSTGRES_CONNECTION=Host=…;Username=…;Password=…`
+(`TestDb`: a database per test); CI runs both, so create a test's context with `TestDb.Options(_connection)`.
+`UserFixture` is the base for new tests (two users, a movable clock, CalDAV calls). `./deploy/test-upgrade.sh
+<previous image> [sqlite|postgres]` checks that a release's database survives the upgrade (CI: from `:latest`).
+
 Frontend (run from `web/`):
 
 ```bash
@@ -28,6 +33,8 @@ npm install
 npm run dev        # Vite dev server on http://localhost:5173, proxies /api to :5299
 npm run build      # tsc -b && vite build
 npm run lint       # oxlint
+npm test           # Vitest: helpers, and components in jsdom (*.test.tsx)
+npm run test:e2e   # Playwright (e2e/) against a Release build of the server + `npm run build`
 npm run gen:api    # regenerate src/api/schema.d.ts from the LIVE backend OpenAPI (backend must be running on :5299)
 ```
 
@@ -91,7 +98,15 @@ dotnet ef migrations add <Name> --project CalendarIT.Migrations.Sqlite   --start
 # (set DATABASE_PROVIDER for the target provider; let ef BUILD — do not pass --no-build, see gotcha above)
 ```
 
-Migrations auto-apply on startup (`APPLY_MIGRATIONS`, default true).
+Migrations auto-apply on startup (`APPLY_MIGRATIONS`, default true); an SQLite file is copied first
+(`DatabaseMigrator`: `calendarit.db.before-upgrade-*`, last two kept).
+
+**Every `UpdatedAt` of events, tasks and contacts is a concurrency token**, cut to microseconds in
+`AppDbContext.SaveChanges` (Postgres keeps no finer). A save on a row changed meanwhile throws
+`DbUpdateConcurrencyException` → 409 (API), 412 (DAV), `conflict` (sync). `EventDto.Version` /
+`SaveEventRequest.BaseVersion` catch a stale web tab up front (`StaleVersionException`, 409). An
+`ExecuteUpdate` of `UpdatedAt` has to write whole microseconds itself, and tracked copies go stale.
+SQLite's `lower()`/`upper()` are replaced by Unicode ones on every connection (`SqliteUnicode`).
 
 **Timestamps are UTC `DateTime`, never `DateTimeOffset`.** SQLite can't `ORDER BY` / compare
 `DateTimeOffset` in SQL, so events/calendars store UTC `DateTime`. `DateTimeOffset` appears only at
@@ -105,6 +120,10 @@ window's *wall clock* — the SPA sends `from`/`to` with its offset (`toOffsetIs
 `toISOString()` — and reminders count from midnight in the event's own zone
 (`ReminderOccurrences`), with text that names the date. Never run an all-day start through a zone
 conversion or `new Date(iso)` for display (`allDayDate` in `web/src/lib/dates.ts`).
+
+**Dates lie between 1600 and 2199** (`EventDates`): 9999-12-31 used to break a calendar's whole sync
+and export. The API refuses others, import/feeds/mail skip them, an "endless" end is shortened;
+`EventDates.EndOf`/`Add` never overflow for rows from before.
 
 **An event's zone is its own**: set from the browser on create, returned as `EventDto.TimeZone`
 and sent back unchanged on edit (null on update = keep). Changing the zone of a timed series moves
@@ -122,15 +141,26 @@ handed to Ical.Net, which silently reads an id it doesn't know as UTC. An incomi
 no zone name but has a VTIMEZONE (Outlook's "(UTC+01:00) Amsterdam, Berlin…") is matched to the
 real zone with the same clocks (`ZoneDefinition`); unresolvable ids are "floating".
 
-- **Rules are validated on the way in** (`RecurrenceRules`: unparseable or sub-hourly → 400 from the
-  API, dropped to a one-off from CalDAV/import/iMIP) and **expansion never throws or runs
+- **Rules are validated on the way in** (`RecurrenceRules`: unparseable, or more than 24 occurrences a
+  day — BYMINUTE/BYSECOND lists count — → 400 from the API, dropped to a one-off from CalDAV/import/iMIP) and **expansion never throws or runs
   unbounded** (`MaxUnmatchedIncrementsLimit`, per-call and per-response occurrence caps). One bad
   row must not break a user's calendar or the reminder job that serves everyone.
 - **Edited occurrences are override rows**: a normal one-off event with `SeriesMasterId` +
   `RecurrenceIdUtc` (iCalendar RECURRENCE-ID), same `Uid`/calendar as the master. The master's
   `ExDates` holds deletions **and** overridden instants, so every expansion skips them for free;
   `ICalEventMapper.ToICalEvents` subtracts the override instants again when writing EXDATE.
-  Anything looking events up by UID must filter `SeriesMasterId == null`.
+  Anything looking events up by UID must filter `SeriesMasterId == null` — and expect several: a UID is
+  unique per calendar, not per user. An incoming override with STATUS:CANCELLED becomes an exclusion.
+- **Extra dates** (iCalendar RDATE): `RDates`, stored like `ExDates` (which suppress them too); every
+  `RecurrenceExpander.Expand` caller passes them. A series of RDATEs alone has `RecurrenceRules.Once`.
+- **Guests hear only of what they can see**: `EventService.SharedContent` before and after a change
+  decides whether SEQUENCE is raised and mail goes out; telling guests (`NotifyAsync`) can never fail
+  the save. Invitations are built by `ICalEventMapper.ToSharedEvents` — never add category, color,
+  reminders or `KeptICal` to it.
+- **What a client wrote and the app has no field for** (URL, TRANSP, X-…, alarms it can't show) is kept
+  as text in `KeptICal` (events and tasks, ≤16,000 characters) and written out again: parse outside
+  iCalendar with `ICalText.Load`, serialize with `ICalText.Serialize`. A web edit that changes the
+  place or description drops what belonged to the old one (`StillFitting`).
 - **"This and following" splits the series** (`EventService.SplitSeriesAsync`, `PUT
   /api/events/{id}/following`): the old master gets an UNTIL just before the occurrence, a new
   master with a **new UID** starts there (COUNT shared out); exclusions/overrides from there on
@@ -138,8 +168,9 @@ real zone with the same clocks (`ZoneDefinition`); unresolvable ids are "floatin
   the new one as an invitation (statuses reset). On the first occurrence it is a whole-series
   edit. `DELETE …/following` only shortens. Neither is on the undo stack.
 - `SeriesWriter` writes a whole iCalendar resource (master + overrides) for CalDAV PUT, import and
-  iMIP. A CalDAV resource = one master with its overrides; overrides never appear as their own
-  resource, and any change to an override bumps the master's `UpdatedAt` (the ETag).
+  iMIP. A CalDAV resource = one master with its overrides, under the name its client chose
+  (`ResourceName`; null = `{UID}.ics`; another resource with that UID → 409 `no-uid-conflict`);
+  overrides never appear as their own resource, and any change to an override bumps the master's `UpdatedAt` (the ETag).
 - **CalDAV ETags use microseconds** (`Ticks / 10`) — Postgres truncates timestamps to µs.
 - **CalDAV incremental sync** (RFC 6578 `sync-collection`): the sync token is the time it was
   issued; changes are masters with `UpdatedAt` from 2 min before it (overlap for late commits),
@@ -173,7 +204,13 @@ trees are flattened onto the top task. Tasks don't repeat; a phone's RRULE is on
 Task reminders (`TaskReminder`, `TaskReminders`) run inside `ReminderDispatchJob` and the
 polling query: they count back from the due time — 09:00 in the calendar's zone for a date-only
 due — and are logged in `NotificationLog` under the stored due, so a moved due reminds again.
-They aren't synced as VALARMs (a phone would alarm twice).
+They aren't synced as VALARMs (a phone would alarm twice) but are in exported files.
+
+**Account backup** (`AccountBackup`, `/api/backup`, Settings → General): a zip of one .ics per calendar,
+one .vcf per address book and `backup.json` (format 1: names, colors, defaults, subscriptions). What only
+the app understands rides in `X-CALENDARIT-*` properties (own guests, received invitations), read back
+only by a restore, which adds what is missing by UID and never mails anyone. New per-account data has
+to be added there.
 
 **Contacts** (`AddressBook`, `Contact`, `ContactService`, `/api/addressbooks`, `/api/contacts`;
 `Infrastructure/Contacts`): a contact **is its vCard** (`Contact.VCard`, 3.0 or 4.0 — a 2.1 card is
@@ -203,7 +240,8 @@ token rules. ETags/CTag/tokens reuse `CalDavHandler`'s internal helpers.
 Web: `ContactsPage.tsx` (own screen like Settings: `?contacts`, from the sidebar's Contacts button
 and the profile menu) — address books · list · contact; `lib/contacts.ts` holds the form mapping
 (an empty "shown as" lets the server derive FN, labels are sent back unchanged unless picked, so
-an untouched list isn't rewritten). Pictures are shrunk in the browser (`lib/shrinkImage.ts`,
+an untouched list isn't rewritten). Group cards (`Contact.IsGroup`: KIND or X-ADDRESSBOOKSERVER-KIND = group) are kept for the CardDAV
+clients that made them and left out of lists, counts and app sync. Pictures are shrunk in the browser (`lib/shrinkImage.ts`,
 512 px JPEG ≤150 KB). Delete keeps the contact's .vcf for Undo, which re-imports it whole.
 
 **App sync API** (`/api/sync`, `/api/devices`; `Infrastructure/Sync`) — for the native Android app
@@ -215,7 +253,8 @@ endpoint (`SyncOps`), creates take client-chosen ids (`Save*Request.Id`, `Client
 changes need `baseVersion` (µs `UpdatedAt`; the series' for any occurrence) → `conflict` when
 stale, the server copy wins. Within one push, later ops on the same series/task are judged by the
 base its first accepted op had (none after a create there), and each `ok` result returns
-`versions` (the touched things' new versions) for ops still queued on the device. Contacts are **opt-in per pull** (`GET /api/sync?contacts=true`): address books come whole,
+`versions` (the touched things' new versions) for ops still queued on the device. An applied op is
+remembered 30 days (`AppliedOps`, by `opId` + a hash of the op): sent again, it gets the same answer. Contacts are **opt-in per pull** (`GET /api/sync?contacts=true`): address books come whole,
 contacts as raw vCards (`SyncContactDto`) in a phase after tasks, ≤200 and ≤4 MB per page; the
 cursor (version 2, v1 still read) keeps a `ContactsSince` of its own, so a device that turns
 contacts on later gets them all once (`contactsReset` on every page of that listing) without the
@@ -230,8 +269,11 @@ from browser `PushSubscriptions` (the app alarms locally). Any new write path mu
 ASP.NET Core Identity (Guid keys, `ApplicationUser`) + JWT access tokens with **rotating refresh
 tokens** (stored as SHA-256 hashes; reuse detection revokes the whole chain). CalDAV can't use JWT,
 so `/dav` uses **HTTP Basic validated against the same Identity user store** (not separate app
-passwords) — relies on operator TLS, with a credential cache to avoid PBKDF2 per request. Login
-lockout (10 fails / 15 min) is enforced manually in both `AuthService` and the CalDAV handler.
+passwords) — relies on operator TLS, with a credential cache to avoid PBKDF2 per request. Guessing is
+stopped by `LoginLockout`, used by both `AuthService` and the CalDAV handler: 10 failures / 15 min per
+address and account, and the account-wide lock (Identity's) only for addresses the account has never
+signed in from — so nobody can lock an owner out by guessing. `/api/auth/refresh` has a rate limit of
+its own, and the SPA signs out only on its 401.
 
 **Sessions**: each sign-in is a session (`RefreshToken.SessionId`, constant across rotations);
 access tokens carry it as `sid`, and `SessionValidator` (JwtBearer `OnTokenValidated`, cached 30s,
@@ -248,6 +290,9 @@ CalDAV logins.
 ### Background jobs (Quartz.NET)
 
 - `ReminderDispatchJob` — recurrence-expanded, timezone-correct, idempotent via `NotificationLog`.
+  Looks back to its last completed run (`JobStates`, ≤12 h, late ones say so). A series is only expanded
+  once `ReminderCheckUtc` has come (cleared by any save of the row). Pushes go out 16 at a time; one that
+  reached no browser is tried again for 15 min (`NotificationLog.RetryUntilUtc`).
   Email reminders go **through the owner's own connected mail account**, not a global relay.
   The optional `SMTP_*` system account (`SystemMailOptions`) carries account mail only —
   activation links (only ever through it: a user's own SMTP server could read the code)
@@ -267,7 +312,10 @@ CalDAV logins.
   user-facing error text (`MailConnections.Describe`). Never send SMTP inline in a request.
   Reminders stage their outbox row in the same `SaveChanges` as the `NotificationLog` row.
 - `MaintenanceJob` (nightly) — prunes expired refresh tokens, old dispatch logs, old outbox rows.
-- `InvitationInboxJob` — scans each user's IMAP inbox read-only for iMIP REQUEST/CANCEL/REPLY.
+- `InvitationInboxJob` — scans each user's IMAP inbox read-only for iMIP REQUEST/CANCEL/REPLY: the first
+  scan 30 days back, then only UIDs above the last one (`Unseen`: IMAP's `n:*` always includes the newest
+  message), messages ≤5 MB. The same SEQUENCE is applied again only with a later DTSTAMP, and a version
+  the user deleted (`DeletedResource.InvitationSequence`) never.
 
 ### Security posture: outside input is hostile
 
@@ -297,13 +345,14 @@ skip the account), deletes (cascades), grants/revokes `Admin` and makes reset li
 own account can't be disabled, deleted or demoted, so a server always keeps an admin.
 `LastActiveAtUtc` is touched (at most hourly, one conditional UPDATE) on login, refresh and a
 CalDAV cache miss. With sign-up open, `MAIL_HOST_POLICY` defaults to `public` (else `private`); every
-account has quotas (`Quotas`/`QuotaOptions`, `QUOTA_*`: own events incl. overrides — received
+account has quotas (`Quotas`/`QuotaOptions`, `QUOTA_*`; contacts also by size, `QUOTA_CONTACT_MB`: own events incl. overrides — received
 invitations don't count — tasks, calendars, subscriptions, categories; 400 from the API, 507
 from CalDAV) and a global per-user token-bucket rate limit (`API_RATE_LIMIT_PER_MINUTE`; the
 limiter runs after authentication so it can key on the user). Password-reset links come
 only from `PUBLIC_BASE_URL` (never the request Host) to avoid an enumeration/token-exfil oracle,
 and are never logged: without a working mail account the operator runs
 `dotnet calendarITCore.dll reset-password-link <email>` (`AdminCommands`, prints to the terminal).
+A mail account's server or user name can't be changed without its password (`MailAccountService`).
 User-named hosts (mail servers, push endpoints) are SSRF-guarded on the address actually dialled (`OutboundHostPolicy`;
 `MAIL_HOST_POLICY`, push is always public-only). Security headers (CSP etc.) are set by the app
 itself (`SecurityHeaders`), so they hold without nginx; nginx hides the proxied duplicates.
@@ -356,7 +405,8 @@ sync protocol), WorkManager (`SyncWorker`: every 15 min + after each change/app 
   edit into a pending create/edit, create+delete cancels). `sync/CalendarItSync`: push (results:
   ok → drop op and rebase queued ops on returned `versions`; conflict/notFound/invalid/forbidden →
   drop that thing's queue + a `notices` row, "apply mine anyway" re-queues on the new version;
-  error → keep with backoff), then pull (paged; calendars/categories whole; a reset or first
+  error → keep with backoff, shown in Accounts after 3 tries; only changes that build on it wait too:
+  `PendingChanges`), then pull (paged; calendars/categories whole; a reset or first
   listing deletes what it didn't name), then drop edits nothing is waiting on. The Room schema
   started over at version 1 (2026-11-27, no migrations); a database from before (2–5) is dropped
   on the downgrade. From here on a schema change bumps the version with a migration.
@@ -384,7 +434,7 @@ sync protocol), WorkManager (`SyncWorker`: every 15 min + after each change/app 
   expands with ical4j like `RecurrenceExpander` (own zone's clock, HOURLY in elapsed time, a start
   the rule doesn't produce isn't shown, never throws, bounded). Use ical4j's `getDates(…, max)` —
   iterating its lazy `getDatesAsStream` yielded nothing. **`testdata/recurrence-vectors.json`** is
-  shared: `RecurrenceVectorsTests` (server) and `RecurrenceVectorsTest` (app) must both match it;
+  shared (rules, exclusions, `rDates`): `RecurrenceVectorsTests` (server) and `RecurrenceVectorsTest` (app) must both match it;
   add a case there for any expansion change (`UPDATE_RECURRENCE_VECTORS=1 dotnet test --filter
   RecurrenceVectors` regenerates from the server — review the diff). R8 keeps ical4j whole
   (`proguard-rules.pro`).
@@ -529,6 +579,9 @@ not their derivatives. `lib/appearance.ts` applies it before the first render (`
 `theme.tsx` syncs it with the profile (`Theme`/`AccentColor`/`HighlightColor`).
 Cross-cutting prefs (clock 12/24h, week-start) are React contexts that seed from
 localStorage for first paint and reconcile to the server profile.
+
+The editor closes only when the save is through (`saving`/`error` props), and sends the version it was
+opened on; undo/redo are unversioned on purpose (`lib/eventOps.ts`).
 
 **Canonical dev port is 5299** (backend http profile). The Vite proxy and `gen:api` both target it.
 

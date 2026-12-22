@@ -1,5 +1,5 @@
-# Keeps what is pinned from going stale: the actions (pinned to a commit in .github/workflows)
-# and the Dockerfile's base images (pinned by digest). Each proposal is a pull request, so the
+# Keeps what is pinned from going stale: the actions (pinned to a commit in .github/workflows),
+# the Dockerfile's base images (pinned by digest) and the libraries of server, web and app. Each proposal is a pull request, so the
 # test workflow runs on it before anything changes.
 version: 2
 updates:
@@ -22,3 +22,35 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+
+  # The libraries: small updates together once a week, majors on their own (security updates come
+  # at once, whatever the schedule).
+  - package-ecosystem: nuget
+    directory: /core/calendarITCore
+    schedule:
+      interval: weekly
+    groups:
+      server:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    groups:
+      app:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Pinned on purpose: F-Droid must rebuild the same APK (see android/build.gradle.kts).
+      - dependency-name: "com.android.tools:r8"

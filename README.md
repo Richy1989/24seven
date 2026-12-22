@@ -33,7 +33,7 @@ Drag across an open hour to book it. When plans move, drag the appointment to it
 
 - **Recurring appointments.** Schedule every other Friday or the second Tuesday of each month. Reschedule a single occurrence, all future occurrences or the whole series. Each event keeps its own time zone through daylight-saving changes.
 - **Shared plans.** Invite guests, track their replies and respond to invitations from the calendar. Connect your own mail account for invitations and email reminders, or choose a browser notification for a reminder.
-- **Your other calendars.** Toggle Work and Personal independently, subscribe to a holiday feed, or import and export `.ics` files (appointments and tasks). CalDAV lets other clients sync appointments and tasks with your server.
+- **Your other calendars.** Toggle Work and Personal independently, subscribe to a holiday feed, or import and export `.ics` files (appointments and tasks). **Settings → General → Backup** saves everything you have, contacts included, in one file and restores it into any account. CalDAV lets other clients sync appointments and tasks with your server.
 - **Contacts.** Keep your address books next to your calendar: search, add and edit people, give them a picture, and import or export `.vcf` files from your phone, Google, Apple or Outlook (vCard 2.1, 3.0 and 4.0). CardDAV syncs them with your phone's contacts (DAVx⁵, iOS, Thunderbird) — the same server address and login as CalDAV.
 
 ## Android app
@@ -99,6 +99,21 @@ Open <http://localhost:8080> to register and use the web app.
 
 For database selection, mail host policy, authentication limits, log levels, container user IDs and optional Web Push keys, see the commented [Compose file](docker-compose.yml) and [environment example](.env.example).
 
+## Backup and updates
+
+**Your own account.** Settings → General → **Backup** downloads one `.zip` with all calendars (guests, reminders, tasks), subscriptions, categories and contacts, as ordinary `.ics` and `.vcf` files. Restoring adds what is missing and changes nothing else.
+
+**The whole server.** Back up the data folder (`/data` in the published image, the `appdata` volume with Compose) and, with PostgreSQL, the database:
+
+| | Back up | Restore |
+| --- | --- | --- |
+| Published image (SQLite) | Stop the container, copy `/data`, start it again. | Stop the container, put the copy back, start it. |
+| Compose (PostgreSQL) | `docker compose exec -T db pg_dump -U calendarit -Fc calendarit > calendarit.dump`, and copy the `appdata` volume. | With the app stopped: `docker compose exec -T db pg_restore -U calendarit -d calendarit --clean --if-exists < calendarit.dump`, and put `appdata` back. |
+
+Keep the backup as safe as the server. The data folder holds the keys (`dataprotection-keys/`) that decrypt the mailbox passwords in the database, so whoever has both can read those passwords. Keep your `.env` (`JWT_SIGNING_KEY`, `POSTGRES_PASSWORD`) with it.
+
+**Updating.** The database is upgraded at the first start of a new version. A SQLite database is copied first, next to the original as `calendarit.db.before-upgrade-<date>` (the last two are kept): to go back to the previous version, stop the server and put that copy in place of `calendarit.db`. With PostgreSQL, take a dump before you update.
+
 ## Local development
 
 Use the **.NET 10 SDK**, **Node.js 22.12+** and npm. From the repository root, start the API and web dev server together, then seed the running server from a second terminal.
@@ -123,6 +138,8 @@ cd android
 On the emulator, enter `http://10.0.2.2:5299` as the server address to reach the local development API.
 
 </details>
+
+Tests: `dotnet test` from `core/calendarITCore/` (with `TEST_POSTGRES_CONNECTION` set, on PostgreSQL instead of SQLite), `npm test` and `npm run test:e2e` from `web/` (the latter in a browser, against a Release build of the server), `./gradlew testFossDebugUnitTest` from `android/`, and `./deploy/test-upgrade.sh <image>` for the upgrade from an earlier release.
 
 The web client uses React and Vite, the server uses ASP.NET Core, and the Android app uses Kotlin, Jetpack Compose and Room. For design decisions and the roadmap, see [the architecture notes](ARCHITECTURE.md).
 

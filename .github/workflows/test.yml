@@ -22,8 +22,16 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (build + xUnit)
+    name: Backend (build + xUnit on SQLite and Postgres)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: core/calendarITCore
@@ -38,8 +46,87 @@ jobs:
         run: dotnet restore
       - name: Build
         run: dotnet build -c Release --no-restore
-      - name: Test
+      - name: Test (SQLite)
         run: dotnet test -c Release --no-build
+      # Postgres enforces what SQLite lets through: column widths, characters, time zones.
+      - name: Test (Postgres)
+        run: dotnet test -c Release --no-build
+        env:
+          TEST_POSTGRES_CONNECTION: Host=localhost;Username=postgres;Password=postgres
+      # A model change without its migration in both assemblies.
+      - name: Migrations are complete
+        run: |
+          dotnet tool restore
+          for provider in Sqlite Postgres; do
+            DATABASE_PROVIDER=$provider dotnet ef migrations has-pending-model-changes --configuration Release --no-build \
+              --project CalendarIT.Migrations.$provider --startup-project calendarITCore
+          done
+        env:
+          JWT_SIGNING_KEY: only-for-the-design-time-host-0123456789
+      - name: No known vulnerabilities in the packages
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee /tmp/vulnerable.txt
+          ! grep -q 'has the following vulnerable packages' /tmp/vulnerable.txt
+
+  upgrade:
+    name: Upgrade from the last release (SQLite + Postgres)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build -c Release calendarITCore
+        working-directory: core/calendarITCore
+      - name: SQLite
+        run: ./deploy/test-upgrade.sh richy1989/24seven:latest sqlite
+      - name: Postgres
+        run: ./deploy/test-upgrade.sh richy1989/24seven:latest postgres
+
+  end-to-end:
+    name: Web and server together (Playwright, API types)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the server
+        run: dotnet build -c Release calendarITCore
+        working-directory: core/calendarITCore
+      - name: Build the web app
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+        working-directory: web
+      # The client is typed from the server's own description: a changed API must come with it.
+      - name: API types are current
+        run: |
+          (cd ../core/calendarITCore/calendarITCore/bin/Release/net10.0 && exec dotnet calendarITCore.dll) &
+          for _ in $(seq 30); do curl -fsS http://localhost:5299/ready >/dev/null 2>&1 && break; sleep 1; done
+          npm run gen:api
+          kill %1
+          git diff --exit-code -- src/api/schema.d.ts
+        working-directory: web
+        env:
+          ASPNETCORE_URLS: http://localhost:5299
+          ASPNETCORE_ENVIRONMENT: Development
+          APPDATA_PATH: /tmp/api-types
+          JWT_SIGNING_KEY: only-to-describe-the-api-0123456789-0123456789
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: End-to-end tests
+        run: npm run test:e2e
+        working-directory: web
 
   web:
     name: Web app (lint + type check + build + Vitest)
@@ -64,8 +151,10 @@ jobs:
         run: npm run lint
       - name: Type check + production build
         run: npm run build
-      - name: Unit tests
+      - name: Unit and component tests
         run: npm test
+      - name: No known vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=moderate
 
   android:
     name: Android app (lint + unit tests + build)
