@@ -43,13 +43,16 @@ public sealed class IncomingInvitationService(AppDbContext db, TimeProvider time
 {
     public async Task<bool> ApplyRequestAsync(Guid recipientUserId, ImipRequest request, bool senderVerified = true, CancellationToken cancellationToken = default)
     {
-        var existing = await db.Events
+        // A UID is unique per calendar only, so there may be several.
+        var sameUid = await db.Events
             .Include(e => e.Reminders)
+            .Include(e => e.Attendees)
             .Include(e => e.Overrides).ThenInclude(o => o.Reminders)
             .AsSplitQuery()
-            .SingleOrDefaultAsync(
-                e => e.Uid == request.Uid && e.Calendar!.OwnerUserId == recipientUserId && e.Calendar.SourceUrl == null && e.SeriesMasterId == null,
-                cancellationToken);
+            .Where(e => e.Uid == request.Uid && e.Calendar!.OwnerUserId == recipientUserId && e.Calendar.SourceUrl == null && e.SeriesMasterId == null)
+            .OrderBy(e => e.CreatedAt)
+            .ToListAsync(cancellationToken);
+        var existing = sameUid.FirstOrDefault(e => e.InvitationStatus is not null) ?? sameUid.FirstOrDefault();
 
         // Only ever a received invitation — never the user's own event under a colliding UID.
         if (existing is { InvitationStatus: null })
@@ -94,9 +97,19 @@ public sealed class IncomingInvitationService(AppDbContext db, TimeProvider time
         {
             return false; // a stale re-send of an older version; the current copy already wins
         }
-        if (existing is not null && !senderVerified && request.Sequence == existing.Sequence)
+        var stamp = StampOf(request.Event);
+        if (existing is not null && request.Sequence == existing.Sequence
+            && (!senderVerified || !IsNewer(stamp, existing)))
         {
-            return false; // the same version forwarded again; don't undo the user's answer to it
+            return false; // the same version again; don't undo what the user did to it since
+        }
+        if (existing is null && await WasDeletedAsync(recipientUserId, request, cancellationToken))
+        {
+            return false; // the user deleted this very version; only a newer one is worth asking about
+        }
+        if (!ICalEventMapper.HasStorableStart(request.Event))
+        {
+            return false;
         }
 
         var writer = new SeriesWriter(db);
@@ -128,6 +141,7 @@ public sealed class IncomingInvitationService(AppDbContext db, TimeProvider time
         // Uid, CreatedAt, InvitationStatus and OrganizerEmail are ours to own and are set here.
         evt.Sequence = Math.Max(evt.Sequence, request.Sequence);
         evt.OrganizerEmail = request.OrganizerEmail;
+        evt.InvitationStampUtc = stamp ?? evt.InvitationStampUtc;
         foreach (var o in evt.Overrides)
         {
             SeriesWriter.InheritFromMaster(o, evt);
@@ -136,4 +150,28 @@ public sealed class IncomingInvitationService(AppDbContext db, TimeProvider time
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    /// <summary>Of two messages with the same SEQUENCE the one stamped later wins (RFC 5546
+    /// §2.1.5) — some calendars send changes without raising it. An invitation from before stamps
+    /// were kept is compared by when it was last changed here.</summary>
+    private static bool IsNewer(DateTime? stamp, CalendarEvent existing) =>
+        stamp is { } at && at > (existing.InvitationStampUtc ?? existing.UpdatedAt);
+
+    private static DateTime? StampOf(Ical.Net.CalendarComponents.CalendarEvent ve)
+    {
+        try
+        {
+            return ve.DtStamp is { } stamp ? ExDates.TruncateToSeconds(DateTime.SpecifyKind(stamp.AsUtc, DateTimeKind.Utc)) : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private Task<bool> WasDeletedAsync(Guid userId, ImipRequest request, CancellationToken cancellationToken) =>
+        db.DeletedResources.AnyAsync(
+            d => d.Uid == request.Uid && d.InvitationSequence != null && d.InvitationSequence >= request.Sequence
+                && db.Calendars.Any(c => c.Id == d.CalendarId && c.OwnerUserId == userId),
+            cancellationToken);
 }

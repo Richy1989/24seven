@@ -30,6 +30,10 @@ public sealed class QuotaOptions
 
     public int Contacts { get; init; } = 10_000;
 
+    /// <summary>All contacts together, pictures included, in megabytes: ten thousand cards of the
+    /// largest size kept would be five gigabytes.</summary>
+    public int ContactMegabytes { get; init; } = 250;
+
     public int AddressBooks { get; init; } = 20;
 
     public static QuotaOptions FromConfiguration(IConfiguration configuration) => new()
@@ -40,6 +44,7 @@ public sealed class QuotaOptions
         Subscriptions = Positive(configuration, "QUOTA_SUBSCRIPTIONS", Default.Subscriptions),
         Categories = Positive(configuration, "QUOTA_CATEGORIES", Default.Categories),
         Contacts = Positive(configuration, "QUOTA_CONTACTS", Default.Contacts),
+        ContactMegabytes = Positive(configuration, "QUOTA_CONTACT_MB", Default.ContactMegabytes),
         AddressBooks = Positive(configuration, "QUOTA_ADDRESS_BOOKS", Default.AddressBooks),
     };
 
@@ -111,6 +116,28 @@ public static class Quotas
         {
             throw new QuotaExceededException(
                 $"Your account is at its limit of {quotas.Contacts:N0} contacts. Delete some you no longer need first.");
+        }
+    }
+
+    /// <summary>Checks the staged contact changes against the storage limit. One that makes the
+    /// account's contacts smaller always goes through.</summary>
+    public static async Task EnsureContactStorageAsync(AppDbContext db, QuotaOptions quotas, Guid userId, CancellationToken ct)
+    {
+        var growth = db.ChangeTracker.Entries<Domain.Contact>().Sum(e => e.State switch
+        {
+            EntityState.Added => (long)e.Entity.VCardLength,
+            EntityState.Modified => e.Entity.VCardLength - (long)e.Property(c => c.VCardLength).OriginalValue,
+            _ => 0L,
+        });
+        if (growth <= 0)
+        {
+            return;
+        }
+        var stored = await db.Contacts.Where(c => c.AddressBook!.OwnerUserId == userId).SumAsync(c => (long)c.VCardLength, ct);
+        if (stored + growth > quotas.ContactMegabytes * 1024L * 1024L)
+        {
+            throw new QuotaExceededException(
+                $"Your contacts are at their limit of {quotas.ContactMegabytes:N0} MB. Remove some pictures or contacts first.");
         }
     }
 

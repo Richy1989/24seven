@@ -2,6 +2,7 @@ using CalendarIT.Application;
 using CalendarIT.Application.Calendars;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Persistence;
+using CalendarIT.Infrastructure.Sync;
 using Microsoft.EntityFrameworkCore;
 
 namespace CalendarIT.Infrastructure.Calendars;
@@ -67,6 +68,7 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
             return null;
         }
         await EnsureWritableAsync(task.CalendarId, cancellationToken);
+        StaleVersionException.ThrowIfStale(request.BaseVersion, SyncService.VersionOf(task.UpdatedAt));
         var now = timeProvider.GetUtcNow().UtcDateTime;
         await ApplyAsync(userId, task, request, now, isNew: false, cancellationToken);
         task.Sequence++;
@@ -169,6 +171,16 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
         }
         await EnsureWritableAsync(calendarId, cancellationToken);
 
+        if (!isNew && calendarId != task.CalendarId)
+        {
+            var uids = task.Subtasks.Select(t => t.Uid).Append(task.Uid).ToList();
+            if (await db.Tasks.AnyAsync(t => t.CalendarId == calendarId && uids.Contains(t.Uid), cancellationToken)
+                || await db.Events.AnyAsync(e => e.CalendarId == calendarId && uids.Contains(e.Uid) && e.SeriesMasterId == null, cancellationToken))
+            {
+                throw new InvalidInputException("That calendar already has a copy of this task.");
+            }
+        }
+
         task.Title = request.Title.Trim();
         task.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes;
         task.Priority = priority;
@@ -181,8 +193,10 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
             sub.CalendarId = calendarId;
         }
 
+        var dueBefore = (task.DueUtc, task.DueAllDay);
         if (request.Due is { } due)
         {
+            EventDates.Ensure(due.UtcDateTime);
             task.DueAllDay = request.DueAllDay;
             // A date is a date: stored at its midnight UTC, the day the caller named.
             task.DueUtc = request.DueAllDay ? DateTime.SpecifyKind(due.Date, DateTimeKind.Utc) : due.UtcDateTime;
@@ -193,6 +207,12 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
             task.DueUtc = null;
             task.DueAllDay = false;
             task.TimeZoneId = null;
+        }
+
+        if ((task.DueUtc, task.DueAllDay) != dueBefore)
+        {
+            // A start date a phone set belongs to the old due date, and may now lie after it.
+            task.KeptICal = ICalText.Without(task.KeptICal, (name, _) => name is "DTSTART" or "DURATION");
         }
 
         if (request.Reminders is { } reminders)
@@ -280,5 +300,6 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
         t.ParentId,
         t.SortOrder,
         new DateTimeOffset(DateTime.SpecifyKind(t.UpdatedAt, DateTimeKind.Utc)),
-        t.Reminders.OrderBy(r => r.MinutesBefore).Select(r => new ReminderDto(r.MinutesBefore, r.Channel.ToString())).ToList());
+        t.Reminders.OrderBy(r => r.MinutesBefore).Select(r => new ReminderDto(r.MinutesBefore, r.Channel.ToString())).ToList(),
+        SyncService.VersionOf(t.UpdatedAt));
 }

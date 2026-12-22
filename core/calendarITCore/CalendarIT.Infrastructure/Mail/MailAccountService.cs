@@ -52,6 +52,12 @@ public sealed class MailAccountService(
             entity = new MailAccount { UserId = userId, CreatedAt = now };
             db.MailAccounts.Add(entity);
         }
+        // The stored password goes wherever these say. Someone at an unlocked browser could point
+        // them at a server of their own and be sent it — so a new destination needs it typed again.
+        else if (string.IsNullOrEmpty(request.Password) && !string.IsNullOrEmpty(entity.PasswordProtected) && GoesElsewhere(entity, request))
+        {
+            throw new InvalidInputException("Enter the mailbox password again: the server or user name changed.");
+        }
 
         entity.Address = request.Address.Trim();
         entity.FromAddress = string.IsNullOrWhiteSpace(request.FromAddress) ? null : request.FromAddress.Trim();
@@ -71,6 +77,18 @@ public sealed class MailAccountService(
 
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(entity);
+    }
+
+    /// <summary>Whether the request sends the mailbox password to another server, as another user,
+    /// or without the encryption it had.</summary>
+    private static bool GoesElsewhere(MailAccount current, SaveMailAccountRequest request)
+    {
+        static bool Same(string? a, string? b) => string.Equals(a?.Trim() ?? "", b?.Trim() ?? "", StringComparison.OrdinalIgnoreCase);
+        var imapHost = string.IsNullOrWhiteSpace(request.ImapHost) ? null : request.ImapHost;
+        return !Same(current.SmtpHost, request.SmtpHost) || current.SmtpPort != request.SmtpPort || current.SmtpUseSsl != request.SmtpUseSsl
+            || !string.Equals(current.Username, request.Username.Trim(), StringComparison.Ordinal)
+            || (imapHost is not null && (!Same(current.ImapHost, imapHost)
+                || current.ImapPort != request.ImapPort || current.ImapUseSsl != request.ImapUseSsl));
     }
 
     public async Task<bool> DeleteAsync(Guid userId, CancellationToken cancellationToken = default)

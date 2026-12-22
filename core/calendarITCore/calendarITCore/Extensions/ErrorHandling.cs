@@ -1,5 +1,6 @@
 using CalendarIT.Application;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 
 namespace calendarITCore.Extensions;
 
@@ -13,21 +14,29 @@ public sealed class InvalidInputExceptionHandler(IProblemDetailsService problems
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is not InvalidInputException invalid)
+        // Someone else's change got there first (StaleVersionException: seen up front;
+        // DbUpdateConcurrencyException: seen by the database): nothing was saved.
+        var (status, detail) = exception switch
+        {
+            InvalidInputException invalid => (StatusCodes.Status400BadRequest, invalid.Message),
+            StaleVersionException or DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, StaleVersionException.DefaultMessage),
+            _ => (0, null),
+        };
+        if (status == 0)
         {
             return false;
         }
 
-        httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+        httpContext.Response.StatusCode = status;
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             Exception = exception,
             ProblemDetails =
             {
-                Status = StatusCodes.Status400BadRequest,
+                Status = status,
                 Title = "The request couldn't be processed.",
-                Detail = invalid.Message,
+                Detail = detail,
             },
         });
     }

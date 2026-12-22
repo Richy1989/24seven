@@ -3,6 +3,7 @@ using CalendarIT.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CalendarIT.Infrastructure.Persistence;
 
@@ -49,6 +50,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Contact> Contacts => Set<Contact>();
 
     public DbSet<DeletedContact> DeletedContacts => Set<DeletedContact>();
+
+    public DbSet<JobState> JobStates => Set<JobState>();
+
+    public DbSet<AppliedOp> AppliedOps => Set<AppliedOp>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcTime>();
+
+    /// <summary>Every stored time is UTC, and says so, both ways: Postgres refuses to be given one
+    /// that doesn't, and SQLite gives them back without saying.</summary>
+    private sealed class UtcTime() : ValueConverter<DateTime, DateTime>(
+        t => t.Kind == DateTimeKind.Local ? t.ToUniversalTime() : DateTime.SpecifyKind(t, DateTimeKind.Utc),
+        t => DateTime.SpecifyKind(t, DateTimeKind.Utc));
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -122,8 +136,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(e => e.RRule).HasMaxLength(1000);
             entity.Property(e => e.InvitationStatus).HasConversion<string>().HasMaxLength(16);
             entity.Property(e => e.OrganizerEmail).HasMaxLength(320);
+            entity.Property(e => e.ResourceName).HasMaxLength(1000);
+            // Two saves of the same event at once (a phone and the web): the second finds the row
+            // changed under it and is refused (409 / 412 / "conflict") instead of overwriting.
+            entity.Property(e => e.UpdatedAt).IsConcurrencyToken();
 
             entity.HasIndex(e => new { e.CalendarId, e.StartUtc });
+            entity.HasIndex(e => new { e.CalendarId, e.ResourceName })
+                .IsUnique()
+                .HasFilter("\"ResourceName\" IS NOT NULL");
 
             // A UID names one resource per calendar (a CalDAV href is built from it). Overrides
             // share their master's UID, so they're left out of this index and kept unique per
@@ -186,6 +207,22 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             entity.HasKey(n => n.Id);
             entity.HasIndex(n => new { n.ReminderId, n.OccurrenceStartUtc }).IsUnique();
+            entity.HasIndex(n => n.RetryUntilUtc);
+        });
+
+        builder.Entity<JobState>(entity =>
+        {
+            entity.HasKey(j => j.Name);
+            entity.Property(j => j.Name).HasMaxLength(64);
+        });
+
+        builder.Entity<AppliedOp>(entity =>
+        {
+            entity.HasKey(o => new { o.UserId, o.OpId });
+            entity.Property(o => o.OpId).HasMaxLength(64);
+            entity.Property(o => o.Fingerprint).HasMaxLength(64).IsRequired();
+            entity.HasIndex(o => o.AppliedAtUtc);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(o => o.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<TaskItem>(entity =>
@@ -199,7 +236,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(t => t.RRule).HasMaxLength(1000);
             entity.Property(t => t.RelatedToUid).HasMaxLength(255);
             entity.Property(t => t.Status).HasConversion<string>().HasMaxLength(16);
+            entity.Property(t => t.ResourceName).HasMaxLength(1000);
+            entity.Property(t => t.UpdatedAt).IsConcurrencyToken();
             entity.HasIndex(t => new { t.CalendarId, t.Uid }).IsUnique();
+            entity.HasIndex(t => new { t.CalendarId, t.ResourceName })
+                .IsUnique()
+                .HasFilter("\"ResourceName\" IS NOT NULL");
             entity.HasIndex(t => new { t.CalendarId, t.Status });
             entity.HasOne(t => t.Calendar)
                 .WithMany()
@@ -228,6 +270,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasKey(d => d.Id);
             entity.Property(d => d.Uid).HasMaxLength(255).IsRequired();
             entity.Property(d => d.Kind).HasMaxLength(16);
+            entity.Property(d => d.ResourceName).HasMaxLength(1000);
+            entity.HasIndex(d => d.Uid);
             entity.HasIndex(d => new { d.CalendarId, d.DeletedAtUtc });
             // A deleted calendar takes its records along: there is nothing left to sync.
             entity.HasOne<Calendar>().WithMany().HasForeignKey(d => d.CalendarId).OnDelete(DeleteBehavior.Cascade);
@@ -255,6 +299,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(c => c.Email).HasMaxLength(320);
             entity.Property(c => c.Phone).HasMaxLength(64);
             entity.Property(c => c.ContentHash).HasMaxLength(64).IsRequired();
+            entity.Property(c => c.UpdatedAt).IsConcurrencyToken();
             // A UID names one resource per address book (a CardDAV href is built from it).
             entity.HasIndex(c => new { c.AddressBookId, c.Uid }).IsUnique();
             entity.Property(c => c.ResourceName).HasMaxLength(1000).IsRequired();
@@ -374,6 +419,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         CleanText();
         RecordDeletedResources();
+        PrepareRows();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -381,6 +427,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         CleanText();
         RecordDeletedResources();
+        PrepareRows();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -408,6 +455,36 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                         property.CurrentValue = clean;
                     }
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// What every changed row needs, whoever changed it: a modification time both databases keep
+    /// exactly (Postgres has microseconds; it is the version clients send back and the concurrency
+    /// check compares), and a series' reminders looked at afresh by the reminder job.
+    /// </summary>
+    private void PrepareRows()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+            if (entry.Metadata.FindProperty("UpdatedAt") is { } stamp && stamp.ClrType == typeof(DateTime))
+            {
+                var property = entry.Property(stamp);
+                if (property.CurrentValue is DateTime value && value.Ticks % 10 != 0
+                    && (entry.State == EntityState.Added || property.IsModified))
+                {
+                    property.CurrentValue = new DateTime(value.Ticks - value.Ticks % 10, value.Kind);
+                }
+            }
+            if (entry.Entity is CalendarEvent { ReminderCheckUtc: not null } ev)
+            {
+                ev.ReminderCheckUtc = null;
+                entry.Property(nameof(CalendarEvent.ReminderCheckUtc)).IsModified = true;
             }
         }
     }
@@ -445,10 +522,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     Id = Guid.NewGuid(),
                     CalendarId = calendarId.OriginalValue,
                     Uid = entry.Property(e => e.Uid).OriginalValue,
+                    ResourceName = entry.Property(e => e.ResourceName).OriginalValue,
+                    InvitationSequence = entry.State == EntityState.Deleted && entry.Entity.InvitationStatus is not null
+                        ? entry.Property(e => e.Sequence).OriginalValue // deleting raises it, for guests of one's own
+                        : null,
                     Kind = DeletedResourceKinds.Event,
                     EntityId = entry.Entity.Id,
                     DeletedAtUtc = now,
                 });
+                if (entry.State == EntityState.Modified)
+                {
+                    entry.Entity.ResourceName = null; // the name was the old calendar's; there may be another here
+                }
             }
         }
         foreach (var entry in ChangeTracker.Entries<TaskItem>())
@@ -463,10 +548,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                     Id = Guid.NewGuid(),
                     CalendarId = calendarId.OriginalValue,
                     Uid = entry.Property(t => t.Uid).OriginalValue,
+                    ResourceName = entry.Property(t => t.ResourceName).OriginalValue,
                     Kind = DeletedResourceKinds.Task,
                     EntityId = entry.Entity.Id,
                     DeletedAtUtc = now,
                 });
+                if (entry.State == EntityState.Modified)
+                {
+                    entry.Entity.ResourceName = null;
+                }
             }
         }
         DeletedResources.AddRange(gone);

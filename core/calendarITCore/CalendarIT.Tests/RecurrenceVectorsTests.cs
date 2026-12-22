@@ -37,7 +37,8 @@ public sealed class RecurrenceVectorsTests
                 v["exDates"]!.AsArray().Select(d => ExDates.TruncateToSeconds(Utc(d!.GetValue<string>()))).ToHashSet(),
                 Utc(v["from"]!.GetValue<string>()),
                 Utc(v["to"]!.GetValue<string>()),
-                v["allDay"]!.GetValue<bool>())
+                v["allDay"]!.GetValue<bool>(),
+                v["rDates"] is JsonArray extra ? string.Join('\n', extra.Select(d => d!.GetValue<string>())) : null)
             .Select(o => Iso(o.StartUtc))
             .ToList();
 

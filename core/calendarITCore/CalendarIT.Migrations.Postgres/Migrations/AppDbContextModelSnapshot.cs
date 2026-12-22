@@ -17,7 +17,7 @@ namespace CalendarIT.Migrations.Postgres.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -51,6 +51,33 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.HasIndex("OwnerUserId");
 
                     b.ToTable("AddressBooks");
+                });
+
+            modelBuilder.Entity("CalendarIT.Domain.AppliedOp", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OpId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("AppliedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Versions")
+                        .HasColumnType("text");
+
+                    b.HasKey("UserId", "OpId");
+
+                    b.HasIndex("AppliedAtUtc");
+
+                    b.ToTable("AppliedOps");
                 });
 
             modelBuilder.Entity("CalendarIT.Domain.Attendee", b =>
@@ -183,12 +210,18 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.Property<string>("ExDates")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("InvitationStampUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("InvitationStatus")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
                     b.Property<bool>("IsAllDay")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("KeptICal")
+                        .HasColumnType("text");
 
                     b.Property<string>("Location")
                         .HasMaxLength(500)
@@ -198,12 +231,22 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)");
 
+                    b.Property<string>("RDates")
+                        .HasColumnType("text");
+
                     b.Property<string>("RRule")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
                     b.Property<DateTime?>("RecurrenceIdUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ReminderCheckUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<int>("Sequence")
                         .HasColumnType("integer");
@@ -232,11 +275,16 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(255)");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CalendarId", "ResourceName")
+                        .IsUnique()
+                        .HasFilter("\"ResourceName\" IS NOT NULL");
 
                     b.HasIndex("CalendarId", "StartUtc");
 
@@ -323,6 +371,9 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.Property<bool>("HasPhoto")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsGroup")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Organization")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -342,11 +393,15 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(255)");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("VCard")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("VCardLength")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Version")
                         .IsRequired()
@@ -415,9 +470,16 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.Property<Guid?>("EntityId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("InvitationSequence")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Kind")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Uid")
                         .IsRequired()
@@ -425,6 +487,8 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(255)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Uid");
 
                     b.HasIndex("CalendarId", "DeletedAtUtc");
 
@@ -481,6 +545,20 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Devices");
+                });
+
+            modelBuilder.Entity("CalendarIT.Domain.JobState", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("LastRunUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("JobStates");
                 });
 
             modelBuilder.Entity("CalendarIT.Domain.MailAccount", b =>
@@ -565,10 +643,15 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.Property<Guid>("ReminderId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("RetryUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("SentAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RetryUntilUtc");
 
                     b.HasIndex("ReminderId", "OccurrenceStartUtc")
                         .IsUnique();
@@ -753,6 +836,9 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.Property<DateTime?>("DueUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("KeptICal")
+                        .HasColumnType("text");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)");
@@ -770,6 +856,10 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.Property<string>("RelatedToUid")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<int>("Sequence")
                         .HasColumnType("integer");
@@ -797,11 +887,16 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                         .HasColumnType("character varying(255)");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ParentId");
+
+                    b.HasIndex("CalendarId", "ResourceName")
+                        .IsUnique()
+                        .HasFilter("\"ResourceName\" IS NOT NULL");
 
                     b.HasIndex("CalendarId", "Status");
 
@@ -1126,6 +1221,15 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                     b.HasOne("CalendarIT.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CalendarIT.Domain.AppliedOp", b =>
+                {
+                    b.HasOne("CalendarIT.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

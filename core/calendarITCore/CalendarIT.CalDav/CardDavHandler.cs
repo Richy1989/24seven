@@ -358,7 +358,16 @@ public sealed class CardDavHandler(AppDbContext db, TimeProvider timeProvider, Q
         }
         try
         {
+            await Quotas.EnsureContactStorageAsync(db, quotas, book.OwnerUserId, ctx.RequestAborted);
             await db.SaveChangesAsync(ctx.RequestAborted);
+        }
+        catch (QuotaExceededException)
+        {
+            return Results.StatusCode(InsufficientStorage);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.StatusCode(StatusCodes.Status412PreconditionFailed); // changed since it was read above
         }
         catch (DbUpdateException) when (existing is null)
         {
@@ -386,7 +395,14 @@ public sealed class CardDavHandler(AppDbContext db, TimeProvider timeProvider, Q
             return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
         db.Contacts.Remove(contact);
-        await db.SaveChangesAsync(ctx.RequestAborted);
+        try
+        {
+            await db.SaveChangesAsync(ctx.RequestAborted);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
+        }
         return Results.StatusCode(StatusCodes.Status204NoContent);
     }
 

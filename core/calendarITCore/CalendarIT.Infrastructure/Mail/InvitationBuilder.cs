@@ -1,5 +1,6 @@
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
+using CalendarIT.Infrastructure.Notifications;
 using Ical.Net.Serialization;
 using MimeKit;
 using DomainEvent = CalendarIT.Domain.CalendarEvent;
@@ -45,7 +46,7 @@ public static class InvitationBuilder
         var organizerEmail = evt.OrganizerEmail
             ?? throw new ArgumentException("Cannot reply to an invitation with no organizer.", nameof(evt));
 
-        var ve = ICalEventMapper.ToICalEvent(evt);
+        var ve = ICalEventMapper.ToSharedEvents(evt, null)[0];
         ve.Sequence = evt.Sequence;
         ve.Organizer = new Organizer($"mailto:{organizerEmail}");
         // A REPLY names exactly one attendee: the person replying.
@@ -85,10 +86,7 @@ public static class InvitationBuilder
         }
         var ics = new CalendarSerializer().SerializeToString(cal)!;
 
-        var when = evt.IsAllDay
-            ? evt.StartUtc.ToString("ddd, MMM d yyyy") + " (all day)"
-            : evt.StartUtc.ToString("ddd, MMM d yyyy HH:mm 'UTC'");
-        var lines = new List<string> { intro, string.Empty, evt.Title, when };
+        var lines = new List<string> { intro, string.Empty, evt.Title, When(evt) };
         if (!string.IsNullOrWhiteSpace(evt.Location))
         {
             lines.Add(evt.Location);
@@ -114,13 +112,26 @@ public static class InvitationBuilder
         return message;
     }
 
+    /// <summary>When it is, on the clock of the event's own zone, as reminders say it.</summary>
+    private static string When(DomainEvent evt)
+    {
+        if (evt.IsAllDay)
+        {
+            var first = ReminderDispatchJob.FormatDate(evt.StartUtc);
+            return evt.EndUtc is { } last && last.Date > evt.StartUtc.Date
+                ? $"{first} – {ReminderDispatchJob.FormatDate(last)} (all day)"
+                : $"{first} (all day)";
+        }
+        return ReminderDispatchJob.FormatLocal(evt.StartUtc, evt.TimeZoneId, use24Hour: true);
+    }
+
     /// <summary>
     /// The VEVENTs as sent to guests: the series with its edited occurrences (a REQUEST is the
     /// whole current state; without the overrides a moved occurrence would just disappear from
     /// the guest's calendar), or the bare event for a CANCEL. Each carries ORGANIZER/ATTENDEE/SEQUENCE.
     /// </summary>
     private static IEnumerable<ICalEvent> ToInviteEvents(MailAccount organizer, DomainEvent evt, string method, Attendee recipient) =>
-        (method == "CANCEL" ? [ICalEventMapper.ToICalEvent(evt)] : ICalEventMapper.ToICalEvents(evt, evt.Overrides))
+        ICalEventMapper.ToSharedEvents(evt, method == "CANCEL" ? null : evt.Overrides)
             .Select(ve => Decorate(ve, organizer, evt, method, recipient));
 
     private static ICalEvent Decorate(ICalEvent ve, MailAccount organizer, DomainEvent evt, string method, Attendee recipient)
@@ -138,19 +149,7 @@ public static class InvitationBuilder
             : evt.Attendees.Append(recipient);
         foreach (var a in attendees)
         {
-            ve.Attendees.Add(new ICalAttendee($"mailto:{a.Email}")
-            {
-                CommonName = a.Name ?? a.Email,
-                Role = "REQ-PARTICIPANT",
-                Rsvp = true,
-                ParticipationStatus = a.Status switch
-                {
-                    AttendeeStatus.Accepted => "ACCEPTED",
-                    AttendeeStatus.Declined => "DECLINED",
-                    AttendeeStatus.Tentative => "TENTATIVE",
-                    _ => "NEEDS-ACTION",
-                },
-            });
+            ve.Attendees.Add(ICalEventMapper.ToICalAttendee(a));
         }
         return ve;
     }

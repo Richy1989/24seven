@@ -350,5 +350,52 @@
       "2026-03-29T07:00:00Z",
       "2026-03-30T07:00:00Z"
     ]
+  },
+  {
+    "name": "extra dates (RDATE) among a weekly rule, one of them excluded",
+    "start": "2026-10-05T07:00:00Z",
+    "end": "2026-10-05T08:00:00Z",
+    "allDay": false,
+    "timeZone": "Europe/Vienna",
+    "rrule": "FREQ=WEEKLY;COUNT=5",
+    "exDates": [
+      "2026-10-16T09:00:00Z"
+    ],
+    "rDates": [
+      "2026-10-07T09:00:00Z",
+      "2026-10-12T07:00:00Z",
+      "2026-10-16T09:00:00Z",
+      "2026-12-24T08:00:00Z"
+    ],
+    "from": "2026-10-01T00:00:00Z",
+    "to": "2027-01-01T00:00:00Z",
+    "expected": [
+      "2026-10-05T07:00:00Z",
+      "2026-10-07T09:00:00Z",
+      "2026-10-12T07:00:00Z",
+      "2026-10-19T07:00:00Z",
+      "2026-10-26T08:00:00Z",
+      "2026-11-02T08:00:00Z",
+      "2026-12-24T08:00:00Z"
+    ]
+  },
+  {
+    "name": "nothing but extra dates, all day, window starting inside",
+    "start": "2026-10-05T00:00:00Z",
+    "end": "2026-10-06T00:00:00Z",
+    "allDay": true,
+    "timeZone": null,
+    "rrule": "FREQ=DAILY;COUNT=1",
+    "exDates": [],
+    "rDates": [
+      "2026-10-20T00:00:00Z",
+      "2026-11-01T00:00:00Z"
+    ],
+    "from": "2026-10-21T00:00:00Z",
+    "to": "2026-12-01T00:00:00Z",
+    "expected": [
+      "2026-10-20T00:00:00Z",
+      "2026-11-01T00:00:00Z"
+    ]
   }
 ]

@@ -38,6 +38,8 @@ public static class RecurrenceExpander
     /// its exclusions are matched by date — and its window is read the same way, as wall-clock
     /// time: the caller passes the viewer's local window, not the UTC instants.
     /// </summary>
+    /// <param name="rDates">The series' extra dates as stored (<see cref="CalendarIT.Domain.CalendarEvent.RDates"/>);
+    /// they last as long as the others, and the exclusions apply to them too.</param>
     public static IEnumerable<Occurrence> Expand(
         DateTime masterStartUtc,
         DateTime masterEndUtc,
@@ -46,7 +48,8 @@ public static class RecurrenceExpander
         IReadOnlySet<DateTime> exDatesUtc,
         DateTime fromUtc,
         DateTime toUtc,
-        bool allDay = false)
+        bool allDay = false,
+        string? rDates = null)
     {
         var duration = masterEndUtc > masterStartUtc ? masterEndUtc - masterStartUtc : TimeSpan.Zero;
 
@@ -79,14 +82,15 @@ public static class RecurrenceExpander
             return []; // a rule that no longer parses: the series has no occurrences to show
         }
 
-        return Enumerate(evt, duration, exDatesUtc, fromUtc, toUtc, allDay);
+        return Enumerate(evt, duration, exDatesUtc, fromUtc, toUtc, allDay, ExDates.Parse(rDates));
     }
 
     private static CalendarEvent BuildEvent(CalDateTime start, CalDateTime end, string rrule) =>
         new() { Start = start, End = end, RecurrenceRule = new RecurrenceRule(rrule) };
 
     private static IEnumerable<Occurrence> Enumerate(
-        CalendarEvent evt, TimeSpan duration, IReadOnlySet<DateTime> exDatesUtc, DateTime fromUtc, DateTime toUtc, bool allDay)
+        CalendarEvent evt, TimeSpan duration, IReadOnlySet<DateTime> exDatesUtc, DateTime fromUtc, DateTime toUtc, bool allDay,
+        IReadOnlySet<DateTime> extraUtc)
     {
         var excludedDays = allDay ? exDatesUtc.Select(DateOnly.FromDateTime).ToHashSet() : null;
 
@@ -96,12 +100,57 @@ public static class RecurrenceExpander
 
         // Start looking one span early, so an occurrence that began before the window but is
         // still running inside it is found too (a multi-day series seen from its second day).
-        var lower = new CalDateTime(DateTime.SpecifyKind(fromUtc - span, DateTimeKind.Utc));
+        var lower = fromUtc - DateTime.MinValue > span ? fromUtc - span : DateTime.MinValue;
 
+        var yielded = 0;
+        foreach (var startUtc in Starts(evt, DateTime.SpecifyKind(lower, DateTimeKind.Utc), toUtc, extraUtc))
+        {
+            var overlaps = span > TimeSpan.Zero ? EventDates.Add(startUtc, span) > fromUtc : startUtc >= fromUtc;
+            var excluded = excludedDays is not null
+                ? excludedDays.Contains(DateOnly.FromDateTime(startUtc))
+                : exDatesUtc.Contains(ExDates.TruncateToSeconds(startUtc));
+            if (!overlaps || excluded)
+            {
+                continue;
+            }
+
+            yield return new Occurrence(startUtc, EventDates.Add(startUtc, duration));
+            if (++yielded >= MaxOccurrencesPerExpansion)
+            {
+                yield break;
+            }
+        }
+    }
+
+    /// <summary>The rule's starts from <paramref name="lower"/> to before <paramref name="toUtc"/>
+    /// with the extra dates among them, ascending, each once.</summary>
+    private static IEnumerable<DateTime> Starts(CalendarEvent evt, DateTime lower, DateTime toUtc, IReadOnlySet<DateTime> extraUtc)
+    {
+        var extra = new Queue<DateTime>(extraUtc.Where(d => d >= lower && d < toUtc).Order());
+        foreach (var start in RuleStarts(evt, lower, toUtc))
+        {
+            while (extra.TryPeek(out var next) && next <= ExDates.TruncateToSeconds(start))
+            {
+                extra.Dequeue();
+                if (next < ExDates.TruncateToSeconds(start))
+                {
+                    yield return next;
+                }
+            }
+            yield return start;
+        }
+        foreach (var rest in extra)
+        {
+            yield return rest;
+        }
+    }
+
+    private static IEnumerable<DateTime> RuleStarts(CalendarEvent evt, DateTime lower, DateTime toUtc)
+    {
         IEnumerator<Ical.Net.DataTypes.Occurrence> source;
         try
         {
-            source = evt.GetOccurrences(lower, Options).GetEnumerator();
+            source = evt.GetOccurrences(new CalDateTime(lower), Options).GetEnumerator();
         }
         catch (Exception)
         {
@@ -110,8 +159,7 @@ public static class RecurrenceExpander
 
         using (source)
         {
-            var yielded = 0;
-            while (yielded < MaxOccurrencesPerExpansion)
+            while (true)
             {
                 DateTime startUtc;
                 try
@@ -133,19 +181,7 @@ public static class RecurrenceExpander
                 {
                     yield break; // occurrences are ascending; stop once past the window
                 }
-
-                var endUtc = startUtc + duration;
-                var overlaps = span > TimeSpan.Zero ? startUtc + span > fromUtc : startUtc >= fromUtc;
-                var excluded = excludedDays is not null
-                    ? excludedDays.Contains(DateOnly.FromDateTime(startUtc))
-                    : exDatesUtc.Contains(ExDates.TruncateToSeconds(startUtc));
-                if (!overlaps || excluded)
-                {
-                    continue;
-                }
-
-                yielded++;
-                yield return new Occurrence(startUtc, endUtc);
+                yield return startUtc;
             }
         }
     }

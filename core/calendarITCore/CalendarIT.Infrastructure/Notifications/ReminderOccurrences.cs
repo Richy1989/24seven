@@ -41,10 +41,10 @@ public static class ReminderOccurrences
             yield break;
         }
 
-        var end = ev.EndUtc ?? ev.StartUtc.AddHours(1);
+        var end = EventDates.EndOf(ev);
         var exDates = RecurrenceExpander.ParseExDates(ev.ExDates);
         foreach (var occ in RecurrenceExpander.Expand(
-                     ev.StartUtc, end, ev.TimeZoneId, ev.RRule, exDates, occFrom - slack, occTo.AddSeconds(1) + slack, ev.IsAllDay))
+                     ev.StartUtc, end, ev.TimeZoneId, ev.RRule, exDates, occFrom - slack, occTo.AddSeconds(1) + slack, ev.IsAllDay, ev.RDates))
         {
             if (Begins(occ.StartUtc, zone, occFrom, occTo))
             {

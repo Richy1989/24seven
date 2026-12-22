@@ -2,8 +2,8 @@ using CalendarIT.Application;
 using CalendarIT.Application.Calendars;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Persistence;
-using Ical.Net.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Calendar = CalendarIT.Domain.Calendar;
 using ICalCalendar = Ical.Net.Calendar;
 using ICalEvent = Ical.Net.CalendarComponents.CalendarEvent;
@@ -13,7 +13,8 @@ namespace CalendarIT.Infrastructure.Calendars;
 
 /// <summary>iCalendar (.ics) import/export using Ical.Net: events as VEVENTs and tasks as VTODOs,
 /// side by side in one VCALENDAR (RFC 5545 allows any mix of components).</summary>
-public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider, QuotaOptions? quotaOptions = null) : ICalendarIoService
+public sealed class CalendarIoService(
+    AppDbContext db, TimeProvider timeProvider, QuotaOptions? quotaOptions = null, ILogger<CalendarIoService>? logger = null) : ICalendarIoService
 {
     private readonly QuotaOptions quotas = quotaOptions ?? QuotaOptions.Default;
 
@@ -21,8 +22,21 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
     /// far beyond it is a mistake or an attack, and is refused before anything is written.</summary>
     private const int MaxImportEvents = 50_000;
 
-    public async Task<string> ExportAsync(
-        Guid userId, IReadOnlyCollection<Guid>? calendarIds = null, CancellationToken cancellationToken = default)
+    public Task<string> ExportAsync(
+        Guid userId, IReadOnlyCollection<Guid>? calendarIds = null, CancellationToken cancellationToken = default) =>
+        ExportAsync(userId, calendarIds, forBackup: false, cancellationToken);
+
+    /// <summary>One calendar for <see cref="AccountBackup"/>: as an export, plus what only this app
+    /// understands — which guests it invited, and which events are invitations it received.</summary>
+    internal Task<string> ExportForBackupAsync(Guid userId, Guid calendarId, CancellationToken cancellationToken) =>
+        ExportAsync(userId, [calendarId], forBackup: true, cancellationToken);
+
+    private const string GuestsProperty = ICalText.PrivatePrefix + "GUESTS";
+    private const string InvitationProperty = ICalText.PrivatePrefix + "INVITATION";
+    private const string OrganizerProperty = ICalText.PrivatePrefix + "ORGANIZER";
+
+    private async Task<string> ExportAsync(
+        Guid userId, IReadOnlyCollection<Guid>? calendarIds, bool forBackup, CancellationToken cancellationToken)
     {
         // Series are exported whole: the master, then its edited occurrences under the same UID.
         var query = WithSeries(db.Events.AsNoTracking())
@@ -35,7 +49,7 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
             .OrderBy(e => e.StartUtc)
             .ToListAsync(cancellationToken);
 
-        var tasks = db.Tasks.AsNoTracking().Where(t => t.Calendar!.OwnerUserId == userId);
+        var tasks = db.Tasks.AsNoTracking().Include(t => t.Reminders).Where(t => t.Calendar!.OwnerUserId == userId);
         if (calendarIds is { Count: > 0 })
         {
             tasks = tasks.Where(t => calendarIds.Contains(t.CalendarId));
@@ -46,19 +60,44 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
             .ToListAsync(cancellationToken);
 
         var cal = new ICalCalendar { ProductId = "-//CalendarIT//EN" };
+        var owner = await OwnerEmailAsync(userId, cancellationToken);
         foreach (var e in events)
         {
-            foreach (var ve in ICalEventMapper.ToICalEvents(e, e.Overrides, e.Calendar?.DefaultCategory))
+            try
             {
-                cal.Events.Add(ve);
+                var written = ICalEventMapper.ToICalEvents(e, e.Overrides, e.Calendar?.DefaultCategory, owner);
+                if (forBackup)
+                {
+                    if (e.Attendees.Count > 0)
+                    {
+                        written[0].AddProperty(GuestsProperty, string.Join(' ', e.Attendees.Select(a => a.Email)));
+                    }
+                    if (e.InvitationStatus is { } answer)
+                    {
+                        written[0].AddProperty(InvitationProperty, answer.ToString());
+                        written[0].AddProperty(OrganizerProperty, e.OrganizerEmail ?? string.Empty);
+                    }
+                }
+                foreach (var ve in written)
+                {
+                    cal.Events.Add(ve);
+                }
+            }
+            catch (Exception ex)
+            {
+                // One row nobody can write must not cost the user the export of everything else.
+                logger?.LogError(ex, "Event {EventId} left out of an export: it couldn't be written as iCalendar", e.Id);
             }
         }
         foreach (var t in todos)
         {
-            cal.Todos.Add(TaskICalMapper.ToTodo(t));
+            cal.Todos.Add(TaskICalMapper.ToTodo(t, withReminders: true));
         }
-        return new CalendarSerializer().SerializeToString(cal)!;
+        return ICalText.Serialize(cal);
     }
+
+    private Task<string?> OwnerEmailAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.Users.Where(u => u.Id == userId).Select(u => u.Email).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<string?> ExportEventAsync(
         Guid userId, Guid eventId, CancellationToken cancellationToken = default)
@@ -76,25 +115,78 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
         var cal = new ICalCalendar { ProductId = "-//CalendarIT//EN" };
         var inherited = ev.Calendar?.DefaultCategory;
         var vevents = ev.SeriesMasterId is null
-            ? ICalEventMapper.ToICalEvents(ev, ev.Overrides, inherited)
+            ? ICalEventMapper.ToICalEvents(ev, ev.Overrides, inherited, await OwnerEmailAsync(userId, cancellationToken))
             : [ICalEventMapper.ToICalEvent(ev, inherited)];
         foreach (var ve in vevents)
         {
             cal.Events.Add(ve);
         }
-        return new CalendarSerializer().SerializeToString(cal);
+        return ICalText.Serialize(cal);
     }
 
-    public async Task<ImportResult> ImportAsync(
+    public Task<ImportResult> ImportAsync(
         Guid userId, string ics, Guid? calendarId = null, string? newCalendarName = null,
-        CancellationToken cancellationToken = default, Guid? newCalendarCategoryId = null)
+        CancellationToken cancellationToken = default, Guid? newCalendarCategoryId = null) =>
+        ImportAsync(userId, ics, calendarId, newCalendarName, newCalendarCategoryId, restore: false, cancellationToken);
+
+    /// <summary>Reads back a calendar written by <see cref="ExportForBackupAsync"/>: guests are guests
+    /// again (nobody is mailed), received invitations are invitations.</summary>
+    internal Task<ImportResult> RestoreAsync(Guid userId, string ics, Guid calendarId, CancellationToken cancellationToken) =>
+        ImportAsync(userId, ics, calendarId, null, null, restore: true, cancellationToken);
+
+    private static void RestoreOwn(CalendarEvent evt, ICalEvent ve)
+    {
+        evt.Sequence = ve.Sequence;
+        var guests = (ve.Properties[GuestsProperty]?.Value?.ToString() ?? string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (guests.Count > 0)
+        {
+            evt.Attendees = ve.Attendees
+                .Select(a => (Email: Mail.ImipMime.ExtractEmail(a.Value), Source: a))
+                .Where(a => a.Email is { Length: <= 320 } && guests.Contains(a.Email))
+                .DistinctBy(a => a.Email, StringComparer.OrdinalIgnoreCase)
+                .Take(SaveEventRequest.MaxAttendees)
+                .Select(a => new Attendee
+                {
+                    Id = Guid.NewGuid(),
+                    Email = a.Email!,
+                    Name = string.Equals(a.Source.CommonName, a.Email, StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : ICalEventMapper.Clip(a.Source.CommonName, 200),
+                    Status = a.Source.ParticipationStatus?.ToUpperInvariant() switch
+                    {
+                        "ACCEPTED" => AttendeeStatus.Accepted,
+                        "DECLINED" => AttendeeStatus.Declined,
+                        "TENTATIVE" => AttendeeStatus.Tentative,
+                        _ => AttendeeStatus.NeedsAction,
+                    },
+                })
+                .ToList();
+            evt.KeptICal = ICalText.Without(evt.KeptICal, (name, line) => name == "ORGANIZER"
+                || (name == "ATTENDEE" && ICalText.AddressOf(line) is { } email && guests.Contains(email)));
+        }
+        if (Enum.TryParse<AttendeeStatus>(ve.Properties[InvitationProperty]?.Value?.ToString(), out var answer) && Enum.IsDefined(answer))
+        {
+            evt.InvitationStatus = answer;
+            evt.OrganizerEmail = ve.Properties[OrganizerProperty]?.Value?.ToString() is { Length: > 0 and <= 320 } organizer ? organizer : null;
+            foreach (var o in evt.Overrides)
+            {
+                SeriesWriter.InheritFromMaster(o, evt);
+            }
+        }
+    }
+
+    private async Task<ImportResult> ImportAsync(
+        Guid userId, string ics, Guid? calendarId, string? newCalendarName, Guid? newCalendarCategoryId, bool restore,
+        CancellationToken cancellationToken)
     {
         // Parse before anything is created, so a file that isn't iCalendar leaves no empty
         // "new calendar" behind — and comes back as a 400 the user can act on, not a 500.
         ICalCalendar? parsed;
         try
         {
-            parsed = ICalCalendar.Load(SafeText.Clean(ics));
+            parsed = ICalText.Load(ics);
         }
         catch (Exception)
         {
@@ -131,7 +223,8 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
             var (master, overrides) = SeriesWriter.Split(group);
             var primary = master ?? overrides.FirstOrDefault();
             var uid = group.Key;
-            if (primary is null || uid.Length > ICalEventMapper.MaxUidLength || !known.Add(uid))
+            if (primary is null || uid.Length > ICalEventMapper.MaxUidLength || !ICalEventMapper.HasStorableStart(primary)
+                || ICalEventMapper.IsCancelled(primary) || !known.Add(uid))
             {
                 skipped++;
                 continue;
@@ -150,6 +243,13 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
             acceptedTodos.Add((uid, vt));
         }
         await Quotas.EnsureEventsAsync(db, quotas, userId, accepted.Sum(a => 1 + a.Overrides.Count), cancellationToken);
+        if (restore && await db.Events.CountAsync(e => e.Calendar!.OwnerUserId == userId && e.Calendar.SourceUrl == null, cancellationToken)
+                + accepted.Count > 2L * quotas.Events)
+        {
+            // Received invitations don't count towards the limit above — nobody else may use it up —
+            // but a file can claim to hold any number of them.
+            throw new QuotaExceededException("That backup holds more events than this account may have.");
+        }
         if (acceptedTodos.Count > 0)
         {
             await Quotas.EnsureTasksAsync(db, quotas, userId, acceptedTodos.Count, cancellationToken);
@@ -169,8 +269,12 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
             EnsureCategoryExists(primary, userId, categories, now);
             // A file of overrides without their master is kept as a one-off. Events without a
             // category of their own take the calendar's default, if it has one.
-            writer.Write(null, primary, overrides, calendar.Id, uid, now, categories,
+            var written = writer.Write(null, primary, overrides, calendar.Id, uid, now, categories,
                 replaceAlarms: true, inheritedCategoryId: calendar.DefaultCategoryId);
+            if (restore)
+            {
+                RestoreOwn(written, primary);
+            }
             imported++;
         }
         if (acceptedTodos.Count > 0)
@@ -199,6 +303,7 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
         {
             var task = new TaskItem { Id = Guid.NewGuid(), CalendarId = calendarId, Uid = uid, CreatedAt = now, SortOrder = ++order };
             TaskICalMapper.Apply(vt, task, now);
+            task.Reminders = TaskICalMapper.ReadReminders(vt);
             db.Tasks.Add(task);
             byUid[uid] = task;
         }
@@ -259,6 +364,7 @@ public sealed class CalendarIoService(AppDbContext db, TimeProvider timeProvider
             .Include(e => e.Calendar).ThenInclude(c => c!.DefaultCategory)
             .Include(e => e.Category)
             .Include(e => e.Reminders)
+            .Include(e => e.Attendees)
             .Include(e => e.Overrides).ThenInclude(o => o.Category)
             .Include(e => e.Overrides).ThenInclude(o => o.Reminders)
             .AsSplitQuery();

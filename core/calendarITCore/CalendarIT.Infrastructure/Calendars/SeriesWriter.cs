@@ -89,14 +89,7 @@ public sealed class SeriesWriter(AppDbContext db)
 
         // A one-off can't have overrides; anything still attached belonged to a series that
         // stopped repeating.
-        var incoming = master.RRule is null
-            ? []
-            : overrideVes
-                .Select(ve => (Ve: ve, Rid: ICalEventMapper.ReadRecurrenceIdUtc(ve)))
-                .Where(x => x.Rid is not null)
-                .DistinctBy(x => x.Rid)
-                .Take(MaxOverrides)
-                .ToList();
+        var (incoming, cancelled) = master.RRule is null ? ([], []) : Sort(overrideVes);
 
         // Suppressed instants = the series' own exclusions + the instants overrides replace. The
         // mapper kept the stored list when the VEVENT carried no EXDATE, so the previous
@@ -107,6 +100,7 @@ public sealed class SeriesWriter(AppDbContext db)
             suppressed.ExceptWith(previousOverrides);
         }
         suppressed.UnionWith(incoming.Select(x => x.Rid!.Value));
+        suppressed.UnionWith(cancelled);
         master.ExDates = master.RRule is null || suppressed.Count == 0 ? null : ExDates.Format(suppressed.Order());
 
         var leftover = UpsertOverrides(master, incoming, now, categories, replaceAlarms);
@@ -123,6 +117,23 @@ public sealed class SeriesWriter(AppDbContext db)
     }
 
     /// <summary>
+    /// The incoming overrides that replace an occurrence, and the instants of those that call one
+    /// off (STATUS:CANCELLED) — which is a deletion, however it is written.
+    /// </summary>
+    private static (List<(ICalEvent Ve, DateTime? Rid)> Live, HashSet<DateTime> Cancelled) Sort(IEnumerable<ICalEvent> overrideVes)
+    {
+        var all = overrideVes
+            .Select(ve => (Ve: ve, Rid: ICalEventMapper.ReadRecurrenceIdUtc(ve)))
+            .Where(x => x.Rid is not null)
+            .DistinctBy(x => x.Rid)
+            .Take(MaxOverrides)
+            .ToList();
+        return (
+            all.Where(x => !ICalEventMapper.IsCancelled(x.Ve) && ICalEventMapper.HasStorableStart(x.Ve)).ToList(),
+            all.Where(x => ICalEventMapper.IsCancelled(x.Ve)).Select(x => x.Rid!.Value).ToHashSet());
+    }
+
+    /// <summary>
     /// Adds or updates overrides on an existing series without touching the rest of it — what a
     /// single-instance invitation update carries. Their instants are suppressed on the master.
     /// </summary>
@@ -133,18 +144,20 @@ public sealed class SeriesWriter(AppDbContext db)
         {
             return;
         }
-        var incoming = overrideVes
-            .Select(ve => (Ve: ve, Rid: ICalEventMapper.ReadRecurrenceIdUtc(ve)))
-            .Where(x => x.Rid is not null)
-            .DistinctBy(x => x.Rid)
-            .Take(MaxOverrides)
-            .ToList();
-        if (incoming.Count == 0)
+        var (incoming, cancelled) = Sort(overrideVes);
+        if (incoming.Count == 0 && cancelled.Count == 0)
         {
             return;
         }
         var suppressed = ExDates.Parse(master.ExDates);
         suppressed.UnionWith(incoming.Select(x => x.Rid!.Value));
+        suppressed.UnionWith(cancelled);
+        foreach (var off in master.Overrides
+                     .Where(o => o.RecurrenceIdUtc is { } r && cancelled.Contains(ExDates.TruncateToSeconds(r))).ToList())
+        {
+            master.Overrides.Remove(off);
+            db.Events.Remove(off);
+        }
         master.ExDates = ExDates.Format(suppressed.Order());
         UpsertOverrides(master, incoming, now, categories, replaceAlarms);
         master.UpdatedAt = now;

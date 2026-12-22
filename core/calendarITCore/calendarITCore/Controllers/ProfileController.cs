@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using calendarITCore.Extensions;
 using CalendarIT.Application.Profile;
 using Microsoft.AspNetCore.Authorization;
@@ -21,7 +23,20 @@ public sealed class ProfileController(IProfileService profile) : ControllerBase
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
         var dto = await profile.GetAsync(User.GetUserId(), cancellationToken);
-        return dto is null ? NotFound() : Ok(dto);
+        if (dto is null)
+        {
+            return NotFound();
+        }
+        // The picture rides in this answer (up to a few MB) and open tabs ask for it every few
+        // minutes: a browser that has it gets "not modified". The user is part of the tag, so one
+        // account's answer never stands for another's.
+        var hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { user = User.GetUserId(), dto }));
+        var etag = $"\"{Convert.ToHexStringLower(hash.AsSpan(0, 16))}\"";
+        Response.Headers.CacheControl = "private, no-cache";
+        Response.Headers.ETag = etag;
+        return Request.Headers.IfNoneMatch.ToString().Contains(etag, StringComparison.Ordinal)
+            ? StatusCode(StatusCodes.Status304NotModified)
+            : Ok(dto);
     }
 
     [HttpPost("avatar")]

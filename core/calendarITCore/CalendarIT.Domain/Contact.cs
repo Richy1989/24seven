@@ -66,6 +66,13 @@ public class Contact
     /// <summary>Whether the card carries an embedded picture.</summary>
     public bool HasPhoto { get; set; }
 
+    /// <summary>A contact group (KIND:group, or Apple's X-ADDRESSBOOKSERVER-KIND) rather than
+    /// someone: kept for the CardDAV clients that made it, not listed as a contact.</summary>
+    public bool IsGroup { get; set; }
+
+    /// <summary>Length of <see cref="VCard"/>, for the account's storage limit.</summary>
+    public int VCardLength { get; set; }
+
     /// <summary>SHA-256 (hex) of the card without UID/REV/PRODID: two imports of the same card
     /// without a UID are recognised as the same contact by it.</summary>
     public string ContentHash { get; set; } = string.Empty;

@@ -22,7 +22,7 @@ public sealed class DeviceNotifierTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection)
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>(TestDb.Options(_connection))
             .AddInterceptors(new SyncChangeInterceptor(_notifier)).Options);
         _db.Database.EnsureCreated();
         _db.Users.Add(new ApplicationUser { Id = _userId, UserName = "u@test", NormalizedUserName = "U@TEST" });

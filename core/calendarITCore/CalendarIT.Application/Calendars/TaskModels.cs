@@ -22,7 +22,9 @@ public sealed record TaskDto(
     Guid? ParentId,
     int SortOrder,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<ReminderDto>? Reminders = null);
+    IReadOnlyList<ReminderDto>? Reminders = null,
+    /// <summary>Send it back as <see cref="SaveTaskRequest.BaseVersion"/> on an edit.</summary>
+    string? Version = null);
 
 /// <summary>Create/edit payload for a task.</summary>
 public sealed class SaveTaskRequest
@@ -30,6 +32,11 @@ public sealed class SaveTaskRequest
     /// <summary>Create only: the id the new task gets, chosen by an offline client (the app) so it
     /// can refer to it before the server has seen it. Null = the server picks one. Ignored on edit.</summary>
     public Guid? Id { get; init; }
+
+    /// <summary>Edit only: the <see cref="TaskDto.Version"/> the edit was made on. When the task has
+    /// changed since, the edit is refused (409). Null = not checked.</summary>
+    [MaxLength(32)]
+    public string? BaseVersion { get; init; }
 
     /// <summary>Null on create = the default calendar; on edit = stays where it is.</summary>
     public Guid? CalendarId { get; init; }

@@ -189,6 +189,7 @@ public sealed class CalendarSubscriptionService(
         var byUid = existing.ToDictionary(e => e.Uid, StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var writer = new SeriesWriter(db);
+        var rewritten = new List<(CalendarEvent Written, DateTime Before)>();
 
         foreach (var group in parsed.Events.GroupBy(UidOf))
         {
@@ -199,8 +200,9 @@ public sealed class CalendarSubscriptionService(
             }
             var (master, overrides) = SeriesWriter.Split(group);
             var primary = master ?? overrides.FirstOrDefault();
-            if (primary is null)
+            if (primary is null || !ICalEventMapper.HasStorableStart(primary) || ICalEventMapper.IsCancelled(primary))
             {
+                seen.Remove(uid); // called off at the source, or no date to put it on
                 continue;
             }
             byUid.TryGetValue(uid, out var row);
@@ -210,11 +212,12 @@ public sealed class CalendarSubscriptionService(
             // the feed author's, not the user's: none are copied.
             var written = writer.Write(row, primary, master is null ? [] : overrides, calendar.Id, uid, now,
                 categories: null, replaceAlarms: false, inheritedCategoryId: calendar.DefaultCategoryId);
-            if (before is { } unchanged && !HasChanges(written))
+            if (before is { } was)
             {
-                KeepModificationTime(written, unchanged);
+                rewritten.Add((written, was));
             }
         }
+        KeepUnchanged(rewritten);
 
         foreach (var gone in existing.Where(e => !seen.Contains(e.Uid)))
         {
@@ -226,29 +229,51 @@ public sealed class CalendarSubscriptionService(
         }
     }
 
-    /// <summary>Whether a rewrite changed anything but its modification times.</summary>
-    private bool HasChanges(CalendarEvent master)
+    /// <summary>
+    /// Gives the series a rewrite left as they were their modification times back, so phones don't
+    /// fetch them again. Looks at everything tracked once, for all of them: doing it per event made
+    /// a refresh take as long as the square of the feed's size.
+    /// </summary>
+    private void KeepUnchanged(List<(CalendarEvent Written, DateTime Before)> rewritten)
     {
         db.ChangeTracker.DetectChanges();
-        return db.ChangeTracker.Entries()
-            .Where(e => e.Entity is CalendarEvent ev && (ev.Id == master.Id || ev.SeriesMasterId == master.Id)
-                     || e.Entity is Reminder r && r.EventId == master.Id)
-            .Any(e => e.State is EntityState.Added or EntityState.Deleted
-                   || (e.State == EntityState.Modified
-                       && e.Properties.Any(p => p.IsModified && p.Metadata.Name != nameof(CalendarEvent.UpdatedAt))));
+        var autoDetect = db.ChangeTracker.AutoDetectChangesEnabled;
+        db.ChangeTracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            var rows = db.ChangeTracker.Entries<CalendarEvent>().ToLookup(e => e.Entity.SeriesMasterId ?? e.Entity.Id);
+            var seriesOf = db.ChangeTracker.Entries<CalendarEvent>().ToDictionary(e => e.Entity.Id, e => e.Entity.SeriesMasterId ?? e.Entity.Id);
+            var changed = db.ChangeTracker.Entries()
+                .Where(IsChanged)
+                .Select(e => e.Entity switch
+                {
+                    CalendarEvent ev => ev.SeriesMasterId ?? ev.Id,
+                    Reminder r => seriesOf.GetValueOrDefault(r.EventId),
+                    _ => Guid.Empty,
+                })
+                .ToHashSet();
+            foreach (var (written, before) in rewritten.Where(r => !changed.Contains(r.Written.Id)))
+            {
+                foreach (var entry in rows[written.Id])
+                {
+                    var property = entry.Property(e => e.UpdatedAt);
+                    property.CurrentValue = property.OriginalValue;
+                    property.IsModified = false;
+                }
+                written.UpdatedAt = before;
+            }
+        }
+        finally
+        {
+            db.ChangeTracker.AutoDetectChangesEnabled = autoDetect;
+        }
     }
 
-    private void KeepModificationTime(CalendarEvent master, DateTime updatedAt)
-    {
-        foreach (var entry in db.ChangeTracker.Entries<CalendarEvent>()
-                     .Where(e => e.Entity.Id == master.Id || e.Entity.SeriesMasterId == master.Id))
-        {
-            var property = entry.Property(e => e.UpdatedAt);
-            property.CurrentValue = property.OriginalValue;
-            property.IsModified = false;
-        }
-        master.UpdatedAt = updatedAt;
-    }
+    /// <summary>Whether a row changes in this save in anything but its modification time.</summary>
+    private static bool IsChanged(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry) =>
+        entry.State is EntityState.Added or EntityState.Deleted
+        || (entry.State == EntityState.Modified
+            && entry.Properties.Any(p => p.IsModified && p.Metadata.Name != nameof(CalendarEvent.UpdatedAt)));
 
     /// <summary>A VEVENT's UID — or, for one without (they exist), a stable stand-in made from what
     /// it is, so it keeps its identity from one refresh to the next.</summary>
@@ -266,7 +291,7 @@ public sealed class CalendarSubscriptionService(
     {
         try
         {
-            return ICalCalendar.Load(SafeText.Clean(ics));
+            return ICalText.Load(ics);
         }
         catch (Exception)
         {

@@ -19,7 +19,7 @@ public sealed class MailAccountServiceTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         _db.Users.Add(new ApplicationUser { Id = _userId, UserName = "mail@test", NormalizedUserName = "MAIL@TEST" });
         _db.SaveChanges();
@@ -106,5 +106,28 @@ public sealed class MailAccountServiceTests : IDisposable
         Assert.True(await _service.DeleteAsync(_userId));
         Assert.Null(await _service.GetAsync(_userId));
         Assert.False(await _service.DeleteAsync(_userId));
+    }
+
+    [Fact]
+    public async Task ANewServerOrUser_NeedsThePasswordAgain()
+    {
+        await _service.SaveAsync(_userId, Request());
+        SaveMailAccountRequest With(string smtp = "smtp.example.com", string? imap = "imap.example.com", string user = "richy@example.com",
+            bool ssl = false, string? password = null) => new()
+        {
+            Address = "richy@example.com", SmtpHost = smtp, SmtpPort = 587, SmtpUseSsl = ssl,
+            ImapHost = imap, ImapPort = 993, ImapUseSsl = true, Username = user, Password = password, ScanIntervalMinutes = 10,
+        };
+
+        foreach (var elsewhere in new[] { With(smtp: "evil.example.net"), With(imap: "evil.example.net"), With(user: "someone"), With(ssl: true) })
+        {
+            await Assert.ThrowsAsync<CalendarIT.Application.InvalidInputException>(() => _service.SaveAsync(_userId, elsewhere));
+        }
+        Assert.Equal("smtp.example.com", (await _db.MailAccounts.AsNoTracking().SingleAsync()).SmtpHost);
+
+        await _service.SaveAsync(_userId, With(smtp: "SMTP.example.com")); // the same server
+        await _service.SaveAsync(_userId, With(imap: null));               // sends it nowhere new
+        await _service.SaveAsync(_userId, With(smtp: "new.example.com", password: "s3cret"));
+        Assert.Equal("new.example.com", (await _db.MailAccounts.AsNoTracking().SingleAsync()).SmtpHost);
     }
 }

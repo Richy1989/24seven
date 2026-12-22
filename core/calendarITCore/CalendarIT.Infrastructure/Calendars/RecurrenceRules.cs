@@ -22,6 +22,9 @@ public static class RecurrenceRules
     /// <summary>Stored column width (see <c>AppDbContext</c>).</summary>
     public const int MaxLength = 1000;
 
+    /// <summary>The rule of a series that is only its start and its extra dates (RDATE).</summary>
+    public const string Once = "FREQ=DAILY;COUNT=1";
+
     /// <summary>
     /// Validates a rule typed into the editor (API input). Null/blank is a one-off event.
     /// Returns false with a user-facing reason when the rule can't be stored.
@@ -90,8 +93,22 @@ public static class RecurrenceRules
         return string.IsNullOrWhiteSpace(text) || text.Length > MaxLength ? null : text;
     }
 
-    private static bool IsSupported(RecurrenceRule rule) =>
-        rule.Frequency is not (FrequencyType.Secondly or FrequencyType.Minutely);
+    /// <summary>
+    /// No more often than hourly — which FREQ alone doesn't say: BYMINUTE and BYSECOND lists
+    /// multiply every occurrence, so an hourly rule can come due every second. What counts is how
+    /// many occurrences a day can hold: at most the 24 of an hourly rule ("8:00 and 8:30" is fine).
+    /// </summary>
+    private static bool IsSupported(RecurrenceRule rule)
+    {
+        if (rule.Frequency is FrequencyType.Secondly or FrequencyType.Minutely)
+        {
+            return false;
+        }
+        var perHour = Math.Max(1L, rule.ByMinute.Distinct().Count()) * Math.Max(1L, rule.BySecond.Distinct().Count());
+        var hours = rule.ByHour.Count > 0 ? rule.ByHour.Distinct().Count()
+            : rule.Frequency == FrequencyType.Hourly ? 24 : 1;
+        return perHour == 1 || perHour * hours <= 24;
+    }
 
     /// <summary>
     /// <paramref name="rule"/> with its end replaced: COUNT and UNTIL dropped, then the given one

@@ -13,8 +13,9 @@ using Quartz;
 namespace CalendarIT.Infrastructure.Notifications;
 
 /// <summary>
-/// Runs every minute: finds reminders whose trigger time (occurrence start minus lead)
-/// falls in the last ~minute, and dispatches each once (idempotent via NotificationLog).
+/// Runs every minute: finds reminders whose trigger time (occurrence start minus lead) came since
+/// the last completed run, and dispatches each once (idempotent via NotificationLog) — normally the
+/// last minute, after an outage everything missed in up to <see cref="MaxCatchUp"/>, marked as late.
 /// Recurrence is expanded per reminder so repeating events fire on every occurrence.
 /// </summary>
 [DisallowConcurrentExecution]
@@ -26,6 +27,25 @@ public sealed class ReminderDispatchJob(
 {
     // Look back slightly further than the 1-minute cadence so a slow tick never drops a trigger.
     private static readonly TimeSpan Lookback = TimeSpan.FromSeconds(90);
+
+    /// <summary>How far back a run catches up after the server was away. Longer ago than this, a
+    /// pile of old reminders helps nobody.</summary>
+    public static readonly TimeSpan MaxCatchUp = TimeSpan.FromHours(12);
+
+    /// <summary>From this much delay on, the reminder says that it is late.</summary>
+    private static readonly TimeSpan LateAfter = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long a browser reminder no device could be reached for is tried again.</summary>
+    internal static readonly TimeSpan RetryPushFor = TimeSpan.FromMinutes(15);
+
+    /// <summary>How far ahead a series' next reminder is looked up; it is checked again after
+    /// that, whatever happens to it in between.</summary>
+    private static readonly TimeSpan CheckAhead = TimeSpan.FromHours(24);
+
+    /// <summary>Pushes sent at once. One slow push service then delays nobody else's reminder.</summary>
+    private const int ParallelPushes = 16;
+
+    private const string StateName = "reminder-dispatch";
 
     public async Task Execute(IJobExecutionContext context)
     {
@@ -49,7 +69,45 @@ public sealed class ReminderDispatchJob(
         CancellationToken cancellationToken = default)
     {
         var now = ReminderOccurrences.Truncate(timeProvider.GetUtcNow().UtcDateTime);
+        var lastRun = await db.JobStates.AsNoTracking().Where(j => j.Name == StateName)
+            .Select(j => (DateTime?)j.LastRunUtc).SingleOrDefaultAsync(cancellationToken);
         var windowStart = now - Lookback;
+        if (lastRun is { } last && last < windowStart)
+        {
+            windowStart = last > now - MaxCatchUp ? DateTime.SpecifyKind(last, DateTimeKind.Utc) : now - MaxCatchUp;
+            logger.LogInformation("Reminders: catching up from {From:o}", windowStart);
+        }
+
+        var complete = await DispatchDueAsync(db, mail, push, snoozes, windowStart, now, cancellationToken);
+        if (!complete)
+        {
+            return; // the next run starts from where the last complete one ended
+        }
+        db.ChangeTracker.Clear();
+        if (await db.JobStates.Where(j => j.Name == StateName)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.LastRunUtc, now), cancellationToken) == 0)
+        {
+            db.JobStates.Add(new JobState { Name = StateName, LastRunUtc = now });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Everything due in (<paramref name="windowStart"/>, <paramref name="now"/>]. False when
+    /// part of it couldn't even be looked at, so that it isn't taken for done.</summary>
+    private async Task<bool> DispatchDueAsync(
+        AppDbContext db, IMailOutbox mail, IWebPushSender push, ReminderSnoozes? snoozes, DateTime windowStart, DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var complete = true;
+        try
+        {
+            await RetryPushesAsync(db, push, snoozes, now, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Undelivered browser reminders could not be sent again this run");
+            db.ChangeTracker.Clear();
+        }
 
         try
         {
@@ -74,13 +132,15 @@ public sealed class ReminderDispatchJob(
         {
             logger.LogWarning(ex, "Task reminders could not be evaluated this run");
             db.ChangeTracker.Clear();
+            complete = false;
         }
 
         // Only reminders that could possibly be due are read. A one-off event fires at
         // Start - offset, so for its trigger to land in (windowStart, now] its start must lie in
         // (windowStart, now + longest offset] — a bounded range the database can filter on,
-        // instead of reading every reminder ever created once a minute. Recurring masters have
-        // to come along regardless: their occurrences aren't in the row. An all-day event begins
+        // instead of reading every reminder ever created once a minute. A series' occurrences aren't
+        // in its row, but the moment before which none of its reminders comes due is
+        // (ReminderCheckUtc, looked up below; unknown for a series just written). An all-day event begins
         // at its owner's midnight, up to a day either side of the stored one, so its range is
         // that much wider.
         var longestOffset = await db.Reminders
@@ -92,7 +152,7 @@ public sealed class ReminderDispatchJob(
 
         var reminders = await db.Reminders
             .Include(r => r.Event!).ThenInclude(e => e.Calendar)
-            .Where(r => r.Event!.RRule != null
+            .Where(r => (r.Event!.RRule != null && (r.Event!.ReminderCheckUtc == null || r.Event!.ReminderCheckUtc <= now))
                 || (r.Event!.StartUtc > windowStart && r.Event!.StartUtc <= horizon)
                 || (r.Event!.IsAllDay && r.Event!.StartUtc > allDayFrom && r.Event!.StartUtc <= allDayTo))
             // A disabled account's reminders pause.
@@ -100,7 +160,7 @@ public sealed class ReminderDispatchJob(
             .ToListAsync(cancellationToken);
         if (reminders.Count == 0)
         {
-            return;
+            return complete;
         }
 
         // The zone a phone's zone-less all-day events are read in. Only a refinement: should it
@@ -140,7 +200,8 @@ public sealed class ReminderDispatchJob(
         }
         if (due.Count == 0)
         {
-            return;
+            await NoteNextChecksAsync(db, reminders, now, cancellationToken);
+            return complete;
         }
 
         // One query settles what was already sent, rather than a round trip per occurrence.
@@ -166,61 +227,203 @@ public sealed class ReminderDispatchJob(
             .ToDictionary(g => g.Key, g => g.ToList());
 
         var queuedMail = false;
-        foreach (var (reminder, occStart) in due)
-        {
-            if (!sent.Add((reminder.Id, occStart)))
-            {
-                continue; // already delivered — or a duplicate within this same batch
-            }
+        var fresh = due.Where(d => sent.Add((d.Reminder.Id, d.OccurrenceStartUtc))).ToList(); // the rest were already delivered
 
+        // Mail first: queued and noted in one save each, so a crash neither loses nor repeats one.
+        foreach (var (reminder, occStart) in fresh.Where(d => d.Reminder.Channel != ReminderChannel.WebPush))
+        {
             var ev = reminder.Event!;
             var ownerUserId = ev.Calendar!.OwnerUserId;
             try
             {
-                await DispatchAsync(
+                await QueueMailAsync(
                     reminder, ev, occStart, ownerUserId, owners.GetValueOrDefault(ownerUserId) ?? new Owner(null, true),
-                    subsByOwner.GetValueOrDefault(ownerUserId), mail, push, db, snoozes, cancellationToken);
+                    IsLate(reminder, ev, occStart, now), mail, cancellationToken);
+                db.NotificationLogs.Add(LogOf(reminder.Id, occStart, now));
+                await db.SaveChangesAsync(cancellationToken);
+                queuedMail = true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // One user's broken mailbox must not hold up everyone else's reminders. Not
-                // recorded as sent, so the next tick retries while the trigger is still in range.
+                // One user's broken mailbox must not hold up everyone else's reminders.
                 logger.LogWarning(ex, "Reminder {ReminderId} for {EventId} @ {Occurrence:o} failed to send",
                     reminder.Id, ev.Id, occStart);
-                sent.Remove((reminder.Id, occStart));
-                continue;
+                foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+                complete = complete && IsLate(reminder, ev, occStart, now); // for a few minutes it is tried again
             }
+        }
 
-            // Recorded one at a time, right after sending: a failure later in the batch must not
-            // roll back the record of what already went out, or those reminders send twice.
-            db.NotificationLogs.Add(new NotificationLog
+        // Browser reminders side by side, in small groups each noted as soon as it is out.
+        foreach (var group in fresh.Where(d => d.Reminder.Channel == ReminderChannel.WebPush).Chunk(ParallelPushes))
+        {
+            var results = await Task.WhenAll(group.Select(d =>
             {
-                Id = Guid.NewGuid(),
-                ReminderId = reminder.Id,
-                OccurrenceStartUtc = occStart,
-                SentAtUtc = now,
-            });
+                var ownerUserId = d.Reminder.Event!.Calendar!.OwnerUserId;
+                return PushAsync(
+                    d.Reminder, d.Reminder.Event!, d.OccurrenceStartUtc, owners.GetValueOrDefault(ownerUserId) ?? new Owner(null, true),
+                    subsByOwner.GetValueOrDefault(ownerUserId), push, snoozes, snoozed: false,
+                    IsLate(d.Reminder, d.Reminder.Event!, d.OccurrenceStartUtc, now), cancellationToken);
+            }));
+            foreach (var (d, result) in group.Zip(results))
+            {
+                Prune(db, result.Expired);
+                db.NotificationLogs.Add(LogOf(d.Reminder.Id, d.OccurrenceStartUtc, now, result.Failed ? now + RetryPushFor : null));
+            }
             await db.SaveChangesAsync(cancellationToken);
-            queuedMail = true;
         }
 
         if (queuedMail)
         {
             outboxSignal?.Poke();
         }
+        if (complete)
+        {
+            await NoteNextChecksAsync(db, reminders, now, cancellationToken);
+        }
+        return complete;
     }
 
-    private async Task DispatchAsync(
-        Reminder reminder, CalendarEvent ev, DateTime occStartUtc, Guid ownerUserId, Owner owner,
-        List<PushSubscription>? subscriptions, IMailOutbox mail, IWebPushSender push, AppDbContext db,
-        ReminderSnoozes? snoozes, CancellationToken cancellationToken)
+    private static NotificationLog LogOf(Guid reminderId, DateTime occStart, DateTime now, DateTime? retryUntil = null) =>
+        new() { Id = Guid.NewGuid(), ReminderId = reminderId, OccurrenceStartUtc = occStart, SentAtUtc = now, RetryUntilUtc = retryUntil };
+
+    private static void Prune(AppDbContext db, IEnumerable<PushSubscription> gone)
     {
-        if (reminder.Channel == ReminderChannel.WebPush)
+        foreach (var sub in gone.Where(s => db.Entry(s).State != EntityState.Deleted))
         {
-            await DispatchWebPushAsync(reminder, ev, occStartUtc, owner, subscriptions, push, db, snoozes, snoozed: false, cancellationToken);
+            db.PushSubscriptions.Remove(sub);
+        }
+    }
+
+    /// <summary>Whether a reminder goes out well after its time — the server was away. (An all-day
+    /// event begins somewhere in a day's span around its stored date, so it takes a day more.)</summary>
+    private static bool IsLate(Reminder reminder, CalendarEvent ev, DateTime occStart, DateTime now) =>
+        occStart.AddMinutes(-reminder.MinutesBefore) < now - LateAfter - (ev.IsAllDay ? ReminderOccurrences.AllDaySlack : TimeSpan.Zero);
+
+    /// <summary>
+    /// Notes, for each series just looked at, before when none of its reminders comes due: the
+    /// next runs leave it alone until then instead of expanding every series of every user each
+    /// minute. Any change to the series clears the note (<see cref="AppDbContext"/>). All-day
+    /// series without a zone stay out of this: their zone is their calendar's, and can change with
+    /// any other event in it.
+    /// </summary>
+    private async Task NoteNextChecksAsync(AppDbContext db, List<Reminder> reminders, DateTime now, CancellationToken cancellationToken)
+    {
+        var notes = new List<(CalendarEvent Event, DateTime Check)>();
+        foreach (var series in reminders.Where(r => r.Event!.RRule is not null).GroupBy(r => r.EventId))
+        {
+            var ev = series.First().Event!;
+            if (ev.IsAllDay && !TimeZones.TryFind(ev.TimeZoneId, out _))
+            {
+                continue;
+            }
+            var check = now + CheckAhead;
+            try
+            {
+                foreach (var reminder in series)
+                {
+                    var offset = TimeSpan.FromMinutes(reminder.MinutesBefore);
+                    foreach (var occ in ReminderOccurrences.InWindow(ev, now + offset, now + offset + CheckAhead).Take(1))
+                    {
+                        // An all-day start is stored up to a day from where its day really begins.
+                        var trigger = occ - offset - (ev.IsAllDay ? ReminderOccurrences.AllDaySlack : TimeSpan.Zero);
+                        check = trigger < check ? trigger : check;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                continue; // already logged above; it is looked at again next time
+            }
+            if (check > now)
+            {
+                notes.Add((ev, check));
+            }
+        }
+        foreach (var chunk in notes.Chunk(500))
+        {
+            // Not through the change tracker: this is no change to the event. One saved since it
+            // was read keeps its cleared note — its version moved.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            foreach (var (ev, check) in chunk)
+            {
+                await db.Events
+                    .Where(e => e.Id == ev.Id && e.UpdatedAt == ev.UpdatedAt)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.ReminderCheckUtc, check), cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Browser reminders that reached no device (the push service was down): again, until
+    /// one does or it is too late to matter.</summary>
+    private async Task RetryPushesAsync(
+        AppDbContext db, IWebPushSender push, ReminderSnoozes? snoozes, DateTime now, CancellationToken cancellationToken)
+    {
+        var waiting = await db.NotificationLogs.Where(n => n.RetryUntilUtc != null).OrderBy(n => n.RetryUntilUtc).Take(200).ToListAsync(cancellationToken);
+        if (waiting.Count == 0)
+        {
             return;
         }
+        var ids = waiting.Select(n => n.ReminderId).ToList();
+        var reminders = await db.Reminders
+            .Include(r => r.Event!).ThenInclude(e => e.Calendar)
+            .Where(r => ids.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
+        var taskReminders = await db.TaskReminders
+            .Include(r => r.Task!).ThenInclude(t => t.Calendar)
+            .Where(r => ids.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, cancellationToken);
+        var ownerIds = reminders.Values.Select(r => r.Event!.Calendar!.OwnerUserId)
+            .Concat(taskReminders.Values.Select(r => r.Task!.Calendar!.OwnerUserId)).Distinct().ToList();
+        var clocks = await db.Users
+            .Where(u => ownerIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.Use24HourClock != false, cancellationToken);
+        var subsByOwner = (await db.PushSubscriptions.Where(s => ownerIds.Contains(s.UserId)).ToListAsync(cancellationToken))
+            .GroupBy(s => s.UserId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
+        foreach (var group in waiting.Chunk(ParallelPushes))
+        {
+            var results = await Task.WhenAll(group.Select(async log =>
+            {
+                if (log.RetryUntilUtc >= now && taskReminders.TryGetValue(log.ReminderId, out var ofTask))
+                {
+                    var taskOwner = ofTask.Task!.Calendar!.OwnerUserId;
+                    if (!TaskReminders.IsOpen(ofTask.Task) || subsByOwner.GetValueOrDefault(taskOwner) is not { Count: > 0 } subs)
+                    {
+                        return new PushOutcome(false, []);
+                    }
+                    var text = TaskReminders.PushFor(ofTask, log.OccurrenceStartUtc, clocks.GetValueOrDefault(taskOwner, true));
+                    return (await SendToAllAsync(push, subs, text, cancellationToken)).Outcome;
+                }
+                if (!reminders.TryGetValue(log.ReminderId, out var reminder) || log.RetryUntilUtc < now)
+                {
+                    return new PushOutcome(false, []); // changed or deleted since, or given up
+                }
+                var ownerUserId = reminder.Event!.Calendar!.OwnerUserId;
+                return await PushAsync(
+                    reminder, reminder.Event!, log.OccurrenceStartUtc, new Owner(null, clocks.GetValueOrDefault(ownerUserId, true)),
+                    subsByOwner.GetValueOrDefault(ownerUserId), push, snoozes, snoozed: false, late: false, cancellationToken);
+            }));
+            foreach (var (log, result) in group.Zip(results))
+            {
+                Prune(db, result.Expired);
+                if (!result.Failed)
+                {
+                    log.RetryUntilUtc = null;
+                }
+            }
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private async Task QueueMailAsync(
+        Reminder reminder, CalendarEvent ev, DateTime occStartUtc, Guid ownerUserId, Owner owner, bool late,
+        IMailOutbox mail, CancellationToken cancellationToken)
+    {
         var ownerEmail = owner.Email;
 
         if (string.IsNullOrWhiteSpace(ownerEmail))
@@ -231,7 +434,8 @@ public sealed class ReminderDispatchJob(
 
         var subject = $"Reminder: {ev.Title}";
         var body = $"\"{ev.Title}\" {(ev.IsAllDay ? $"is on {FormatDate(occStartUtc)} (all day)" : $"starts at {FormatLocal(occStartUtc, ev.TimeZoneId, owner.Use24Hour)}")}." +
-                   (string.IsNullOrWhiteSpace(ev.Location) ? "" : $"\nLocation: {ev.Location}");
+                   (string.IsNullOrWhiteSpace(ev.Location) ? "" : $"\nLocation: {ev.Location}") +
+                   (late ? $"\n{LateNote}" : "");
 
         var message = new MimeMessage();
         message.To.Add(MailboxAddress.Parse(ownerEmail));
@@ -239,7 +443,7 @@ public sealed class ReminderDispatchJob(
         message.Body = new TextPart("plain") { Text = body };
 
         // Queued for the owner's own connected mail account (From uses their FromAddress override
-        // when set) — staged, not saved, so it commits together with the NotificationLog row below:
+        // when set) — staged, not saved, so it commits together with the NotificationLog row:
         // a crash between the two can neither lose the reminder nor send it twice. Without a
         // configured account there's nothing to send from, so the reminder is only logged.
         var queued = await mail.QueueAsync(ownerUserId, message, OutboxKind.Reminder, cancellationToken, save: false);
@@ -256,45 +460,70 @@ public sealed class ReminderDispatchJob(
         }
     }
 
-    private async Task DispatchWebPushAsync(
+    internal const string LateNote = "This reminder is late: the server was not running at its time.";
+
+    /// <summary>What became of one browser reminder. <see cref="Failed"/>: there are devices, and
+    /// none could be reached — worth another try.</summary>
+    internal sealed record PushOutcome(bool Failed, IReadOnlyList<PushSubscription> Expired);
+
+    /// <summary>Sends one message to all of an owner's browsers at once.</summary>
+    internal static async Task<(PushOutcome Outcome, int Sent)> SendToAllAsync(
+        IWebPushSender push, IReadOnlyList<PushSubscription> subscriptions, PushMessage message, CancellationToken cancellationToken)
+    {
+        var results = await Task.WhenAll(subscriptions.Select(async sub =>
+        {
+            try
+            {
+                return (sub, result: await push.SendAsync(sub, message, cancellationToken));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return (sub, result: PushSendResult.Failed);
+            }
+        }));
+        var sent = results.Count(r => r.result == PushSendResult.Sent);
+        return (new PushOutcome(
+            sent == 0 && results.Any(r => r.result == PushSendResult.Failed),
+            results.Where(r => r.result == PushSendResult.Expired).Select(r => r.sub).ToList()), sent);
+    }
+
+    /// <summary>Touches no database: several run side by side, and a context serves one at a time.</summary>
+    private async Task<PushOutcome> PushAsync(
         Reminder reminder, CalendarEvent ev, DateTime occStartUtc, Owner owner, List<PushSubscription>? subscriptions,
-        IWebPushSender push, AppDbContext db, ReminderSnoozes? snoozes, bool snoozed, CancellationToken cancellationToken)
+        IWebPushSender push, ReminderSnoozes? snoozes, bool snoozed, bool late, CancellationToken cancellationToken)
     {
         if (!push.IsConfigured)
         {
             logger.LogInformation(
                 "[reminder:no-vapid] Web Push reminder for {EventId} not sent: VAPID keys are not configured", ev.Id);
-            return;
+            return new PushOutcome(false, []);
         }
 
         if (subscriptions is not { Count: > 0 })
         {
             logger.LogInformation(
                 "[reminder:no-push-subscription] no browser subscriptions for event {EventId}; reminder not sent", ev.Id);
-            return;
+            return new PushOutcome(false, []);
         }
 
         var body = (ev.IsAllDay ? $"All day on {FormatDate(occStartUtc)}." : $"Starts at {FormatLocal(occStartUtc, ev.TimeZoneId, owner.Use24Hour)}.") +
-                   (string.IsNullOrWhiteSpace(ev.Location) ? "" : $"\nLocation: {ev.Location}");
+                   (string.IsNullOrWhiteSpace(ev.Location) ? "" : $"\nLocation: {ev.Location}") +
+                   (late ? $"\n{LateNote}" : "");
         // Same tag for every browser + this occurrence, so a second device doesn't stack a duplicate.
         var message = new PushMessage(
             $"{(snoozed ? "Snoozed reminder" : "Reminder")}: {ev.Title}", body, Url: "/", Tag: $"{reminder.Id}:{occStartUtc:O}",
             SnoozeToken: snoozes?.CreateToken(ev.Calendar!.OwnerUserId, reminder.Id, occStartUtc));
 
-        foreach (var sub in subscriptions)
+        var (outcome, sent) = await SendToAllAsync(push, subscriptions, message, cancellationToken);
+        if (sent > 0)
         {
-            var result = await push.SendAsync(sub, message, cancellationToken);
-            switch (result)
-            {
-                case PushSendResult.Sent:
-                    logger.LogInformation("Sent WebPush reminder for {EventId} @ {Occurrence:o}", ev.Id, occStartUtc);
-                    break;
-                case PushSendResult.Expired:
-                    // Gone for good — drop it so we stop trying. Persisted with the NotificationLog write.
-                    db.PushSubscriptions.Remove(sub);
-                    break;
-            }
+            logger.LogInformation("Sent WebPush reminder for {EventId} @ {Occurrence:o} to {Count} browser(s)", ev.Id, occStartUtc, sent);
         }
+        else if (outcome.Failed)
+        {
+            logger.LogWarning("WebPush reminder for {EventId} @ {Occurrence:o} reached no browser; trying again", ev.Id, occStartUtc);
+        }
+        return outcome;
     }
 
     /// <summary>How late a snoozed reminder may still be pushed (the server was down, say): after
@@ -325,8 +554,6 @@ public sealed class ReminderDispatchJob(
 
         foreach (var snooze in due)
         {
-            // Marked first: a push that fails is not retried, as with a first reminder whose
-            // subscription is gone — better once too few than every minute.
             snooze.SentAtUtc = now;
             if (snooze.DueAtUtc < now - SnoozeGrace)
             {
@@ -334,9 +561,14 @@ public sealed class ReminderDispatchJob(
             }
             var ev = snooze.Reminder!.Event!;
             var ownerUserId = ev.Calendar!.OwnerUserId;
-            await DispatchWebPushAsync(
+            var outcome = await PushAsync(
                 snooze.Reminder, ev, snooze.OccurrenceStartUtc, new Owner(null, clocks.GetValueOrDefault(ownerUserId, true)),
-                subsByOwner.GetValueOrDefault(ownerUserId), push, db, snoozes, snoozed: true, cancellationToken);
+                subsByOwner.GetValueOrDefault(ownerUserId), push, snoozes, snoozed: true, late: false, cancellationToken);
+            Prune(db, outcome.Expired);
+            if (outcome.Failed)
+            {
+                snooze.SentAtUtc = null; // still due next minute, until the grace runs out
+            }
         }
         await db.SaveChangesAsync(cancellationToken);
     }

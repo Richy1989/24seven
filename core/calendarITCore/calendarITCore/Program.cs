@@ -79,6 +79,21 @@ builder.Services.AddRateLimiter(options =>
             PermitLimit = builder.Configuration.Setting("AUTH_RATE_LIMIT_PER_MINUTE", 20),
             Window = TimeSpan.FromMinutes(1),
         }));
+    // Renewing a session costs no password hash and happens every few minutes in every open tab,
+    // so it has a budget of its own: a household behind one address must not use up its logins
+    // with it, nor be signed out by someone's failed ones.
+    options.AddPolicy("refresh", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 6 * builder.Configuration.Setting("AUTH_RATE_LIMIT_PER_MINUTE", 20),
+            Window = TimeSpan.FromMinutes(1),
+        }));
+    // What makes the server fetch, or read or write, a whole file: a feed, a backup.
+    options.AddPolicy("heavy", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
     // "Test my mail account" connects out to whatever host the user entered; a handful a minute
     // is plenty for a person and makes it useless as a scanner.
     options.AddPolicy("mail-test", context => RateLimitPartition.GetFixedWindowLimiter(
@@ -141,6 +156,10 @@ if (app.Configuration.Setting("APPLY_MIGRATIONS", true))
     else if (migration.Applied.Count > 0)
     {
         app.Logger.LogInformation("Database upgraded: {Migrations}", string.Join(", ", migration.Applied));
+        if (migration.Copy is not null)
+        {
+            app.Logger.LogInformation("The database from before the upgrade is kept as {Copy}", migration.Copy);
+        }
     }
     // One-time data upgrade: per-event colors → categories (no-op once assigned).
     await app.Services.BackfillCategoriesAsync();

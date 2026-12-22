@@ -32,7 +32,7 @@ public sealed class ReminderSnoozeTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         foreach (var id in new[] { _userId, _otherUserId })
         {

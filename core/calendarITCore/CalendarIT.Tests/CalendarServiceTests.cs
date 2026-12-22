@@ -19,7 +19,7 @@ public sealed class CalendarServiceTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         _db.Users.Add(new ApplicationUser { Id = _userId, UserName = "cal@test", NormalizedUserName = "CAL@TEST" });
         _db.SaveChanges();

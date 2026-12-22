@@ -14,4 +14,7 @@ public class NotificationLog
     public DateTime OccurrenceStartUtc { get; set; }
 
     public DateTime SentAtUtc { get; set; }
+
+    /// <summary>Set while no device could be reached: tried again until this moment. Null = done.</summary>
+    public DateTime? RetryUntilUtc { get; set; }
 }

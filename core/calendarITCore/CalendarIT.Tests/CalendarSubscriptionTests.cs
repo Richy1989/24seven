@@ -27,7 +27,7 @@ public sealed class CalendarSubscriptionTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         _db.Users.Add(new ApplicationUser { Id = _userId, UserName = "sub@test", NormalizedUserName = "SUB@TEST" });
         _db.SaveChanges();
@@ -194,6 +194,35 @@ public sealed class CalendarSubscriptionTests : IDisposable
 
         Assert.DoesNotContain("secret", calendar.Subscription!.Url);
         Assert.Contains("me:", calendar.Subscription.Url);
+    }
+
+    [Fact]
+    public async Task ALargeFeed_RefreshesInSeconds_AndOnlyWhatChangedGetsANewVersion()
+    {
+        string Feed(string changed) => Ics(Enumerable.Range(0, 3000)
+            .Select(n => Event($"e{n}@x", n == 1234 ? changed : $"Event {n}", $"2027{n % 12 + 1:00}{n % 28 + 1:00}")).ToArray());
+        var calendar = await SubscribeAsync(Feed("Before"));
+        _db.ChangeTracker.Clear();
+        var before = await _db.Events.AsNoTracking().ToDictionaryAsync(e => e.Uid, e => e.UpdatedAt);
+
+        _feed.Next = Fetched(Feed("After"));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Subscriptions().RefreshAsync(_userId, calendar.Id);
+        watch.Stop();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}"); // was about a minute
+        _db.ChangeTracker.Clear();
+        var changed = (await _db.Events.AsNoTracking().ToListAsync()).Where(e => e.UpdatedAt != before[e.Uid]).ToList();
+        Assert.Equal("After", Assert.Single(changed).Title);
+    }
+
+    [Fact]
+    public async Task AnEventCalledOffAtTheSource_Disappears()
+    {
+        var calendar = await SubscribeAsync(Ics(Event("a@x", "Concert", "20270101"), Event("b@x", "Other", "20270102")));
+        _feed.Next = Fetched(Ics(Event("a@x", "Concert", "20270101").Replace("END:VEVENT", "STATUS:CANCELLED\r\nEND:VEVENT"), Event("b@x", "Other", "20270102")));
+        await Subscriptions().RefreshAsync(_userId, calendar.Id);
+        Assert.Equal("Other", _db.Events.AsNoTracking().Single().Title);
     }
 }
 

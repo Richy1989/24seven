@@ -94,11 +94,13 @@ public sealed class InternalInvitationDelivery(AppDbContext db, TimeProvider tim
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         // Match the invitee's copy by shared UID, wherever they may have filed it.
-        var existing = await db.Events
+        // A UID is unique per calendar only, so there may be several — our copy among them, or not.
+        var sameUid = await db.Events
             .Include(e => e.Overrides)
-            .SingleOrDefaultAsync(
-                e => e.Uid == master.Uid && e.Calendar!.OwnerUserId == inviteeUserId && e.Calendar.SourceUrl == null && e.SeriesMasterId == null,
-                cancellationToken);
+            .Where(e => e.Uid == master.Uid && e.Calendar!.OwnerUserId == inviteeUserId && e.Calendar.SourceUrl == null && e.SeriesMasterId == null)
+            .OrderBy(e => e.CreatedAt)
+            .ToListAsync(cancellationToken);
+        var existing = sameUid.FirstOrDefault(e => e.SourceOrganizerUserId == organizerUserId) ?? sameUid.FirstOrDefault();
 
         // A row that isn't our copy is not ours to write to. The UID came from the organizer, who
         // may have chosen it (import, CalDAV) to collide with something the guest already has —
@@ -134,6 +136,7 @@ public sealed class InternalInvitationDelivery(AppDbContext db, TimeProvider tim
         copy.TimeZoneId = master.TimeZoneId;
         copy.RRule = master.RRule;
         copy.ExDates = master.ExDates;
+        copy.RDates = master.RDates;
         copy.UpdatedAt = now;
 
         await SyncOverridesAsync(master, copy, now, cancellationToken);
@@ -190,16 +193,13 @@ public sealed class InternalInvitationDelivery(AppDbContext db, TimeProvider tim
     /// themselves, or one mirrored from someone else, shares nothing but a UID and stays put.</summary>
     private async Task DeleteCopyAsync(string uid, Guid organizerUserId, Guid inviteeUserId, CancellationToken cancellationToken)
     {
-        var copy = await db.Events.SingleOrDefaultAsync(
-            e => e.Uid == uid
+        var copies = await db.Events
+            .Where(e => e.Uid == uid
                 && e.Calendar!.OwnerUserId == inviteeUserId
                 && e.SourceOrganizerUserId == organizerUserId
-                && e.SeriesMasterId == null,
-            cancellationToken);
-        if (copy is not null)
-        {
-            db.Events.Remove(copy);
-        }
+                && e.SeriesMasterId == null)
+            .ToListAsync(cancellationToken);
+        db.Events.RemoveRange(copies);
     }
 
 }

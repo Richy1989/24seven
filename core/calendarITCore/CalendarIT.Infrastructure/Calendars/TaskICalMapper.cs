@@ -2,7 +2,6 @@ using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Persistence;
 using Ical.Net.CalendarComponents;
 using Ical.Net.DataTypes;
-using Ical.Net.Serialization;
 using Microsoft.EntityFrameworkCore;
 using ICalCalendar = Ical.Net.Calendar;
 
@@ -15,7 +14,9 @@ namespace CalendarIT.Infrastructure.Calendars;
 /// </summary>
 public static class TaskICalMapper
 {
-    public static Todo ToTodo(TaskItem t)
+    /// <param name="withReminders">Write the task's reminders as VALARMs — for files. A CalDAV
+    /// client doesn't get them: the phone would ring beside the app. (Needs Reminders loaded.)</param>
+    public static Todo ToTodo(TaskItem t, bool withReminders = false)
     {
         var vt = new Todo
         {
@@ -59,6 +60,17 @@ public static class TaskICalMapper
                 // a rule that no longer parses is left out rather than breaking the resource
             }
         }
+        ICalText.Keep(vt, t.KeptICal);
+        if (withReminders)
+        {
+            foreach (var r in t.Reminders)
+            {
+                var trigger = new Trigger(-Duration.FromMinutes(r.MinutesBefore)) { Related = "END" }; // before it is due
+                var alarm = new Alarm { Action = "DISPLAY", Description = string.IsNullOrWhiteSpace(t.Title) ? "Reminder" : t.Title, Trigger = trigger };
+                alarm.AddProperty(ICalEventMapper.ChannelProperty, r.Channel.ToString());
+                vt.Alarms.Add(alarm);
+            }
+        }
         return vt;
     }
 
@@ -67,8 +79,21 @@ public static class TaskICalMapper
     {
         var cal = new ICalCalendar { ProductId = "-//CalendarIT//EN" };
         cal.Todos.Add(ToTodo(t));
-        return new CalendarSerializer().SerializeToString(cal)!;
+        return ICalText.Serialize(cal);
     }
+
+    /// <summary>The reminders a file written by the app holds for a task: the VALARMs that name the
+    /// app's own channel. Any other alarm is a phone's, and kept as it is.</summary>
+    public static List<TaskReminder> ReadReminders(Todo vt) =>
+        vt.Alarms
+            .Where(a => a.Properties[ICalEventMapper.ChannelProperty] is not null)
+            .Select(a => (Minutes: ICalEventMapper.MinutesBefore(a.Trigger),
+                Channel: ICalEventMapper.ParseChannel(a.Properties[ICalEventMapper.ChannelProperty]?.Value?.ToString(), a.Action)))
+            .Where(a => a.Minutes is not null)
+            .Distinct()
+            .Take(20)
+            .Select(a => new TaskReminder { Id = Guid.NewGuid(), MinutesBefore = a.Minutes!.Value, Channel = a.Channel })
+            .ToList();
 
     private static CalDateTime DueValue(DateTime utc, bool allDay, string? zone)
     {
@@ -90,7 +115,7 @@ public static class TaskICalMapper
         t.Title = string.IsNullOrWhiteSpace(vt.Summary) ? "(untitled)" : ICalEventMapper.Clip(vt.Summary.Trim(), 500)!;
         t.Notes = ICalEventMapper.Clip(string.IsNullOrWhiteSpace(vt.Description) ? null : vt.Description, 8000);
 
-        if (vt.Due is { } due)
+        if (vt.Due is { } due && EventDates.IsStorable(DateTime.SpecifyKind(due.Value, DateTimeKind.Utc)))
         {
             t.DueAllDay = !due.HasTime;
             t.DueUtc = t.DueAllDay
@@ -122,6 +147,10 @@ public static class TaskICalMapper
         t.Sequence = Math.Max(t.Sequence, vt.Sequence);
         var related = vt.RelatedComponents.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r))?.Trim();
         t.RelatedToUid = related is null || related.Length > ICalEventMapper.MaxUidLength || related == t.Uid ? null : related;
+        if (ICalText.KeptOf(vt) is { } kept)
+        {
+            t.KeptICal = kept.Length == 0 ? null : kept;
+        }
         t.UpdatedAt = now;
     }
 }

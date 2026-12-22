@@ -41,7 +41,10 @@ public sealed record EventDto(
     Guid? EffectiveCategoryId = null,
     /// <summary>The zone the event lives in — the one a series keeps its clock time in. Send it
     /// back unchanged on an edit. Null for an event without one (its times are plain UTC).</summary>
-    string? TimeZone = null);
+    string? TimeZone = null,
+    /// <summary>The version of the event — of the whole series, for any of its occurrences. Send it
+    /// back as <see cref="SaveEventRequest.BaseVersion"/> on an edit.</summary>
+    string? Version = null);
 
 /// <summary>A reminder: fire <paramref name="MinutesBefore"/> minutes before start, via <paramref name="Channel"/>.</summary>
 public sealed record ReminderDto(int MinutesBefore, string Channel);
@@ -105,7 +108,12 @@ public sealed class SaveEventRequest : IValidatableObject
     [MaxLength(64)]
     public string? TimeZone { get; init; }
 
-    /// <summary>Reminders for this event; replaces the existing set on update.</summary>
+    /// <summary>Update only: the <see cref="EventDto.Version"/> the edit was made on. When the
+    /// event has changed since, the update is refused (409). Null = not checked.</summary>
+    [MaxLength(32)]
+    public string? BaseVersion { get; init; }
+
+    /// <summary>Reminders for this event; replaces the existing set on update. Null keeps it unchanged.</summary>
     [MaxLength(MaxReminders)]
     public IReadOnlyList<ReminderInput>? Reminders { get; init; }
 

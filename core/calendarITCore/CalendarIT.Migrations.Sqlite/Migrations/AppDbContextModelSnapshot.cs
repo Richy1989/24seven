@@ -15,7 +15,7 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("CalendarIT.Domain.AddressBook", b =>
                 {
@@ -46,6 +46,33 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.HasIndex("OwnerUserId");
 
                     b.ToTable("AddressBooks");
+                });
+
+            modelBuilder.Entity("CalendarIT.Domain.AppliedOp", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OpId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AppliedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Versions")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("UserId", "OpId");
+
+                    b.HasIndex("AppliedAtUtc");
+
+                    b.ToTable("AppliedOps");
                 });
 
             modelBuilder.Entity("CalendarIT.Domain.Attendee", b =>
@@ -178,12 +205,18 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.Property<string>("ExDates")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("InvitationStampUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("InvitationStatus")
                         .HasMaxLength(16)
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsAllDay")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("KeptICal")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Location")
                         .HasMaxLength(500)
@@ -193,11 +226,21 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RDates")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RRule")
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("RecurrenceIdUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReminderCheckUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Sequence")
@@ -227,11 +270,16 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CalendarId", "ResourceName")
+                        .IsUnique()
+                        .HasFilter("\"ResourceName\" IS NOT NULL");
 
                     b.HasIndex("CalendarId", "StartUtc");
 
@@ -318,6 +366,9 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.Property<bool>("HasPhoto")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsGroup")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Organization")
                         .HasMaxLength(300)
                         .HasColumnType("TEXT");
@@ -337,11 +388,15 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("VCard")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("VCardLength")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Version")
                         .IsRequired()
@@ -410,8 +465,15 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.Property<Guid?>("EntityId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("InvitationSequence")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Kind")
                         .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Uid")
@@ -420,6 +482,8 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Uid");
 
                     b.HasIndex("CalendarId", "DeletedAtUtc");
 
@@ -476,6 +540,20 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Devices");
+                });
+
+            modelBuilder.Entity("CalendarIT.Domain.JobState", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastRunUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("JobStates");
                 });
 
             modelBuilder.Entity("CalendarIT.Domain.MailAccount", b =>
@@ -560,10 +638,15 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.Property<Guid>("ReminderId")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("RetryUntilUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("SentAtUtc")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RetryUntilUtc");
 
                     b.HasIndex("ReminderId", "OccurrenceStartUtc")
                         .IsUnique();
@@ -748,6 +831,9 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.Property<DateTime?>("DueUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("KeptICal")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(8000)
                         .HasColumnType("TEXT");
@@ -764,6 +850,10 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
 
                     b.Property<string>("RelatedToUid")
                         .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResourceName")
+                        .HasMaxLength(1000)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Sequence")
@@ -792,11 +882,16 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ParentId");
+
+                    b.HasIndex("CalendarId", "ResourceName")
+                        .IsUnique()
+                        .HasFilter("\"ResourceName\" IS NOT NULL");
 
                     b.HasIndex("CalendarId", "Status");
 
@@ -1117,6 +1212,15 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                     b.HasOne("CalendarIT.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CalendarIT.Domain.AppliedOp", b =>
+                {
+                    b.HasOne("CalendarIT.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

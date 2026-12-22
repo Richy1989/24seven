@@ -76,6 +76,12 @@ public sealed class MaintenanceJob(
                 .Where(d => d.DeletedAtUtc < nowUtc - TimeSpan.FromDays(61))
                 .ExecuteDeleteAsync(cancellationToken));
 
+        // Changes the app may still send again after a lost answer: it retries for hours, not weeks.
+        await StepAsync("applied app changes", () =>
+            db.AppliedOps
+                .Where(o => o.AppliedAtUtc < nowUtc - TimeSpan.FromDays(30))
+                .ExecuteDeleteAsync(cancellationToken));
+
         // A snooze is over once it was due: its token lives two days, so nothing can move it again.
         await StepAsync("reminder snoozes", () =>
             db.ReminderSnoozes

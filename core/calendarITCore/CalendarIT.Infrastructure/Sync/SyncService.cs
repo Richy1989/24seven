@@ -161,7 +161,7 @@ public sealed class SyncService(
 
         if (phase == SyncCursor.ContactsPhase && budget > 0)
         {
-            var own = db.Contacts.AsNoTracking().Where(c => c.AddressBook!.OwnerUserId == userId);
+            var own = db.Contacts.AsNoTracking().Where(c => c.AddressBook!.OwnerUserId == userId && !c.IsGroup);
             if (contactsFrom is { } from)
             {
                 own = own.Where(c => c.UpdatedAt >= from);
@@ -370,7 +370,8 @@ public sealed class SyncService(
                 o.Id, Utc(o.RecurrenceIdUtc!.Value), o.Title, o.Description, o.Location, o.CategoryId,
                 Utc(o.StartUtc), Utc(o.EndUtc), o.IsAllDay, o.TimeZoneId, Reminders(o.Reminders)))
             .ToList(),
-        VersionOf(e.UpdatedAt));
+        VersionOf(e.UpdatedAt),
+        ExDates.Parse(e.RDates).Order().Select(Utc).ToList());
 
     private static SyncTaskDto ToTask(TaskItem t) => new(
         t.Id, t.CalendarId, t.Title, t.Notes, Utc(t.DueUtc), t.DueAllDay, t.TimeZoneId, t.Status.ToString(),
@@ -390,9 +391,23 @@ public sealed class SyncService(
             try
             {
                 batch.Touched.Clear();
+                if (await RepeatedAsync(userId, op, batch, cancellationToken) is { } known)
+                {
+                    results.Add(known);
+                    continue;
+                }
                 var status = await ApplyAsync(userId, op, batch, cancellationToken);
                 result = new SyncOpResult(op.OpId, status,
                     Versions: status == SyncOpStatus.Ok ? await VersionsAsync(batch.Touched, cancellationToken) : null);
+                if (status == SyncOpStatus.Ok)
+                {
+                    await RememberAsync(userId, op, batch, result, cancellationToken);
+                }
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Someone else's change was saved between the version check and this one.
+                result = new SyncOpResult(op.OpId, SyncOpStatus.Conflict);
             }
             catch (InvalidInputException ex) when (ex.Message == EventService.SubscribedCalendarMessage)
             {
@@ -444,6 +459,56 @@ public sealed class SyncService(
             Touched.Add(id);
         }
     }
+
+    /// <summary>
+    /// The answer to a change that was applied before — the very same one, sent again because the
+    /// first answer got lost on the way. Applying it again would be refused as a conflict with
+    /// itself, and the user told somebody else had changed their event.
+    /// </summary>
+    private async Task<SyncOpResult?> RepeatedAsync(Guid userId, SyncOp op, PushBatch batch, CancellationToken ct)
+    {
+        var applied = await db.AppliedOps.AsNoTracking().SingleOrDefaultAsync(o => o.UserId == userId && o.OpId == op.OpId, ct);
+        if (applied is null || applied.Fingerprint != FingerprintOf(op))
+        {
+            return null;
+        }
+        var versions = applied.Versions is null ? null : JsonSerializer.Deserialize<Dictionary<Guid, string>>(applied.Versions, Json);
+        // Changes behind it in this push were made on the base it was: judge them by that — unless
+        // the thing has moved on since, which only the version check may decide.
+        foreach (var (id, version) in versions ?? [])
+        {
+            if ((await VersionsAsync([id], ct))?.GetValueOrDefault(id) == version)
+            {
+                batch.Accepted.TryAdd(id, SyncOps.Creates.Contains(op.Op) ? null : op.BaseVersion?.Trim());
+            }
+        }
+        return new SyncOpResult(op.OpId, SyncOpStatus.Ok, Versions: versions);
+    }
+
+    private async Task RememberAsync(Guid userId, SyncOp op, PushBatch batch, SyncOpResult result, CancellationToken ct)
+    {
+        try
+        {
+            db.ChangeTracker.Clear();
+            await db.AppliedOps.Where(o => o.UserId == userId && o.OpId == op.OpId).ExecuteDeleteAsync(ct);
+            db.AppliedOps.Add(new AppliedOp
+            {
+                UserId = userId,
+                OpId = op.OpId,
+                Fingerprint = FingerprintOf(op),
+                Versions = result.Versions is null ? null : JsonSerializer.Serialize(result.Versions, Json),
+                AppliedAtUtc = timeProvider.GetUtcNow().UtcDateTime,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "An applied change couldn't be noted; if it is sent again it will look like a conflict");
+        }
+    }
+
+    private static string FingerprintOf(SyncOp op) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(op, Json)));
 
     /// <summary>The versions things have after a change (gone ones are left out): the next
     /// baseVersion for changes still queued on the device.</summary>

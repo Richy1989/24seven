@@ -114,7 +114,9 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<IDeviceService, DeviceService>();
-        services.AddScoped<ICalendarIoService, CalendarIoService>();
+        services.AddScoped<CalendarIoService>();
+        services.AddScoped<ICalendarIoService>(sp => sp.GetRequiredService<CalendarIoService>());
+        services.AddScoped<IAccountBackup, AccountBackup>();
         services.AddScoped<IProfileService, ProfileService>();
 
         // Mail account, invitations, and reply processing. The concrete MailAccountService is
@@ -227,6 +229,7 @@ public static class DependencyInjection
                 builder.UseSqlite($"Data Source={dbPath}", o => o
                     .MigrationsAssembly(DatabaseOptions.SqliteMigrationsAssembly)
                     .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
+                builder.AddInterceptors(new SqliteUnicode());
                 // SQLite can't alter a table, so EF rebuilds one inside a migration with foreign keys
                 // switched off for the copy — a PRAGMA that can't run in a transaction, which EF
                 // warns about every time it runs one. It's how every such migration has to work, and

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using System.Web;
 using CalendarIT.Application.Auth;
 using CalendarIT.Infrastructure.Auth;
@@ -39,7 +40,7 @@ public sealed class AuthPasswordTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDataProtection();
-        services.AddDbContext<AppDbContext>(o => o.UseSqlite(_connection));
+        services.AddDbContext<AppDbContext>(o => TestDb.Use(o, _connection));
         services.AddIdentityCore<ApplicationUser>(o =>
             {
                 o.User.RequireUniqueEmail = true;
@@ -75,7 +76,7 @@ public sealed class AuthPasswordTests : IDisposable
     /// tracked would not see — sharing one context across calls would test a situation production
     /// never puts itself in.
     /// </summary>
-    private AuthService NewService(bool disableRegistration = false)
+    private AuthService NewService(bool disableRegistration = false, IMemoryCache? cache = null)
     {
         var scope = _services.CreateScope();
         _scopes.Add(scope);
@@ -91,7 +92,7 @@ public sealed class AuthPasswordTests : IDisposable
             TimeProvider.System,
             _mailer,
             Options.Create(new AuthOptions { DisableRegistration = disableRegistration }),
-            NullLogger<AuthService>.Instance);
+            NullLogger<AuthService>.Instance, cache);
     }
 
     private async Task<Guid> RegisterAsync()
@@ -289,6 +290,47 @@ public sealed class AuthPasswordTests : IDisposable
         // Proving control of the mailbox is a stronger claim than the guesses that caused the
         // lockout, so recovery has to actually let you back in.
         Assert.True(await CanLogInAsync(NewPassword));
+    }
+
+    [Fact]
+    public async Task GuessingFromElsewhere_DoesNotLockTheOwnerOut_WhereTheyHaveSignedInBefore()
+    {
+        await RegisterAsync();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        async Task<bool> LogIn(string password, string address) => (await NewService(cache: cache).LoginAsync(
+            new LoginRequest { Email = Email, Password = password }, new AuthClient("test", address))).Succeeded;
+
+        Assert.True(await LogIn(OriginalPassword, "203.0.113.5"));
+        for (var i = 0; i < 12; i++)
+        {
+            Assert.False(await LogIn("wrong-password", $"198.51.100.{i}")); // one guess from each of many addresses
+        }
+
+        Assert.False(await LogIn(OriginalPassword, "198.51.100.99")); // a stranger, even with the right one
+        Assert.True(await LogIn(OriginalPassword, "203.0.113.5"));
+
+        // The known address gets no more guesses than any other, whatever its luck so far.
+        for (var i = 0; i < LoginLockout.MaxFailuresPerAddress; i++)
+        {
+            await LogIn("wrong-password", "203.0.113.5");
+        }
+        Assert.False(await LogIn(OriginalPassword, "203.0.113.5"));
+    }
+
+    [Fact]
+    public async Task KnownAddresses_OutliveARestart()
+    {
+        await RegisterAsync();
+        using var before = new MemoryCache(new MemoryCacheOptions());
+        var login = new LoginRequest { Email = Email, Password = OriginalPassword };
+        Assert.True((await NewService(cache: before).LoginAsync(login, new AuthClient("test", "2001:db8:1:2::5"))).Succeeded);
+        using var after = new MemoryCache(new MemoryCacheOptions());
+        for (var i = 0; i < 12; i++)
+        {
+            await NewService(cache: after).LoginAsync(new LoginRequest { Email = Email, Password = "wrong" }, new AuthClient("x", "198.51.100.1"));
+        }
+        // The same connection, another address of its /64: known from its session.
+        Assert.True((await NewService(cache: after).LoginAsync(login, new AuthClient("test", "2001:db8:1:2::77"))).Succeeded);
     }
 
     // ---------------------------------------------------------------- registration switch

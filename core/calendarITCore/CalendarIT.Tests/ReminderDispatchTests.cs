@@ -29,7 +29,7 @@ public sealed class ReminderDispatchTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         _db.Users.Add(new ApplicationUser
         {
@@ -52,7 +52,9 @@ public sealed class ReminderDispatchTests : IDisposable
     /// <summary>A clock stopped at a known instant, so "now" in the assertions is exact.</summary>
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private ReminderDispatchJob Job() =>
@@ -334,5 +336,93 @@ public sealed class ReminderDispatchTests : IDisposable
             CreatedAtUtc = _clock.GetUtcNow().UtcDateTime,
         });
         _db.SaveChanges();
+    }
+
+    private async Task SubscribeAsync(string endpoint)
+    {
+        _db.PushSubscriptions.Add(new PushSubscription { Id = Guid.NewGuid(), UserId = _userId, Endpoint = endpoint, P256dh = "k", Auth = "a" });
+        await _db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task WhatCameDueWhileTheServerWasAway_IsSentLate_AndSaysSo()
+    {
+        await Job().RunAsync(_db, _mail, _push);
+        await AddEventAsync(new DateTime(2026, 9, 1, 11, 0, 0), minutesBefore: 60);  // due 10:00
+        await AddEventAsync(new DateTime(2026, 9, 1, 12, 31, 0), minutesBefore: 60); // due 11:31
+
+        _clock.Now = _clock.Now.AddHours(3).AddMinutes(31); // 11:31, after a long restart
+        await Job().RunAsync(_db, _mail, _push);
+        await Job().RunAsync(_db, _mail, _push);
+
+        var texts = _mail.Sent.Select(m => ((MimeKit.TextPart)m.Message.Body!).Text).ToList();
+        Assert.Equal(2, texts.Count);
+        Assert.Single(texts, t => t.Contains(ReminderDispatchJob.LateNote));
+    }
+
+    [Fact]
+    public async Task AVeryLongOutage_IsNotCaughtUpInFull()
+    {
+        await Job().RunAsync(_db, _mail, _push);
+        await AddEventAsync(new DateTime(2026, 9, 1, 11, 0, 0), minutesBefore: 60);
+        _clock.Now = _clock.Now.AddDays(3);
+        await Job().RunAsync(_db, _mail, _push);
+        Assert.Empty(_mail.Sent);
+    }
+
+    [Fact]
+    public async Task APushThatReachesNobody_IsTriedAgain_OneThatReachedSomeoneIsNot()
+    {
+        await AddEventAsync(new DateTime(2026, 9, 1, 9, 0, 0), minutesBefore: 60, channel: ReminderChannel.WebPush);
+        await SubscribeAsync("https://push/a");
+        await SubscribeAsync("https://push/b");
+        _push.FailingEndpoints.UnionWith(["https://push/a", "https://push/b"]);
+        await Job().RunAsync(_db, _mail, _push);
+        Assert.Empty(_push.Sent);
+
+        _clock.Now = _clock.Now.AddMinutes(5);
+        _push.FailingEndpoints.Remove("https://push/a");
+        await Job().RunAsync(_db, _mail, _push);
+        Assert.Equal("https://push/a", Assert.Single(_push.Sent).Subscription.Endpoint);
+
+        _clock.Now = _clock.Now.AddMinutes(1);
+        _push.FailingEndpoints.Clear();
+        await Job().RunAsync(_db, _mail, _push);
+        Assert.Single(_push.Sent);
+    }
+
+    [Fact]
+    public async Task APushIsNotTriedForever()
+    {
+        await AddEventAsync(new DateTime(2026, 9, 1, 9, 0, 0), minutesBefore: 60, channel: ReminderChannel.WebPush);
+        await SubscribeAsync("https://push/a");
+        _push.FailingEndpoints.Add("https://push/a");
+        await Job().RunAsync(_db, _mail, _push);
+        _clock.Now = _clock.Now.AddHours(1);
+        _push.FailingEndpoints.Clear();
+        await Job().RunAsync(_db, _mail, _push);
+        Assert.Empty(_push.Sent);
+        Assert.False(await _db.NotificationLogs.AnyAsync(n => n.RetryUntilUtc != null));
+    }
+
+    [Fact]
+    public async Task ASeries_IsLeftAloneUntilItsNextReminder_AndStillRingsEveryTime()
+    {
+        var series = await AddEventAsync(new DateTime(2026, 9, 1, 9, 0, 0), minutesBefore: 60, rrule: "FREQ=DAILY;COUNT=4");
+        async Task<DateTime?> CheckAsync() => (await _db.Events.AsNoTracking().SingleAsync(e => e.Id == series.Id)).ReminderCheckUtc;
+
+        for (var minutes = 0; minutes < 4 * 24 * 60; minutes += 30)
+        {
+            await Job().RunAsync(_db, _mail, _push);
+            _clock.Now = _clock.Now.AddMinutes(30);
+        }
+        Assert.Equal(4, _mail.Sent.Count);
+        Assert.True(await CheckAsync() > new DateTime(2026, 9, 4, 0, 0, 0, DateTimeKind.Utc));
+
+        // Changed: looked at afresh, whatever was noted.
+        var tracked = await _db.Events.SingleAsync(e => e.Id == series.Id);
+        tracked.Title = "Renamed";
+        await _db.SaveChangesAsync();
+        Assert.Null(await CheckAsync());
     }
 }

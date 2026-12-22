@@ -146,7 +146,8 @@ public sealed class AuthService(
         // Identity's lockout only engages through SignInManager, which this API doesn't use —
         // so the counter is driven here. Without it, password guessing against this endpoint
         // (and against CalDAV Basic, which shares the store) is unlimited.
-        if (await userManager.IsLockedOutAsync(user))
+        var lockout = new LoginLockout(userManager, db, cache);
+        if (await lockout.IsLockedAsync(user, client?.IpAddress, cancellationToken))
         {
             PasswordTiming.Equalize(userManager.PasswordHasher, request.Password);
             logger.LogWarning("Login attempt for locked-out user {UserId}", user.Id);
@@ -155,11 +156,11 @@ public sealed class AuthService(
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
         {
-            await userManager.AccessFailedAsync(user);
+            await lockout.FailedAsync(user, client?.IpAddress);
             return AuthResult.Failure("Invalid email or password.");
         }
 
-        await userManager.ResetAccessFailedCountAsync(user);
+        await lockout.SucceededAsync(user, client?.IpAddress);
         if (user.DisabledAtUtc is not null)
         {
             // Like "not activated": said only to someone who got the password right.

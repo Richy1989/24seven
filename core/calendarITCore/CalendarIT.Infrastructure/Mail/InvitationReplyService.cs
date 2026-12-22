@@ -20,27 +20,33 @@ public interface IInvitationReplyService
 /// reply can only ever touch the recipient's own calendar — an inbox message can't be forged
 /// into editing someone else's event.
 /// </summary>
-public sealed class InvitationReplyService(AppDbContext db) : IInvitationReplyService
+public sealed class InvitationReplyService(AppDbContext db, TimeProvider timeProvider) : IInvitationReplyService
 {
     public async Task<bool> ApplyReplyAsync(Guid organizerUserId, ImipReply reply, CancellationToken cancellationToken = default)
     {
-        var evt = await db.Events
+        // A UID is unique per calendar only: the event meant is the one with this guest on it.
+        var candidates = await db.Events
             .Include(e => e.Attendees)
             .Where(e => e.Uid == reply.Uid && e.Calendar!.OwnerUserId == organizerUserId && e.Calendar.SourceUrl == null && e.SeriesMasterId == null)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (evt is null)
+            .ToListAsync(cancellationToken);
+        var changed = false;
+        foreach (var evt in candidates)
         {
-            return false; // unknown UID, or not this user's event
+            var attendee = evt.Attendees
+                .FirstOrDefault(a => a.Email.Equals(reply.AttendeeEmail, StringComparison.OrdinalIgnoreCase));
+            if (attendee is null || attendee.Status == reply.Status)
+            {
+                continue; // not an invited guest, or the status is already what they replied
+            }
+            attendee.Status = reply.Status;
+            // Phones pull what changed by this: without it they'd never see the answer.
+            evt.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+            changed = true;
         }
-
-        var attendee = evt.Attendees
-            .FirstOrDefault(a => a.Email.Equals(reply.AttendeeEmail, StringComparison.OrdinalIgnoreCase));
-        if (attendee is null || attendee.Status == reply.Status)
+        if (!changed)
         {
-            return false; // not an invited guest, or the status is already what they replied
+            return false; // unknown UID, not this user's event, or nothing new
         }
-
-        attendee.Status = reply.Status;
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

@@ -33,7 +33,7 @@ public sealed class CalendarService(AppDbContext db, TimeProvider timeProvider, 
 
         // Fresh account: create the default calendar so the UI always has one to work with
         // (the same lazy bootstrap the event/import/CalDAV paths use).
-        var created = await CreateEntityAsync(userId, "Personal", null, cancellationToken);
+        var created = await DefaultCalendar.GetOrCreateAsync(db, timeProvider, userId, cancellationToken);
         return [new CalendarDto(created.Id, created.Name, 0, DefaultReminders: [])];
     }
 
@@ -71,7 +71,7 @@ public sealed class CalendarService(AppDbContext db, TimeProvider timeProvider, 
         }
 
         entity.DefaultCategoryId = await OwnedCategoryAsync(userId, categoryId, cancellationToken);
-        entity.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        entity.UpdatedAt = new DateTime(timeProvider.GetUtcNow().UtcTicks / 10 * 10, DateTimeKind.Utc);
         // A CalDAV client decides from the CTag whether to re-read the calendar, and its events'
         // exported category just changed — so the change has to show there too.
         await db.Events

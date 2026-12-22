@@ -141,6 +141,9 @@ public sealed class ContactDto : ContactFields
     public bool HasPhoto { get; init; }
 
     public DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>Send it back as <see cref="SaveContactRequest.BaseVersion"/> on an edit.</summary>
+    public string? Version { get; init; }
 }
 
 /// <summary>Create/edit payload for a contact.</summary>
@@ -149,6 +152,11 @@ public sealed class SaveContactRequest : ContactFields
     /// <summary>Create only: the id the new contact gets, chosen by an offline client. Null = the
     /// server picks one. Ignored on edit.</summary>
     public Guid? Id { get; init; }
+
+    /// <summary>Edit only: the <see cref="ContactDto.Version"/> the edit was made on. When the contact
+    /// has changed since, the edit is refused (409). Null = not checked.</summary>
+    [MaxLength(32)]
+    public string? BaseVersion { get; init; }
 
     /// <summary>Null on create = the default address book; on edit = stays where it is.</summary>
     public Guid? AddressBookId { get; init; }
@@ -168,6 +176,11 @@ public sealed record ContactPhoto(byte[] Data, string ContentType);
 /// <summary>The user's address books and contacts.</summary>
 public interface IContactService
 {
+    /// <summary>Adds the contacts of a backup that aren't in the address book yet; those that are
+    /// stay as they are.</summary>
+    Task<(int Added, int Skipped)> RestoreAsync(
+        Guid userId, byte[] file, Guid addressBookId, CancellationToken cancellationToken = default);
+
     /// <summary>The user's address books — creating the first ("Contacts") when there is none.</summary>
     Task<IReadOnlyList<AddressBookDto>> ListAddressBooksAsync(Guid userId, CancellationToken cancellationToken = default);
 

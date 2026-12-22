@@ -4,9 +4,9 @@ using System.Xml.Linq;
 using CalendarIT.Infrastructure;
 using CalendarIT.Infrastructure.Calendars;
 using CalendarIT.Infrastructure.Persistence;
-using Ical.Net.Serialization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Calendar = CalendarIT.Domain.Calendar;
 using TaskItem = CalendarIT.Domain.TaskItem;
 using DomainEvent = CalendarIT.Domain.CalendarEvent;
@@ -24,9 +24,11 @@ namespace CalendarIT.CalDav;
 ///   /dav/                     → root; advertises the current-user-principal
 ///   /dav/principal/           → principal; advertises the calendar-home-set
 ///   /dav/calendars/           → home; children are the user's calendars
-///   /dav/calendars/{id}/      → one calendar; children are {uid}.ics event resources
+///   /dav/calendars/{id}/      → one calendar; children are its events and tasks, each under the
+///                               name the client gave it, or {uid}.ics
 /// </summary>
-public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, QuotaOptions? quotaOptions = null)
+public sealed class CalDavHandler(
+    AppDbContext db, TimeProvider timeProvider, QuotaOptions? quotaOptions = null, ILogger<CalDavHandler>? logger = null)
 {
     private readonly QuotaOptions quotas = quotaOptions ?? QuotaOptions.Default;
 
@@ -125,15 +127,15 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         {
             var events = await db.Events.AsNoTracking()
                 .Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null) // overrides live inside their master's resource
-                .Select(e => new { e.Uid, e.UpdatedAt })
+                .Select(e => new { e.Uid, e.ResourceName, e.UpdatedAt })
                 .ToListAsync(ctx.RequestAborted);
             var tasks = await db.Tasks.AsNoTracking()
                 .Where(t => t.CalendarId == cal.Id)
-                .Select(t => new { t.Uid, t.UpdatedAt })
+                .Select(t => new { t.Uid, t.ResourceName, t.UpdatedAt })
                 .ToListAsync(ctx.RequestAborted);
-            foreach (var e in events.Concat(tasks.Select(t => new { t.Uid, t.UpdatedAt })))
+            foreach (var e in events.Concat(tasks))
             {
-                responses.Add(BuildResponse(EventHref(cal.Id, e.Uid), requested, new Dictionary<XName, object?>
+                responses.Add(BuildResponse(ResourceHref(cal.Id, NameOf(e.Uid, e.ResourceName)), requested, new Dictionary<XName, object?>
                 {
                     [D + "resourcetype"] = null, // plain resource
                     [D + "getetag"] = ETagOf(e.UpdatedAt),
@@ -154,7 +156,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             return Results.NotFound();
         }
         var requested = await ReadRequestedPropsAsync(ctx);
-        return MultiStatus(BuildResponse(EventHref(calendarId, e?.Uid ?? t!.Uid), requested, new Dictionary<XName, object?>
+        return MultiStatus(BuildResponse(ResourceHref(calendarId, e is null ? NameOf(t!.Uid, t.ResourceName) : NameOf(e.Uid, e.ResourceName)), requested, new Dictionary<XName, object?>
         {
             [D + "resourcetype"] = null, // plain resource
             [D + "getetag"] = ETagOf(e?.UpdatedAt ?? t!.UpdatedAt),
@@ -183,35 +185,38 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         }
 
         var root = body.Root?.Name;
+        var owner = OwnerEmail(ctx.User);
         List<DomainEvent> events;
         if (root == C + "calendar-multiget")
         {
-            // Resolve each requested href back to a UID; unknown ones get a 404 response below.
-            var uids = body.Root!.Elements(D + "href")
-                .Select(h => UidFromHref(h.Value))
-                .Where(u => u is not null)
-                .Cast<string>()
+            // Resolve each requested href back to a resource; unknown ones get a 404 response below.
+            var names = body.Root!.Elements(D + "href")
+                .Select(h => NameFromHref(h.Value))
+                .Where(n => n.Length > 0)
+                .Distinct(StringComparer.Ordinal)
                 .ToList();
+            var uids = UidsOf(names);
             events = await WithSeries(db.Events.AsNoTracking())
-                .Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null && uids.Contains(e.Uid))
+                .Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null
+                    && (e.ResourceName == null ? uids.Contains(e.Uid) : names.Contains(e.ResourceName)))
                 .ToListAsync(ctx.RequestAborted);
 
             var tasks = await db.Tasks.AsNoTracking()
-                .Where(t => t.CalendarId == cal.Id && uids.Contains(t.Uid))
+                .Where(t => t.CalendarId == cal.Id
+                    && (t.ResourceName == null ? uids.Contains(t.Uid) : names.Contains(t.ResourceName)))
                 .ToListAsync(ctx.RequestAborted);
 
-            var found = new HashSet<string>(events.Select(e => e.Uid).Concat(tasks.Select(t => t.Uid)), StringComparer.OrdinalIgnoreCase);
-            var responses = events.Select(e => EventDataResponse(cal.Id, e)).Concat(tasks.Select(t => TaskDataResponse(cal.Id, t))).ToList();
-            responses.AddRange(uids.Where(u => !found.Contains(u)).Select(u =>
-                new XElement(D + "response",
-                    new XElement(D + "href", EventHref(cal.Id, u)),
-                    new XElement(D + "status", "HTTP/1.1 404 Not Found"))));
+            var found = new HashSet<string>(
+                events.Select(e => NameOf(e.Uid, e.ResourceName)).Concat(tasks.Select(t => NameOf(t.Uid, t.ResourceName))),
+                StringComparer.OrdinalIgnoreCase);
+            var responses = events.Select(e => EventDataResponse(cal.Id, e, owner)).Concat(tasks.Select(t => TaskDataResponse(cal.Id, t))).ToList();
+            responses.AddRange(names.Where(n => !found.Contains(n)).Select(n => StatusResponse(ResourceHref(cal.Id, n), "404 Not Found")));
             return MultiStatus([.. responses]);
         }
 
         if (root == D + "sync-collection")
         {
-            return await SyncCollectionAsync(cal, body, ctx.RequestAborted);
+            return await SyncCollectionAsync(cal, body, owner, ctx.RequestAborted);
         }
 
         if (root == C + "calendar-query")
@@ -268,7 +273,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             {
                 events = events.Where(e => e.RRule is null || SeriesTouches(e, from, rangeEnd)).ToList();
             }
-            return MultiStatus([.. events.Select(e => EventDataResponse(cal.Id, e)), .. taskResponses]);
+            return MultiStatus([.. events.Select(e => EventDataResponse(cal.Id, e, owner)), .. taskResponses]);
         }
 
         return Results.StatusCode(StatusCodes.Status403Forbidden); // unsupported report
@@ -293,7 +298,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         }
         return RecurrenceExpander.Expand(
             series.StartUtc, series.EndUtc ?? series.StartUtc, series.TimeZoneId, series.RRule!,
-            RecurrenceExpander.ParseExDates(series.ExDates), lo, upper, series.IsAllDay).Any();
+            RecurrenceExpander.ParseExDates(series.ExDates), lo, upper, series.IsAllDay, series.RDates).Any();
     }
 
     /// <summary>
@@ -332,7 +337,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             return Results.Text(TaskICalMapper.Serialize(t), CalendarContentType);
         }
         ctx.Response.Headers.ETag = ETagOf(e.UpdatedAt);
-        return Results.Text(Serialize(e), CalendarContentType);
+        return Results.Text(Serialize(e, OwnerEmail(ctx.User)), CalendarContentType);
     }
 
     public async Task<IResult> PutEvent(Guid calendarId, string resource, HttpContext ctx)
@@ -356,7 +361,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         ICalCalendar? parsed;
         try
         {
-            parsed = ICalCalendar.Load(SafeText.Clean(ics));
+            parsed = ICalText.Load(ics);
         }
         catch (Exception)
         {
@@ -382,11 +387,16 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             overrideVes = [];
         }
 
-        // DAVx⁵ (our target client) names resources {UID}.ics, so the body's UID and the
-        // resource name agree; the body's UID wins when present because it is what a later
-        // export/import round-trip preserves.
+        if (!ICalEventMapper.HasStorableStart(primary))
+        {
+            return Precondition(StatusCodes.Status403Forbidden,
+                primary.Start!.Value.Year < EventDates.Min.Year ? "min-date-time" : "max-date-time");
+        }
+
+        // The resource keeps the name the client chose; its UID is the body's. Most clients name
+        // it {UID}.ics, which needs no storing.
         var uid = string.IsNullOrWhiteSpace(primary.Uid) ? Uri.UnescapeDataString(resource[..^4]) : primary.Uid;
-        if (uid.Length > ICalEventMapper.MaxUidLength)
+        if (uid.Length > ICalEventMapper.MaxUidLength || resource.Length > MaxNameLength)
         {
             return Results.BadRequest();
         }
@@ -394,11 +404,14 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         var ifMatch = ctx.Request.Headers.IfMatch.ToString();
         var ifNoneMatch = ctx.Request.Headers.IfNoneMatch.ToString();
 
-        var existing = await db.Events
-            .Include(e => e.Reminders)
-            .Include(e => e.Overrides).ThenInclude(o => o.Reminders)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(e => e.CalendarId == cal.Id && e.Uid == uid && e.SeriesMasterId == null, ctx.RequestAborted);
+        var existing = await Named(
+                db.Events
+                    .Include(e => e.Reminders)
+                    .Include(e => e.Attendees)
+                    .Include(e => e.Overrides).ThenInclude(o => o.Reminders)
+                    .AsSplitQuery()
+                    .Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null), resource)
+            .FirstOrDefaultAsync(ctx.RequestAborted);
 
         if (existing is null && !string.IsNullOrEmpty(ifMatch))
         {
@@ -409,16 +422,22 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         {
             return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
-        if (existing is null && await db.Tasks.AnyAsync(t => t.CalendarId == cal.Id && t.Uid == uid, ctx.RequestAborted))
+        if (existing is null && await Named(db.Tasks.Where(t => t.CalendarId == cal.Id), resource).AnyAsync(ctx.RequestAborted))
         {
             return Results.StatusCode(StatusCodes.Status409Conflict); // that name is a task, not an event
         }
+        if (uid != existing?.Uid && (existing is not null || await UidTakenAsync(cal.Id, uid, ctx.RequestAborted)))
+        {
+            return Precondition(StatusCodes.Status409Conflict, "no-uid-conflict"); // RFC 4791 §5.3.2.1
+        }
 
-        if (existing is null)
+        // Every edited occurrence is a row of its own, in an update as in a new series.
+        var adding = existing is null ? 1 + overrideVes.Count : overrideVes.Count - existing.Overrides.Count;
+        if (adding > 0)
         {
             try
             {
-                await Quotas.EnsureEventsAsync(db, quotas, cal.OwnerUserId, 1 + overrideVes.Count, ctx.RequestAborted);
+                await Quotas.EnsureEventsAsync(db, quotas, cal.OwnerUserId, adding, ctx.RequestAborted);
             }
             catch (QuotaExceededException)
             {
@@ -438,10 +457,18 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         var series = new SeriesWriter(db).Write(
             existing, primary, overrideVes, cal.Id, uid, now, categories, replaceAlarms: true,
             inheritedCategoryId: cal.DefaultCategoryId);
+        if (existing is null)
+        {
+            series.ResourceName = StoredName(resource, uid);
+        }
 
         try
         {
             await db.SaveChangesAsync(ctx.RequestAborted);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.StatusCode(StatusCodes.Status412PreconditionFailed); // changed since it was read above
         }
         catch (DbUpdateException) when (existing is null)
         {
@@ -450,7 +477,12 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
 
-        ctx.Response.Headers.ETag = ETagOf(series.UpdatedAt);
+        // An ETag says "stored as you sent it". With guests, who are managed (and mailed) on this
+        // side, it may not be: the client reads the event back.
+        if (series.Attendees.Count == 0)
+        {
+            ctx.Response.Headers.ETag = ETagOf(series.UpdatedAt);
+        }
         return Results.StatusCode(existing is null ? StatusCodes.Status201Created : StatusCodes.Status204NoContent);
     }
 
@@ -473,18 +505,30 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         }
 
         db.Events.Remove(e);
-        await db.SaveChangesAsync(ctx.RequestAborted);
+        return await SaveDeletionAsync(ctx);
+    }
+
+    private async Task<IResult> SaveDeletionAsync(HttpContext ctx)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ctx.RequestAborted);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.StatusCode(StatusCodes.Status412PreconditionFailed); // changed since it was read
+        }
         return Results.StatusCode(StatusCodes.Status204NoContent);
     }
 
     private async Task<IResult> PutTaskAsync(Calendar cal, string resource, Ical.Net.CalendarComponents.Todo todo, HttpContext ctx)
     {
         var uid = string.IsNullOrWhiteSpace(todo.Uid) ? Uri.UnescapeDataString(resource[..^4]) : todo.Uid;
-        if (uid.Length > ICalEventMapper.MaxUidLength)
+        if (uid.Length > ICalEventMapper.MaxUidLength || resource.Length > MaxNameLength)
         {
             return Results.BadRequest();
         }
-        var existing = await db.Tasks.FirstOrDefaultAsync(t => t.CalendarId == cal.Id && t.Uid == uid, ctx.RequestAborted);
+        var existing = await Named(db.Tasks.Where(t => t.CalendarId == cal.Id), resource).FirstOrDefaultAsync(ctx.RequestAborted);
         var ifMatch = ctx.Request.Headers.IfMatch.ToString();
         var ifNoneMatch = ctx.Request.Headers.IfNoneMatch.ToString();
         if (existing is null && !string.IsNullOrEmpty(ifMatch))
@@ -496,9 +540,13 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         {
             return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
-        if (existing is null && await db.Events.AnyAsync(e => e.CalendarId == cal.Id && e.Uid == uid && e.SeriesMasterId == null, ctx.RequestAborted))
+        if (existing is null && await Named(db.Events.Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null), resource).AnyAsync(ctx.RequestAborted))
         {
             return Results.StatusCode(StatusCodes.Status409Conflict); // that name is an event, not a task
+        }
+        if (uid != existing?.Uid && (existing is not null || await UidTakenAsync(cal.Id, uid, ctx.RequestAborted)))
+        {
+            return Precondition(StatusCodes.Status409Conflict, "no-uid-conflict");
         }
         if (existing is null)
         {
@@ -513,9 +561,17 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         }
 
         var task = await new TaskWriter(db).WriteAsync(existing, todo, cal.Id, uid, timeProvider.GetUtcNow().UtcDateTime, ctx.RequestAborted);
+        if (existing is null)
+        {
+            task.ResourceName = StoredName(resource, uid);
+        }
         try
         {
             await db.SaveChangesAsync(ctx.RequestAborted);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.StatusCode(StatusCodes.Status412PreconditionFailed);
         }
         catch (DbUpdateException) when (existing is null)
         {
@@ -543,8 +599,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             child.ParentId = null;
         }
         db.Tasks.Remove(t);
-        await db.SaveChangesAsync(ctx.RequestAborted);
-        return Results.StatusCode(StatusCodes.Status204NoContent);
+        return await SaveDeletionAsync(ctx);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -571,6 +626,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             .Include(e => e.Calendar).ThenInclude(c => c!.DefaultCategory)
             .Include(e => e.Category)
             .Include(e => e.Reminders)
+            .Include(e => e.Attendees)
             .Include(e => e.Overrides).ThenInclude(o => o.Category)
             .Include(e => e.Overrides).ThenInclude(o => o.Reminders)
             .AsSplitQuery();
@@ -611,10 +667,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             return calendars;
         }
 
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var cal = new Calendar { Id = Guid.NewGuid(), OwnerUserId = userId, Name = "Personal", CreatedAt = now, UpdatedAt = now };
-        db.Calendars.Add(cal);
-        await db.SaveChangesAsync();
+        var cal = await DefaultCalendar.GetOrCreateAsync(db, timeProvider, userId);
         return [cal];
     }
 
@@ -631,9 +684,8 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         {
             return null;
         }
-        var uid = Uri.UnescapeDataString(resource[..^4]);
         var query = track ? db.Tasks : db.Tasks.AsNoTracking();
-        return await query.FirstOrDefaultAsync(t => t.CalendarId == cal.Id && t.Uid == uid, ct);
+        return await Named(query.Where(t => t.CalendarId == cal.Id), resource).FirstOrDefaultAsync(ct);
     }
 
     private async Task<DomainEvent?> FindEventAsync(
@@ -648,10 +700,9 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         {
             return null;
         }
-        var uid = Uri.UnescapeDataString(resource[..^4]);
         var query = track ? db.Events : db.Events.AsNoTracking();
-        return await WithSeries(query)
-            .FirstOrDefaultAsync(e => e.CalendarId == cal.Id && e.Uid == uid && e.SeriesMasterId == null, ct);
+        return await Named(WithSeries(query).Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null), resource)
+            .FirstOrDefaultAsync(ct);
     }
 
     private async Task<Dictionary<XName, object?>> CalendarPropsAsync(Calendar cal)
@@ -741,7 +792,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
             new XElement(D + "error", new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName), new XElement(D + "valid-sync-token")),
             StatusCodes.Status403Forbidden);
 
-    private async Task<IResult> SyncCollectionAsync(Calendar cal, XDocument body, CancellationToken ct)
+    private async Task<IResult> SyncCollectionAsync(Calendar cal, XDocument body, string? owner, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         var token = body.Root!.Element(D + "sync-token")?.Value.Trim() ?? string.Empty;
@@ -769,16 +820,16 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         }
         var changed = withData
             ? await WithSeries(query).ToListAsync(ct)
-            : (await query.Select(e => new { e.Uid, e.UpdatedAt }).ToListAsync(ct))
-                .Select(e => new DomainEvent { Uid = e.Uid, UpdatedAt = e.UpdatedAt })
+            : (await query.Select(e => new { e.Uid, e.ResourceName, e.UpdatedAt }).ToListAsync(ct))
+                .Select(e => new DomainEvent { Uid = e.Uid, ResourceName = e.ResourceName, UpdatedAt = e.UpdatedAt })
                 .ToList();
 
         var responses = new List<XElement>();
         foreach (var e in changed)
         {
             responses.Add(withData
-                ? EventDataResponse(cal.Id, e)
-                : BuildResponse(EventHref(cal.Id, e.Uid), [.. wanted], new Dictionary<XName, object?>
+                ? EventDataResponse(cal.Id, e, owner)
+                : BuildResponse(ResourceHref(cal.Id, NameOf(e.Uid, e.ResourceName)), [.. wanted], new Dictionary<XName, object?>
                 {
                     [D + "getetag"] = ETagOf(e.UpdatedAt),
                     [D + "getcontenttype"] = CalendarContentType,
@@ -795,7 +846,7 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         {
             responses.Add(withData
                 ? TaskDataResponse(cal.Id, t)
-                : BuildResponse(EventHref(cal.Id, t.Uid), [.. wanted], new Dictionary<XName, object?>
+                : BuildResponse(ResourceHref(cal.Id, NameOf(t.Uid, t.ResourceName)), [.. wanted], new Dictionary<XName, object?>
                 {
                     [D + "getetag"] = ETagOf(t.UpdatedAt),
                     [D + "getcontenttype"] = CalendarContentType,
@@ -805,28 +856,31 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
         if (since is { } deletedFrom)
         {
             var cutoff = deletedFrom - SyncOverlap;
-            var goneUids = await db.DeletedResources.AsNoTracking()
-                .Where(d => d.CalendarId == cal.Id && d.DeletedAtUtc >= cutoff)
-                .Select(d => d.Uid)
-                .Distinct()
-                .ToListAsync(ct);
-            if (goneUids.Count > 0)
+            var gone = (await db.DeletedResources.AsNoTracking()
+                    .Where(d => d.CalendarId == cal.Id && d.DeletedAtUtc >= cutoff)
+                    .Select(d => new { d.Uid, d.ResourceName })
+                    .Distinct()
+                    .ToListAsync(ct))
+                .Select(d => NameOf(d.Uid, d.ResourceName))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (gone.Count > 0)
             {
-                // A UID deleted and written again since is a change, not a removal.
-                var present = await db.Events.AsNoTracking()
-                    .Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null && goneUids.Contains(e.Uid))
-                    .Select(e => e.Uid)
-                    .ToListAsync(ct);
-                present.AddRange(await db.Tasks.AsNoTracking()
-                    .Where(t => t.CalendarId == cal.Id && goneUids.Contains(t.Uid))
-                    .Select(t => t.Uid)
-                    .ToListAsync(ct));
-                foreach (var uid in goneUids.Except(present, StringComparer.Ordinal))
-                {
-                    responses.Add(new XElement(D + "response",
-                        new XElement(D + "href", EventHref(cal.Id, uid)),
-                        new XElement(D + "status", "HTTP/1.1 404 Not Found")));
-                }
+                // A name deleted and written again since is a change, not a removal.
+                var uids = UidsOf(gone);
+                var present = (await db.Events.AsNoTracking()
+                        .Where(e => e.CalendarId == cal.Id && e.SeriesMasterId == null
+                            && (e.ResourceName == null ? uids.Contains(e.Uid) : gone.Contains(e.ResourceName)))
+                        .Select(e => new { e.Uid, e.ResourceName })
+                        .ToListAsync(ct))
+                    .Concat(await db.Tasks.AsNoTracking()
+                        .Where(t => t.CalendarId == cal.Id
+                            && (t.ResourceName == null ? uids.Contains(t.Uid) : gone.Contains(t.ResourceName)))
+                        .Select(t => new { t.Uid, t.ResourceName })
+                        .ToListAsync(ct))
+                    .Select(p => NameOf(p.Uid, p.ResourceName));
+                responses.AddRange(gone.Except(present, StringComparer.Ordinal)
+                    .Select(name => StatusResponse(ResourceHref(cal.Id, name), "404 Not Found")));
             }
         }
 
@@ -842,17 +896,71 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
 
     private static string CalendarHref(Guid id) => $"{HomeHref}{id:N}/";
 
-    private static string EventHref(Guid calendarId, string uid) =>
-        $"{CalendarHref(calendarId)}{Uri.EscapeDataString(uid)}.ics";
+    // ---------------------------------------------------------------- resource names
 
-    /// <summary>Maps an href from a multiget back to the event UID it names, or null.</summary>
-    private static string? UidFromHref(string href)
+    private const int MaxNameLength = 1000;
+
+    /// <summary>The name an event or task goes by: the one its client chose, else {UID}.ics.</summary>
+    private static string NameOf(string uid, string? resourceName) => resourceName ?? $"{uid}.ics";
+
+    private static string ResourceHref(Guid calendarId, string name) =>
+        $"{CalendarHref(calendarId)}{Uri.EscapeDataString(name)}";
+
+    /// <summary>What to store for a resource created under <paramref name="resource"/>: nothing when
+    /// that is the name its UID gives it anyway.</summary>
+    private static string? StoredName(string resource, string uid)
     {
-        var name = href.TrimEnd('/').Split('/').LastOrDefault();
-        return name is not null && name.EndsWith(".ics", StringComparison.OrdinalIgnoreCase)
-            ? SafeText.Clean(Uri.UnescapeDataString(name[..^4]))
-            : null;
+        var names = NamesOf(resource);
+        return names.Contains(NameOf(uid, null)) ? null : SafeText.Clean(names[0]);
     }
+
+    /// <summary>The names a path segment may stand for. The router has decoded it — all but an
+    /// escaped slash, which a UID may well contain.</summary>
+    private static List<string> NamesOf(string resource) =>
+        new[] { resource.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase), Uri.UnescapeDataString(resource) }.Distinct().ToList();
+
+    /// <summary>The UIDs resources of these names have if they were never given another.</summary>
+    private static List<string> UidsOf(IEnumerable<string> names) =>
+        names.Where(n => n.EndsWith(".ics", StringComparison.OrdinalIgnoreCase)).Select(n => n[..^4]).ToList();
+
+    private static IQueryable<DomainEvent> Named(IQueryable<DomainEvent> events, string resource)
+    {
+        var names = NamesOf(resource);
+        var uids = UidsOf(names);
+        return events.Where(e => e.ResourceName == null ? uids.Contains(e.Uid) : names.Contains(e.ResourceName));
+    }
+
+    private static IQueryable<TaskItem> Named(IQueryable<TaskItem> tasks, string resource)
+    {
+        var names = NamesOf(resource);
+        var uids = UidsOf(names);
+        return tasks.Where(t => t.ResourceName == null ? uids.Contains(t.Uid) : names.Contains(t.ResourceName));
+    }
+
+    private async Task<bool> UidTakenAsync(Guid calendarId, string uid, CancellationToken ct) =>
+        await db.Events.AnyAsync(e => e.CalendarId == calendarId && e.Uid == uid && e.SeriesMasterId == null, ct)
+        || await db.Tasks.AnyAsync(t => t.CalendarId == calendarId && t.Uid == uid, ct);
+
+    /// <summary>The resource name in an href from a multiget.</summary>
+    private static string NameFromHref(string href) =>
+        SafeText.Clean(Uri.UnescapeDataString(href.Trim().TrimEnd('/').Split('/')[^1]));
+
+    /// <summary>The signed-in user's address, when they signed in with one: the organizer of the
+    /// events they invited guests to.</summary>
+    private static string? OwnerEmail(ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.Name) is { } name && name.Contains('@') ? name : null;
+
+    private static XElement StatusResponse(string href, string status) =>
+        new(D + "response", new XElement(D + "href", href), new XElement(D + "status", $"HTTP/1.1 {status}"));
+
+    /// <summary>A refusal that names the rule it breaks (RFC 4791 §5.3.2.1).</summary>
+    private static IResult Precondition(int status, string condition) =>
+        XmlResult(
+            new XElement(D + "error",
+                new XAttribute(XNamespace.Xmlns + "d", D.NamespaceName),
+                new XAttribute(XNamespace.Xmlns + "c", C.NamespaceName),
+                new XElement(C + condition)),
+            status);
 
     /// <summary>
     /// The resource's ETag, from its last-modified time at microsecond precision — the finest
@@ -865,35 +973,45 @@ public sealed class CalDavHandler(AppDbContext db, TimeProvider timeProvider, Qu
     /// <summary>Largest calendar object a PUT may carry.</summary>
     private const int MaxResourceBytes = 1024 * 1024;
 
-    private static string Serialize(DomainEvent e)
+    private static string Serialize(DomainEvent e, string? owner)
     {
         var cal = new ICalCalendar { ProductId = "-//CalendarIT//EN" };
-        foreach (var ve in ICalEventMapper.ToICalEvents(e, e.Overrides, e.Calendar?.DefaultCategory))
+        foreach (var ve in ICalEventMapper.ToICalEvents(e, e.Overrides, e.Calendar?.DefaultCategory, owner))
         {
             cal.Events.Add(ve);
         }
-        return new CalendarSerializer().SerializeToString(cal)!;
+        return ICalText.Serialize(cal);
     }
 
-    private static XElement TaskDataResponse(Guid calendarId, TaskItem t) =>
-        new(D + "response",
-            new XElement(D + "href", EventHref(calendarId, t.Uid)),
-            new XElement(D + "propstat",
-                new XElement(D + "prop",
-                    new XElement(D + "getetag", ETagOf(t.UpdatedAt)),
-                    new XElement(D + "getcontenttype", CalendarContentType),
-                    new XElement(C + "calendar-data", TaskICalMapper.Serialize(t))),
-                new XElement(D + "status", "HTTP/1.1 200 OK")));
+    private XElement TaskDataResponse(Guid calendarId, TaskItem t) =>
+        DataResponse(ResourceHref(calendarId, NameOf(t.Uid, t.ResourceName)), t.UpdatedAt, () => TaskICalMapper.Serialize(t));
 
-    private XElement EventDataResponse(Guid calendarId, DomainEvent e) =>
-        new(D + "response",
-            new XElement(D + "href", EventHref(calendarId, e.Uid)),
+    private XElement EventDataResponse(Guid calendarId, DomainEvent e, string? owner) =>
+        DataResponse(ResourceHref(calendarId, NameOf(e.Uid, e.ResourceName)), e.UpdatedAt, () => Serialize(e, owner));
+
+    /// <summary>A resource with its data. One that can't be written is reported as failed under its
+    /// own href (RFC 4918 §13) and logged: it must not cost the client the rest of the calendar.</summary>
+    private XElement DataResponse(string href, DateTime updatedAt, Func<string> serialize)
+    {
+        string data;
+        try
+        {
+            data = serialize();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogError(ex, "A calendar entry couldn't be written as iCalendar: {Href}", href);
+            return StatusResponse(href, "500 Internal Server Error");
+        }
+        return new XElement(D + "response",
+            new XElement(D + "href", href),
             new XElement(D + "propstat",
                 new XElement(D + "prop",
-                    new XElement(D + "getetag", ETagOf(e.UpdatedAt)),
+                    new XElement(D + "getetag", ETagOf(updatedAt)),
                     new XElement(D + "getcontenttype", CalendarContentType),
-                    new XElement(C + "calendar-data", Serialize(e))),
+                    new XElement(C + "calendar-data", data)),
                 new XElement(D + "status", "HTTP/1.1 200 OK")));
+    }
 
     /// <summary>Depth header: 0 stays on the collection itself; anything else lists children.</summary>
     internal static int Depth(HttpContext ctx) => ctx.Request.Headers["Depth"].ToString() == "0" ? 0 : 1;

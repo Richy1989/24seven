@@ -91,10 +91,6 @@ public sealed class EmailConfirmations(
         {
             return false;
         }
-        if (user.EmailConfirmed)
-        {
-            return true; // a second click on the same link
-        }
         string token;
         try
         {
@@ -103,6 +99,14 @@ public sealed class EmailConfirmations(
         catch (FormatException)
         {
             return false;
+        }
+        if (user.EmailConfirmed)
+        {
+            // A second click on the same link — but only that: a made-up token gets the same answer
+            // as for an address nobody signed up with, or this would tell who has an account.
+            return await userManager.VerifyUserTokenAsync(
+                user, userManager.Options.Tokens.EmailConfirmationTokenProvider,
+                UserManager<ApplicationUser>.ConfirmEmailTokenPurpose, token);
         }
         var result = await userManager.ConfirmEmailAsync(user, token);
         if (result.Succeeded)

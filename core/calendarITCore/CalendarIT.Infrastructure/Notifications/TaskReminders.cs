@@ -127,6 +127,12 @@ public static class TaskReminders
             ? $"\"{task.Title}\" is due on {ReminderDispatchJob.FormatDate(task.DueUtc!.Value)}."
             : $"\"{task.Title}\" is due at {ReminderDispatchJob.FormatLocal(task.DueUtc!.Value, task.TimeZoneId, use24Hour)}.";
 
+    public static bool IsOpen(TaskItem task) => task.Status is TaskItemStatus.NeedsAction or TaskItemStatus.InProcess;
+
+    /// <summary>The browser notification for a task (loaded on <paramref name="reminder"/>).</summary>
+    public static PushMessage PushFor(TaskReminder reminder, DateTime key, bool use24Hour) =>
+        new($"Task: {reminder.Task!.Title}", Body(reminder.Task, use24Hour), Url: "/", Tag: $"{reminder.Id}:{key:O}");
+
     /// <summary>
     /// Sends the task reminders that came due in (windowStart, now] and logs each, one at a time,
     /// so a failure further on never sends the earlier ones twice. A reminder that can't be sent
@@ -167,19 +173,23 @@ public static class TaskReminders
             var ownerId = task.Calendar!.OwnerUserId;
             var (email, use24) = owners.GetValueOrDefault(ownerId, (null, true));
             var body = Body(task, use24);
+            DateTime? retryUntil = null;
             try
             {
                 if (reminder.Channel == ReminderChannel.WebPush)
                 {
                     if (push.IsConfigured && subsByOwner.GetValueOrDefault(ownerId) is { Count: > 0 } subs)
                     {
-                        var message = new PushMessage($"Task: {task.Title}", body, Url: "/", Tag: $"{reminder.Id}:{key:O}");
-                        foreach (var sub in subs)
+                        var message = PushFor(reminder, key, use24);
+                        var (outcome, _) = await ReminderDispatchJob.SendToAllAsync(push, subs, message, cancellationToken);
+                        foreach (var gone in outcome.Expired)
                         {
-                            if (await push.SendAsync(sub, message, cancellationToken) == PushSendResult.Expired)
-                            {
-                                db.PushSubscriptions.Remove(sub);
-                            }
+                            db.PushSubscriptions.Remove(gone);
+                            subs.Remove(gone);
+                        }
+                        if (outcome.Failed)
+                        {
+                            retryUntil = now + ReminderDispatchJob.RetryPushFor; // reached nobody: once more next run
                         }
                     }
                 }
@@ -198,7 +208,7 @@ public static class TaskReminders
                 sent.Remove((reminder.Id, key));
                 continue;
             }
-            db.NotificationLogs.Add(new NotificationLog { Id = Guid.NewGuid(), ReminderId = reminder.Id, OccurrenceStartUtc = key, SentAtUtc = now });
+            db.NotificationLogs.Add(new NotificationLog { Id = Guid.NewGuid(), ReminderId = reminder.Id, OccurrenceStartUtc = key, SentAtUtc = now, RetryUntilUtc = retryUntil });
             await db.SaveChangesAsync(cancellationToken);
             count++;
         }

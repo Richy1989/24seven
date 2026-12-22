@@ -73,4 +73,41 @@ public sealed class InvitationBuilderTests
         Assert.Contains("STATUS:CANCELLED", ics);
         Assert.Contains("mailto:removed@example.com", ics, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Guests_GetNothingPrivate()
+    {
+        var guest = new Attendee { Email = "guest@example.com" };
+        var evt = Event(guest);
+        evt.Category = new Category { Name = "Job interviews", Color = "#112233" };
+        evt.CategoryId = evt.Category.Id;
+        evt.Color = "#112233";
+        evt.Reminders = [new Reminder { MinutesBefore = 30, Channel = ReminderChannel.Email }];
+        evt.KeptICal = "X-PRIVATE:secret";
+        evt.OrganizerEmail = "boss@example.com";
+        foreach (var message in new[]
+                 {
+                     InvitationBuilder.BuildRequest(Organizer, evt, guest), InvitationBuilder.BuildCancel(Organizer, evt, guest),
+                     InvitationBuilder.BuildReply(Organizer, evt, AttendeeStatus.Accepted),
+                 })
+        {
+            var ics = CalendarPart(message);
+            Assert.Contains("SUMMARY:Planning session", ics);
+            foreach (var secret in new[] { "Job interviews", "CATEGORIES", "COLOR", "VALARM", "secret", "X-CALENDARIT" })
+            {
+                Assert.DoesNotContain(secret, ics);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheText_GivesTheTimeOnTheEventsOwnClock()
+    {
+        var guest = new Attendee { Email = "guest@example.com" };
+        var evt = Event(guest);
+        evt.TimeZoneId = "Europe/Vienna";
+        var text = ((MultipartAlternative)InvitationBuilder.BuildRequest(Organizer, evt, guest).Body!).OfType<TextPart>().First().Text;
+        Assert.Contains("Tuesday, 1 September 2026, 11:00 (Europe/Vienna)", text);
+        Assert.DoesNotContain("UTC", text);
+    }
 }

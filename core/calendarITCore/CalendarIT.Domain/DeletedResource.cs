@@ -14,6 +14,13 @@ public class DeletedResource
 
     public string Uid { get; set; } = string.Empty;
 
+    /// <summary>The CalDAV name it had; null = <c>{Uid}.ics</c>.</summary>
+    public string? ResourceName { get; set; }
+
+    /// <summary>Set when a received invitation was deleted: the version it had. The same version
+    /// arriving again doesn't bring it back; a newer one does.</summary>
+    public int? InvitationSequence { get; set; }
+
     /// <summary>What left: <see cref="DeletedResourceKinds.Event"/> (a series master or one-off) or
     /// <see cref="DeletedResourceKinds.Task"/>. Null on records written before the app sync API.</summary>
     public string? Kind { get; set; }

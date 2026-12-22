@@ -92,19 +92,36 @@ public sealed class InvitationInboxJob(
             .Or(SearchQuery.BodyContains("METHOD:REQUEST"))
             .Or(SearchQuery.BodyContains("METHOD:CANCEL"));
         var sameStore = account.ImapUidValidity == inbox.UidValidity;
-        if (sameStore && account.ImapLastUid is { } lastUid)
+        var seen = sameStore && account.ImapLastUid is { } lastUid ? (uint)lastUid : 0u;
+        if (seen > 0)
         {
             query = query.And(SearchQuery.Uids(
-                new UniqueIdRange(new UniqueId((uint)lastUid + 1), UniqueId.MaxValue)));
+                new UniqueIdRange(new UniqueId(seen + 1), UniqueId.MaxValue)));
+        }
+        else
+        {
+            // A mailbox read for the first time (or renumbered): only recent mail. Years of old
+            // invitations would otherwise land on the calendar at once.
+            query = query.And(SearchQuery.DeliveredAfter(timeProvider.GetUtcNow().UtcDateTime.Date - FirstScanReach));
         }
 
-        var uids = (await inbox.SearchAsync(query, cancellationToken))
-            .OrderBy(u => u.Id)
-            .ToList();
+        var uids = Unseen(await inbox.SearchAsync(query, cancellationToken), seen);
 
-        var highest = sameStore && account.ImapLastUid is { } start ? (uint)start : 0u;
+        // Where the first scan starts when it finds nothing: at the newest mail there is.
+        var highest = seen > 0 ? seen : inbox.UidNext is { Id: > 1 } next ? next.Id - 1 : 0u;
+        var sizes = uids.Count == 0
+            ? []
+            : (await inbox.FetchAsync(uids, MessageSummaryItems.UniqueId | MessageSummaryItems.Size, cancellationToken))
+                .ToDictionary(m => m.UniqueId.Id, m => m.Size ?? 0);
         foreach (var uid in uids)
         {
+            if (sizes.GetValueOrDefault(uid.Id) > MaxMessageBytes)
+            {
+                logger.LogInformation("Skipping message UID {Uid} for user {UserId}: larger than an invitation is", uid.Id, account.UserId);
+                highest = Math.Max(highest, uid.Id);
+                continue;
+            }
+
             // One unprocessable message must not stall the mailbox. Without this, the throw
             // escaped to Execute's per-account catch, the highwater never advanced, and that
             // same message was re-fetched and re-thrown on every scan — with everything behind
@@ -132,6 +149,22 @@ public sealed class InvitationInboxJob(
             account.ImapLastUid = highest;
         }
     }
+
+    /// <summary>How far back the first scan of a mailbox reads.</summary>
+    private static readonly TimeSpan FirstScanReach = TimeSpan.FromDays(30);
+
+    /// <summary>Messages larger than this aren't downloaded: an invitation is a few kilobytes, a
+    /// long description or a picture included.</summary>
+    private const uint MaxMessageBytes = 5 * 1024 * 1024;
+
+    /// <summary>
+    /// The messages after the last one seen, in order. The search asks for "last + 1 and up"
+    /// already, but IMAP reads such a range as "last + 1 to the newest, whichever way round"
+    /// (RFC 3501 §6.4.8): with nothing new it answers with the newest message — the one just
+    /// processed, on every scan.
+    /// </summary>
+    internal static List<UniqueId> Unseen(IEnumerable<UniqueId> found, uint seen) =>
+        found.Where(u => u.Id > seen).OrderBy(u => u.Id).ToList();
 
     /// <summary>Routes one message: a guest's RSVP (REPLY), or an invitation aimed at us
     /// (REQUEST/CANCEL) — whichever parser recognises it. Unrecognised messages are ignored, and

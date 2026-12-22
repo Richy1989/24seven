@@ -3,14 +3,16 @@ using CalendarIT.Application.Calendars;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Mail;
 using CalendarIT.Infrastructure.Persistence;
+using CalendarIT.Infrastructure.Sync;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace CalendarIT.Infrastructure.Calendars;
 
 /// <summary>EF Core-backed <see cref="IEventService"/>. All queries are scoped by owner.</summary>
 public sealed class EventService(
     AppDbContext db, TimeProvider timeProvider, IInvitationMailer mailer, IInternalInvitationDelivery delivery,
-    QuotaOptions? quotaOptions = null) : IEventService
+    QuotaOptions? quotaOptions = null, ILogger<EventService>? logger = null) : IEventService
 {
     private readonly QuotaOptions quotas = quotaOptions ?? QuotaOptions.Default;
 
@@ -29,7 +31,7 @@ public sealed class EventService(
 
         // Single (non-recurring) events — and edited occurrences, which are one-offs standing in
         // for an instant their series suppresses: filter by range in SQL.
-        var singles = db.Events.AsNoTracking().Include(e => e.Reminders).Include(e => e.Attendees).Include(e => e.Category).Include(e => e.Calendar!.DefaultCategory)
+        var singles = db.Events.AsNoTracking().Include(e => e.Reminders).Include(e => e.Attendees).Include(e => e.Category).Include(e => e.Calendar!.DefaultCategory).Include(e => e.SeriesMaster)
             .Where(e => e.Calendar!.OwnerUserId == userId && e.RRule == null);
         if (toUtc is not null)
         {
@@ -59,13 +61,13 @@ public sealed class EventService(
             var budget = MaxOccurrencesPerResponse;
             foreach (var m in masters)
             {
-                var end = m.EndUtc ?? m.StartUtc.AddHours(1);
+                var end = EventDates.EndOf(m);
                 var exDates = ExDates.Parse(m.ExDates);
                 var reminders = MapReminders(m.Reminders);
                 var attendees = MapAttendees(m.Attendees);
                 var occurrences = RecurrenceExpander
                     .Expand(m.StartUtc, end, m.TimeZoneId, m.RRule!, exDates,
-                        m.IsAllDay ? fromDay!.Value : fromUtc.Value, m.IsAllDay ? toDay!.Value : toUtc.Value, m.IsAllDay)
+                        m.IsAllDay ? fromDay!.Value : fromUtc.Value, m.IsAllDay ? toDay!.Value : toUtc.Value, m.IsAllDay, m.RDates)
                     .Take(Math.Min(MaxOccurrencesPerSeries, budget));
                 foreach (var occ in occurrences)
                 {
@@ -78,7 +80,8 @@ public sealed class EventService(
                         InvitationStatus: m.InvitationStatus?.ToString(), OrganizerEmail: m.OrganizerEmail,
                         RecurrenceId: new DateTimeOffset(occ.StartUtc, TimeSpan.Zero),
                         EffectiveCategoryId: EffectiveCategoryId(m),
-                        TimeZone: m.TimeZoneId));
+                        TimeZone: m.TimeZoneId,
+                        Version: SyncService.VersionOf(m.UpdatedAt)));
                 }
             }
         }
@@ -167,12 +170,12 @@ public sealed class EventService(
     // next 2 years, else the most recent occurrence in the past 5 years, else the series start.
     private static DateTime RepresentativeOccurrenceUtc(CalendarEvent e, DateTime now)
     {
-        var end = e.EndUtc ?? e.StartUtc.AddHours(1);
+        var end = EventDates.EndOf(e);
         var exDates = ExDates.Parse(e.ExDates);
 
         // Cheap: expansion is lazy, so this stops at the first hit.
         var upcoming = RecurrenceExpander
-            .Expand(e.StartUtc, end, e.TimeZoneId, e.RRule!, exDates, now, now.AddYears(2), e.IsAllDay)
+            .Expand(e.StartUtc, end, e.TimeZoneId, e.RRule!, exDates, now, now.AddYears(2), e.IsAllDay, e.RDates)
             .FirstOrDefault();
         if (upcoming.StartUtc != default)
         {
@@ -181,7 +184,7 @@ public sealed class EventService(
 
         // Finding the *last* one has to walk them all, hence the cap.
         var past = RecurrenceExpander
-            .Expand(e.StartUtc, end, e.TimeZoneId, e.RRule!, exDates, now.AddYears(-5), now, e.IsAllDay)
+            .Expand(e.StartUtc, end, e.TimeZoneId, e.RRule!, exDates, now.AddYears(-5), now, e.IsAllDay, e.RDates)
             .Take(MaxOccurrenceScan)
             .LastOrDefault();
         return past.StartUtc != default ? past.StartUtc : e.StartUtc;
@@ -189,7 +192,7 @@ public sealed class EventService(
 
     public async Task<EventDto?> GetByIdAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default)
     {
-        var entity = await db.Events.AsNoTracking().Include(e => e.Reminders).Include(e => e.Attendees).Include(e => e.Category).Include(e => e.Calendar!.DefaultCategory)
+        var entity = await db.Events.AsNoTracking().Include(e => e.Reminders).Include(e => e.Attendees).Include(e => e.Category).Include(e => e.Calendar!.DefaultCategory).Include(e => e.SeriesMaster)
             .AsSplitQuery()
             .Where(e => e.Id == eventId && e.Calendar!.OwnerUserId == userId)
             .SingleOrDefaultAsync(cancellationToken);
@@ -219,10 +222,13 @@ public sealed class EventService(
         await db.SaveChangesAsync(cancellationToken);
         await LoadDisplayAsync(entity, cancellationToken);
 
-        // Invite the guests (no-op without a configured mail account; failures only log).
-        await mailer.SendRequestAsync(userId, entity, [.. entity.Attendees], cancellationToken);
-        // Guests who are local users get the event straight on their own calendar.
-        await delivery.SyncAsync(entity, userId, [], cancellationToken);
+        // Invite the guests (no-op without a configured mail account); those who are local users
+        // get the event straight on their own calendar.
+        await NotifyAsync(entity, async () =>
+        {
+            await mailer.SendRequestAsync(userId, entity, [.. entity.Attendees], cancellationToken);
+            await delivery.SyncAsync(entity, userId, [], cancellationToken);
+        });
         return ToDto(entity);
     }
 
@@ -245,7 +251,9 @@ public sealed class EventService(
         }
 
         await EnsureWritableAsync(entity.CalendarId, cancellationToken);
+        EnsureCurrent(entity, request);
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var before = SharedContent(entity);
 
         // A provided CalendarId moves the event; null leaves it where it is. Only calendars
         // the user owns are accepted — anything else keeps the current one.
@@ -256,13 +264,17 @@ public sealed class EventService(
                 c => c.Id == target && c.OwnerUserId == userId, cancellationToken);
             if (owned)
             {
+                await EnsureUidFreeAsync(target, entity.Uid, cancellationToken);
                 entity.CalendarId = target;
             }
         }
 
         var recurrenceMoved = Apply(entity, request, now);
         entity.CategoryId = await ResolveCategoryIdAsync(userId, request.CategoryId, fallback: entity.CategoryId, cancellationToken);
-        ReplaceReminders(entity, request.Reminders);
+        if (request.Reminders is not null)
+        {
+            ReplaceReminders(entity, request.Reminders);
+        }
 
         // Edited occurrences follow their series: into its new calendar, and out when the series
         // moved or stopped repeating — their original instants no longer exist.
@@ -283,6 +295,7 @@ public sealed class EventService(
         // otherwise merge in place — retained guests keep their row (and status), guests
         // no longer listed are removed, new ones are added.
         var removed = new List<Attendee>();
+        var added = new List<Attendee>();
         if (request.Attendees is not null)
         {
             var next = MapAttendees(request.Attendees, entity.Attendees);
@@ -293,15 +306,19 @@ public sealed class EventService(
                 removed.Add(new Attendee { Email = old.Email, Name = old.Name, Status = old.Status });
                 entity.Attendees.Remove(old);
             }
-            foreach (var added in next
+            foreach (var guest in next
                          .Where(n => !entity.Attendees.Any(a => a.Email.Equals(n.Email, StringComparison.OrdinalIgnoreCase)))
                          .ToList())
             {
-                db.Entry(added).State = EntityState.Added; // see ReplaceReminders
-                AddOnce(entity.Attendees, added);
+                db.Entry(guest).State = EntityState.Added; // see ReplaceReminders
+                AddOnce(entity.Attendees, guest);
+                added.Add(guest);
             }
         }
-        if (entity.Attendees.Count > 0 || removed.Count > 0)
+        // Guests hear about what they can see. A new reminder or category is the owner's own
+        // business; a new guest is the new guest's.
+        var changed = SharedContent(entity) != before;
+        if (removed.Count > 0 || added.Count > 0 || (changed && entity.Attendees.Count > 0))
         {
             entity.Sequence++; // guests' calendars use SEQUENCE to spot the newer version
         }
@@ -309,11 +326,17 @@ public sealed class EventService(
         await db.SaveChangesAsync(cancellationToken);
         await LoadDisplayAsync(entity, cancellationToken);
 
-        // Everyone still invited gets the updated event; the removed get a cancellation.
-        await mailer.SendRequestAsync(userId, entity, [.. entity.Attendees], cancellationToken);
-        await mailer.SendCancelAsync(userId, entity, removed, cancellationToken);
-        // Mirror the change onto local guests' calendars (new copies, edits, and withdrawals).
-        await delivery.SyncAsync(entity, userId, removed, cancellationToken);
+        if (changed || added.Count > 0 || removed.Count > 0)
+        {
+            await NotifyAsync(entity, async () =>
+            {
+                // Everyone still invited gets the updated event; the removed get a cancellation.
+                await mailer.SendRequestAsync(userId, entity, changed ? [.. entity.Attendees] : added, cancellationToken);
+                await mailer.SendCancelAsync(userId, entity, removed, cancellationToken);
+                // Mirror the change onto local guests' calendars (new copies, edits, and withdrawals).
+                await delivery.SyncAsync(entity, userId, removed, cancellationToken);
+            });
+        }
         return ToDto(entity);
     }
 
@@ -339,8 +362,12 @@ public sealed class EventService(
         {
             throw new InvalidInputException("The end can't be before the start.");
         }
+        EventDates.Ensure(request.Start.UtcDateTime, request.End?.UtcDateTime);
+        EnsureCurrent(master, request);
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var before = SharedContent(master);
+        var isNew = row is null;
         if (row is null)
         {
             // Every edited occurrence is a row of its own, and a series has no end of occurrences.
@@ -359,6 +386,7 @@ public sealed class EventService(
             master.ExDates = ExDates.Format(suppressed.Order());
         }
 
+        row.KeptICal = StillFitting(row, request);
         row.Title = request.Title.Trim();
         row.Description = request.Description;
         row.Location = request.Location;
@@ -369,9 +397,16 @@ public sealed class EventService(
         row.CategoryId = await ResolveCategoryIdAsync(userId, request.CategoryId, fallback: row.CategoryId ?? master.CategoryId, cancellationToken);
         row.UpdatedAt = now;
         SeriesWriter.InheritFromMaster(row, master);
-        ReplaceReminders(row, request.Reminders);
+        if (request.Reminders is not null)
+        {
+            ReplaceReminders(row, request.Reminders);
+        }
+        else if (isNew)
+        {
+            ReplaceReminders(row, [.. master.Reminders.Select(r => new ReminderInput { MinutesBefore = r.MinutesBefore, Channel = r.Channel.ToString() })]);
+        }
 
-        await TouchSeriesAsync(userId, master, now, cancellationToken);
+        await TouchSeriesAsync(userId, master, before, now, cancellationToken);
         await LoadDisplayAsync(row, cancellationToken);
         return ToDto(row);
     }
@@ -388,6 +423,7 @@ public sealed class EventService(
         }
         await EnsureWritableAsync(master.CalendarId, cancellationToken);
 
+        var before = SharedContent(master);
         var rid = ExDates.TruncateToSeconds(occurrence.UtcDateTime);
         foreach (var o in master.Overrides.Where(o => o.RecurrenceIdUtc is { } r && ExDates.TruncateToSeconds(r) == rid).ToList())
         {
@@ -398,7 +434,7 @@ public sealed class EventService(
         suppressed.Remove(rid);
         master.ExDates = suppressed.Count == 0 ? null : ExDates.Format(suppressed.Order());
 
-        await TouchSeriesAsync(userId, master, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        await TouchSeriesAsync(userId, master, before, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         return true;
     }
 
@@ -446,7 +482,7 @@ public sealed class EventService(
 
         // Tell the organizer, even if the status was already set (they may have missed the first
         // reply). A missing mail account / send failure is logged, not fatal — the local RSVP stands.
-        await mailer.SendReplyAsync(userId, entity, parsed, cancellationToken);
+        await NotifyAsync(entity, () => mailer.SendReplyAsync(userId, entity, parsed, cancellationToken));
         return ToDto(entity);
     }
 
@@ -468,10 +504,11 @@ public sealed class EventService(
         if (entity.SeriesMasterId is { } masterId)
         {
             var series = await SeriesQuery().SingleAsync(e => e.Id == masterId, cancellationToken);
+            var before = SharedContent(series);
             var row = series.Overrides.Single(o => o.Id == entity.Id);
             series.Overrides.Remove(row);
             db.Events.Remove(row);
-            await TouchSeriesAsync(userId, series, now, cancellationToken);
+            await TouchSeriesAsync(userId, series, before, now, cancellationToken);
             return true;
         }
 
@@ -479,6 +516,7 @@ public sealed class EventService(
         // along with its edited version, if it has one.
         if (occurrence is not null && entity.RRule is not null)
         {
+            var before = SharedContent(entity);
             var rid = ExDates.TruncateToSeconds(occurrence.Value.UtcDateTime);
             foreach (var o in entity.Overrides.Where(o => o.RecurrenceIdUtc is { } r && ExDates.TruncateToSeconds(r) == rid).ToList())
             {
@@ -488,7 +526,7 @@ public sealed class EventService(
             var exDates = ExDates.Parse(entity.ExDates);
             exDates.Add(rid);
             entity.ExDates = ExDates.Format(exDates.Order());
-            await TouchSeriesAsync(userId, entity, now, cancellationToken);
+            await TouchSeriesAsync(userId, entity, before, now, cancellationToken);
             return true;
         }
 
@@ -496,9 +534,12 @@ public sealed class EventService(
         entity.Sequence++; // the cancellation must outrank the last invite
         db.Events.Remove(entity); // its overrides go with it (cascade)
         await db.SaveChangesAsync(cancellationToken);
-        await mailer.SendCancelAsync(userId, entity, invited, cancellationToken);
-        // Withdraw the event from local guests' calendars too.
-        await delivery.RemoveAsync(entity, invited, userId, cancellationToken);
+        await NotifyAsync(entity, async () =>
+        {
+            await mailer.SendCancelAsync(userId, entity, invited, cancellationToken);
+            // Withdraw the event from local guests' calendars too.
+            await delivery.RemoveAsync(entity, invited, userId, cancellationToken);
+        });
         return true;
     }
 
@@ -521,6 +562,7 @@ public sealed class EventService(
             return await UpdateAsync(userId, seriesId, request, cancellationToken);
         }
 
+        EnsureCurrent(master, request);
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var masterRule = master.RRule!;
         await Quotas.EnsureEventsAsync(db, quotas, userId, 1, cancellationToken);
@@ -531,6 +573,7 @@ public sealed class EventService(
             CalendarId = master.CalendarId,
             Uid = $"{Guid.NewGuid():N}@calendarit",
             Color = master.Color,
+            KeptICal = StillFitting(master, request),
             TimeZoneId = master.TimeZoneId, // a request naming no zone keeps the series' own
             CreatedAt = now,
         };
@@ -572,7 +615,9 @@ public sealed class EventService(
         if (unmoved && next.RRule is not null)
         {
             next.ExDates = ExDates.Format(exDates.Where(d => d >= rid).Order());
+            next.RDates = ExDates.Format(ExDates.Parse(master.RDates).Where(d => d > rid).Order()) is { Length: > 0 } extra ? extra : null;
         }
+        master.RDates = ExDates.Format(ExDates.Parse(master.RDates).Where(d => d < rid).Order()) is { Length: > 0 } left ? left : null;
         foreach (var o in master.Overrides.Where(o => o.RecurrenceIdUtc >= rid).ToList())
         {
             master.Overrides.Remove(o);
@@ -598,10 +643,13 @@ public sealed class EventService(
         await LoadDisplayAsync(next, cancellationToken);
 
         // Guests get the shortened series as an update, and the new one as an invitation.
-        await mailer.SendRequestAsync(userId, master, [.. master.Attendees], cancellationToken);
-        await delivery.SyncAsync(master, userId, [], cancellationToken);
-        await mailer.SendRequestAsync(userId, next, [.. next.Attendees], cancellationToken);
-        await delivery.SyncAsync(next, userId, [], cancellationToken);
+        await NotifyAsync(next, async () =>
+        {
+            await mailer.SendRequestAsync(userId, master, [.. master.Attendees], cancellationToken);
+            await delivery.SyncAsync(master, userId, [], cancellationToken);
+            await mailer.SendRequestAsync(userId, next, [.. next.Attendees], cancellationToken);
+            await delivery.SyncAsync(next, userId, [], cancellationToken);
+        });
         return ToDto(next);
     }
 
@@ -620,6 +668,8 @@ public sealed class EventService(
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
+        var before = SharedContent(master);
+        master.RDates = ExDates.Format(ExDates.Parse(master.RDates).Where(d => d < rid).Order()) is { Length: > 0 } left ? left : null;
         master.RRule = RecurrenceRules.WithEnd(master.RRule!, until: UntilBefore(rid, master.IsAllDay));
         master.ExDates = ExDates.Format(ExDates.Parse(master.ExDates).Where(d => d < rid).Order());
         foreach (var o in master.Overrides.Where(o => o.RecurrenceIdUtc >= rid).ToList())
@@ -627,7 +677,7 @@ public sealed class EventService(
             master.Overrides.Remove(o);
             db.Events.Remove(o);
         }
-        await TouchSeriesAsync(userId, master, now, cancellationToken);
+        await TouchSeriesAsync(userId, master, before, now, cancellationToken);
         return true;
     }
 
@@ -670,10 +720,10 @@ public sealed class EventService(
         {
             return true;
         }
-        var end = master.EndUtc ?? master.StartUtc.AddHours(1);
+        var end = EventDates.EndOf(master);
         return RecurrenceExpander
             .Expand(master.StartUtc, end, master.TimeZoneId, master.RRule!, ExDates.Parse(master.ExDates),
-                master.StartUtc, rid, master.IsAllDay)
+                master.StartUtc, rid, master.IsAllDay, master.RDates)
             .Any(o => o.StartUtc < rid);
     }
 
@@ -681,7 +731,7 @@ public sealed class EventService(
     /// included, since COUNT counts them too (RFC 5545 §3.8.5.3).</summary>
     private static int GeneratedBefore(CalendarEvent master, DateTime rid)
     {
-        var end = master.EndUtc ?? master.StartUtc.AddHours(1);
+        var end = EventDates.EndOf(master);
         return RecurrenceExpander
             .Expand(master.StartUtc, end, master.TimeZoneId, master.RRule!, new HashSet<DateTime>(),
                 master.StartUtc, rid, master.IsAllDay)
@@ -708,10 +758,10 @@ public sealed class EventService(
     /// <summary>Whether <paramref name="rid"/> is an occurrence the series currently shows.</summary>
     private static bool IsLiveOccurrence(CalendarEvent master, DateTime rid)
     {
-        var end = master.EndUtc ?? master.StartUtc.AddHours(1);
+        var end = EventDates.EndOf(master);
         return RecurrenceExpander
             .Expand(master.StartUtc, end, master.TimeZoneId, master.RRule!, ExDates.Parse(master.ExDates),
-                rid.AddSeconds(-1), rid.AddSeconds(1), master.IsAllDay)
+                rid.AddSeconds(-1), rid.AddSeconds(1), master.IsAllDay, master.RDates)
             .Any(o => ExDates.TruncateToSeconds(o.StartUtc) == rid);
     }
 
@@ -720,16 +770,117 @@ public sealed class EventService(
     /// series' modification time moves (a CalDAV client sees a new ETag on the one resource that
     /// carries every occurrence), guests get the updated series, and local guests' copies follow.
     /// </summary>
-    private async Task TouchSeriesAsync(Guid userId, CalendarEvent master, DateTime now, CancellationToken cancellationToken)
+    /// <param name="before">The series' <see cref="SharedContent"/> before the change: guests hear
+    /// only of a change they can see.</param>
+    private async Task TouchSeriesAsync(
+        Guid userId, CalendarEvent master, string before, DateTime now, CancellationToken cancellationToken)
     {
         master.UpdatedAt = now;
-        if (master.Attendees.Count > 0)
+        var tellGuests = master.Attendees.Count > 0 && SharedContent(master) != before;
+        if (tellGuests)
         {
             master.Sequence++;
         }
         await db.SaveChangesAsync(cancellationToken);
-        await mailer.SendRequestAsync(userId, master, [.. master.Attendees], cancellationToken);
-        await delivery.SyncAsync(master, userId, [], cancellationToken);
+        if (tellGuests)
+        {
+            await NotifyAsync(master, async () =>
+            {
+                await mailer.SendRequestAsync(userId, master, [.. master.Attendees], cancellationToken);
+                await delivery.SyncAsync(master, userId, [], cancellationToken);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Tells the guests about a change that is already saved. Whatever goes wrong here — a guest's
+    /// odd data, a full outbox — must not make the save look failed: the user would do it again.
+    /// </summary>
+    private async Task NotifyAsync(CalendarEvent evt, Func<Task> notify)
+    {
+        try
+        {
+            await notify();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogError(ex, "Event {EventId} was saved, but its guests couldn't all be told", evt.Id);
+            foreach (var entry in db.ChangeTracker.Entries().ToList())
+            {
+                // Half-done writes must not ride along with the next save on this context.
+                switch (entry.State)
+                {
+                    case EntityState.Added:
+                        entry.State = EntityState.Detached;
+                        break;
+                    case EntityState.Modified or EntityState.Deleted:
+                        entry.CurrentValues.SetValues(entry.OriginalValues);
+                        entry.State = EntityState.Unchanged;
+                        break;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The part of a series its guests have too, as text to compare: an update that leaves it as it
+    /// was (a reminder, a category, another calendar) is nobody else's news. An occurrence edited
+    /// into what it already was — only its reminder differs — doesn't count as edited.
+    /// </summary>
+    private static string SharedContent(CalendarEvent master)
+    {
+        static string Of(CalendarEvent e) => string.Join('\u001f',
+            e.Title, e.Description, e.Location, e.StartUtc.Ticks, e.EndUtc?.Ticks, e.IsAllDay, TimeZones.Normalize(e.TimeZoneId));
+
+        var length = master.EndUtc - master.StartUtc;
+        var overridden = new HashSet<DateTime>();
+        var edited = new List<string>();
+        foreach (var o in master.Overrides.Where(o => o.RecurrenceIdUtc is not null).OrderBy(o => o.RecurrenceIdUtc))
+        {
+            var rid = ExDates.TruncateToSeconds(o.RecurrenceIdUtc!.Value);
+            overridden.Add(rid);
+            var plain = new CalendarEvent
+            {
+                Title = master.Title, Description = master.Description, Location = master.Location,
+                StartUtc = rid, EndUtc = length is { } l ? EventDates.Add(rid, l) : null,
+                IsAllDay = master.IsAllDay, TimeZoneId = master.TimeZoneId,
+            };
+            if (Of(o) != Of(plain))
+            {
+                edited.Add($"{rid.Ticks}\u001f{Of(o)}");
+            }
+        }
+        var deleted = ExDates.Parse(master.ExDates).Where(d => !overridden.Contains(d)).Order().Select(d => d.Ticks);
+        return string.Join('\u001e',
+            [Of(master), master.RRule, string.Join(',', deleted), master.RDates, .. edited]);
+    }
+
+    /// <summary>Refuses a change made on a version of the series that has moved on since (a tab
+    /// left open while the phone changed it). Clients that send no version aren't checked.</summary>
+    private static void EnsureCurrent(CalendarEvent series, SaveEventRequest request) =>
+        StaleVersionException.ThrowIfStale(request.BaseVersion, SyncService.VersionOf(series.UpdatedAt));
+
+    /// <summary>A UID is unique per calendar (events and tasks together): moving a second one in
+    /// is refused rather than failing in the database.</summary>
+    private async Task EnsureUidFreeAsync(Guid calendarId, string uid, CancellationToken cancellationToken)
+    {
+        if (await db.Events.AnyAsync(e => e.CalendarId == calendarId && e.Uid == uid && e.SeriesMasterId == null, cancellationToken)
+            || await db.Tasks.AnyAsync(t => t.CalendarId == calendarId && t.Uid == uid, cancellationToken))
+        {
+            throw new InvalidInputException("That calendar already has a copy of this appointment.");
+        }
+    }
+
+    /// <summary>The kept iCalendar lines (<see cref="CalendarEvent.KeptICal"/>) that still hold after
+    /// the edit: a map position belongs to the old place, an HTML copy to the old description.</summary>
+    private static string? StillFitting(CalendarEvent e, SaveEventRequest request)
+    {
+        var moved = (e.Location ?? "") != (request.Location ?? "");
+        var redescribed = (e.Description ?? "") != (request.Description ?? "");
+        return !moved && !redescribed
+            ? e.KeptICal
+            : ICalText.Without(e.KeptICal, (name, _) =>
+                (moved && name is "GEO" or "X-APPLE-STRUCTURED-LOCATION") || (redescribed && name is "X-ALT-DESC"));
     }
 
     /// <summary>
@@ -776,6 +927,7 @@ public sealed class EventService(
         {
             throw new InvalidInputException("The end can't be before the start.");
         }
+        EventDates.Ensure(request.Start.UtcDateTime, request.End?.UtcDateTime);
         // The zone belongs to the event, not to whoever edits it: a save that names none keeps
         // the one it has. (A zone id we can't resolve is dropped rather than stored: it would
         // otherwise throw out of every later expansion, i.e. one bad save breaks the whole
@@ -791,6 +943,7 @@ public sealed class EventService(
             // Compared as zones, not strings: an id stored in another spelling is the same zone.
             || (!request.AllDay && TimeZones.Normalize(zone) != TimeZones.Normalize(entity.TimeZoneId));
 
+        entity.KeptICal = StillFitting(entity, request);
         entity.Title = request.Title.Trim();
         entity.Description = request.Description;
         entity.Location = request.Location;
@@ -802,6 +955,7 @@ public sealed class EventService(
         if (recurrenceMoved)
         {
             entity.ExDates = null; // the old exclusions no longer refer to real occurrences
+            entity.RDates = null;  // nor do the extra dates belong to the new rhythm
         }
         entity.UpdatedAt = now;
         return recurrenceMoved;
@@ -837,7 +991,9 @@ public sealed class EventService(
             SeriesMasterId: e.SeriesMasterId,
             RecurrenceId: e.RecurrenceIdUtc is { } rid ? new DateTimeOffset(DateTime.SpecifyKind(rid, DateTimeKind.Utc)) : null,
             EffectiveCategoryId: EffectiveCategoryId(e),
-            TimeZone: e.TimeZoneId);
+            TimeZone: e.TimeZoneId,
+            // An edited occurrence is part of its series: any change to it moves the series' version.
+            Version: SyncService.VersionOf((e.SeriesMaster ?? e).UpdatedAt));
 
     private static IReadOnlyList<AttendeeDto> MapAttendees(IEnumerable<Attendee> attendees) =>
         attendees

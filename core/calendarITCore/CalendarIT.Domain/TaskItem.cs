@@ -62,6 +62,12 @@ public class TaskItem
     /// <summary>Bumped on every change: the guests/phones' SEQUENCE.</summary>
     public int Sequence { get; set; }
 
+    /// <summary>iCalendar lines the app has no field for; see <see cref="CalendarEvent.KeptICal"/>.</summary>
+    public string? KeptICal { get; set; }
+
+    /// <summary>The CalDAV resource name; see <see cref="CalendarEvent.ResourceName"/>.</summary>
+    public string? ResourceName { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

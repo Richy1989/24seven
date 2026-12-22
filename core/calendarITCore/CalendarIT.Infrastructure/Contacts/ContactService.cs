@@ -4,6 +4,7 @@ using CalendarIT.Application.Contacts;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
 using CalendarIT.Infrastructure.Persistence;
+using CalendarIT.Infrastructure.Sync;
 using Microsoft.EntityFrameworkCore;
 
 namespace CalendarIT.Infrastructure.Contacts;
@@ -31,7 +32,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         var books = await db.AddressBooks.AsNoTracking()
             .Where(b => b.OwnerUserId == userId)
             .OrderBy(b => b.CreatedAt)
-            .Select(b => new { Book = b, Count = b.Contacts.Count })
+            .Select(b => new { Book = b, Count = b.Contacts.Count(c => !c.IsGroup) })
             .ToListAsync(cancellationToken);
         return books.Select(b => ToDto(b.Book, b.Count)).ToList();
     }
@@ -55,7 +56,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         book.Color = CheckColor(request.Color);
         book.UpdatedAt = Now();
         await db.SaveChangesAsync(cancellationToken);
-        return ToDto(book, await db.Contacts.CountAsync(c => c.AddressBookId == book.Id, cancellationToken));
+        return ToDto(book, await db.Contacts.CountAsync(c => c.AddressBookId == book.Id && !c.IsGroup, cancellationToken));
     }
 
     public async Task<bool> DeleteAddressBookAsync(Guid userId, Guid addressBookId, CancellationToken cancellationToken = default)
@@ -109,7 +110,8 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
 
     public async Task<IReadOnlyList<ContactSummaryDto>> ListAsync(Guid userId, Guid? addressBookId, CancellationToken cancellationToken = default)
     {
-        var query = db.Contacts.AsNoTracking().Where(c => c.AddressBook!.OwnerUserId == userId);
+        // Groups (a phone's "Family") are kept for the clients that made them, but are nobody.
+        var query = db.Contacts.AsNoTracking().Where(c => c.AddressBook!.OwnerUserId == userId && !c.IsGroup);
         if (addressBookId is { } bookId)
         {
             query = query.Where(c => c.AddressBookId == bookId);
@@ -153,6 +155,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         ContactCard.Apply(card, Wanted(request));
         Store(contact, card, now);
         db.Contacts.Add(contact);
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(contact);
     }
@@ -164,6 +167,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         {
             return null;
         }
+        StaleVersionException.ThrowIfStale(request.BaseVersion, SyncService.VersionOf(contact.UpdatedAt));
         var moved = await MoveAsync(userId, contact, request.AddressBookId, cancellationToken);
         var card = Parse(contact);
         ContactCard.Apply(card, Wanted(request));
@@ -173,6 +177,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         {
             contact.UpdatedAt = now; // a move is a change to sync, even with the card as it was
         }
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(contact);
     }
@@ -206,6 +211,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         };
         ContactRows.Store(contact, card, now, stampRevision: false);
         db.Contacts.Add(contact);
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(contact);
     }
@@ -227,6 +233,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         {
             contact.UpdatedAt = now;
         }
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(contact);
     }
@@ -303,6 +310,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         var card = Parse(contact);
         ContactCard.SetPhoto(card, new ContactPhoto(data, contentType));
         Store(contact, card, Now());
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(contact);
     }
@@ -317,6 +325,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         var card = Parse(contact);
         ContactCard.SetPhoto(card, null);
         Store(contact, card, Now());
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return ToDto(contact);
     }
@@ -446,8 +455,26 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
                 skipped++; // the same UID twice in the file: the later card wins
             }
         }
+        await Quotas.EnsureContactStorageAsync(db, quotas, userId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return new ContactImportResult(imported, updated, skipped, photosDropped);
+    }
+
+    public async Task<(int Added, int Skipped)> RestoreAsync(
+        Guid userId, byte[] file, Guid addressBookId, CancellationToken cancellationToken = default)
+    {
+        // A card that is there already stays as it is: an import would bring back its old content.
+        var cards = VCardReader.Parse(VCardReader.Decode(file), MaxImportCards);
+        var known = (await db.Contacts.Where(c => c.AddressBookId == addressBookId).Select(c => c.Uid).ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+        var missing = cards.Where(c => c.Uid is null || !known.Contains(c.Uid)).ToList();
+        if (missing.Count == 0)
+        {
+            return (0, cards.Count);
+        }
+        var result = await ImportAsync(
+            userId, Encoding.UTF8.GetBytes(string.Concat(missing.Select(VCardWriter.Write))), addressBookId, null, cancellationToken);
+        return (result.Imported, cards.Count - result.Imported);
     }
 
     // --- Shared ------------------------------------------------------------------------------
@@ -498,6 +525,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
             AddressBookId = contact.AddressBookId,
             HasPhoto = contact.HasPhoto,
             UpdatedAt = Utc(contact.UpdatedAt),
+            Version = SyncService.VersionOf(contact.UpdatedAt),
             FullName = fields.FullName ?? contact.FullName,
             Prefix = fields.Prefix, GivenName = fields.GivenName, MiddleName = fields.MiddleName, FamilyName = fields.FamilyName,
             Suffix = fields.Suffix, Nickname = fields.Nickname, Organization = fields.Organization, Department = fields.Department,
@@ -534,17 +562,43 @@ public static class DefaultAddressBook
 {
     public const string Name = "Contacts";
 
+    /// <summary>Made once however many requests ask at the same time, as the first calendar is
+    /// (<see cref="DefaultCalendar"/>).</summary>
     public static async Task<AddressBook> GetOrCreateAsync(AppDbContext db, TimeProvider timeProvider, Guid userId, CancellationToken cancellationToken = default)
     {
-        var book = await db.AddressBooks.Where(b => b.OwnerUserId == userId).OrderBy(b => b.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        if (book is not null)
+        if (await FirstAsync(db, userId, cancellationToken) is { } first)
         {
+            return first;
+        }
+        await DefaultCalendar.Creating.WaitAsync(cancellationToken);
+        try
+        {
+            return await FirstAsync(db, userId, cancellationToken) ?? await CreateAsync(db, timeProvider, userId, cancellationToken);
+        }
+        finally
+        {
+            DefaultCalendar.Creating.Release();
+        }
+    }
+
+    private static Task<AddressBook?> FirstAsync(AppDbContext db, Guid userId, CancellationToken cancellationToken) =>
+        db.AddressBooks.Where(b => b.OwnerUserId == userId).OrderBy(b => b.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+
+    private static async Task<AddressBook> CreateAsync(AppDbContext db, TimeProvider timeProvider, Guid userId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var book = new AddressBook { Id = DefaultCalendar.IdFor(userId), OwnerUserId = userId, Name = Name, CreatedAt = now, UpdatedAt = now };
+        db.AddressBooks.Add(book);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
             return book;
         }
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        book = new AddressBook { Id = Guid.NewGuid(), OwnerUserId = userId, Name = Name, CreatedAt = now, UpdatedAt = now };
-        db.AddressBooks.Add(book);
-        await db.SaveChangesAsync(cancellationToken);
-        return book;
+        catch (DbUpdateException ex)
+        {
+            db.Entry(book).State = EntityState.Detached;
+            return await FirstAsync(db, userId, cancellationToken)
+                ?? throw new InvalidOperationException("The default address book could not be created.", ex);
+        }
     }
 }

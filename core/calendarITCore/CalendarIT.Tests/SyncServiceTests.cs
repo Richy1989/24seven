@@ -42,7 +42,7 @@ public sealed class SyncServiceTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         _db.Users.Add(new ApplicationUser { Id = _userId, UserName = "sync@test", NormalizedUserName = "SYNC@TEST" });
         _db.Users.Add(new ApplicationUser { Id = _otherUserId, UserName = "other@test", NormalizedUserName = "OTHER@TEST" });
@@ -209,15 +209,43 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ACreate_TakesTheClientsId_AndSentAgain_IsAConflict()
+    public async Task ACreate_TakesTheClientsId_AndSentAgain_GetsTheSameAnswer()
     {
         var id = Guid.NewGuid();
         var op = Op(SyncOps.EventCreate, id, Event("From the phone"));
 
         Assert.Equal(SyncOpStatus.Ok, (await PushOne(op)).Status);
         Assert.Equal("From the phone", (await _events.GetByIdAsync(_userId, id))!.Title);
-        Assert.Equal(SyncOpStatus.Conflict, (await PushOne(op)).Status);
+        Assert.Equal(SyncOpStatus.Ok, (await PushOne(op)).Status); // the first answer got lost
         Assert.Single(_db.Events.AsNoTracking());
+        // Another change that would create the same thing is not a repeat.
+        var clash = Op(SyncOps.EventCreate, id, Event("Something else"));
+        Assert.Equal(SyncOpStatus.Conflict, (await PushOne(clash)).Status);
+    }
+
+    [Fact]
+    public async Task AChangeSentAgain_AfterALostAnswer_IsNoConflictWithItself()
+    {
+        var created = await _events.CreateAsync(_userId, Event("Original"));
+        var update = Op(SyncOps.EventUpdate, created.Id, Event("From the phone"), baseVersion: await VersionOf(created.Id));
+        var next = Op(SyncOps.EventUpdate, created.Id, Event("And again"), baseVersion: update.BaseVersion);
+        _clock.Now = _clock.Now.AddMinutes(1);
+        var first = await PushOne(update);
+        _clock.Now = _clock.Now.AddMinutes(1);
+
+        // The app never heard: it sends the first once more, with one queued since.
+        var response = await _sync.PushAsync(_userId, new SyncPushRequest { Ops = [update, next] });
+
+        Assert.Equal([SyncOpStatus.Ok, SyncOpStatus.Ok], response.Results.Select(r => r.Status));
+        Assert.Equal(first.Versions, response.Results[0].Versions);
+        Assert.Equal("And again", _db.Events.AsNoTracking().Single().Title);
+
+        // Someone else's change since then is still seen.
+        await _events.UpdateAsync(_userId, created.Id, Event("On the web"));
+        var late = Op(SyncOps.EventUpdate, created.Id, Event("Late"), baseVersion: update.BaseVersion);
+        response = await _sync.PushAsync(_userId, new SyncPushRequest { Ops = [update, late] });
+        Assert.Equal([SyncOpStatus.Ok, SyncOpStatus.Conflict], response.Results.Select(r => r.Status));
+        Assert.Equal("On the web", _db.Events.AsNoTracking().Single().Title);
     }
 
     [Fact]

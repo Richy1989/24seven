@@ -37,7 +37,7 @@ public sealed class OutboxTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db = new AppDbContext(TestDb.Options(_connection));
         _db.Database.EnsureCreated();
         foreach (var (id, name) in new[] { (_alice, "alice@test"), (_bob, "bob@test") })
         {

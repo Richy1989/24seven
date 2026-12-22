@@ -24,6 +24,10 @@ public sealed class FakeWebPushSender : IWebPushSender
         {
             return Task.FromResult(PushSendResult.Expired);
         }
+        if (FailingEndpoints.Contains(subscription.Endpoint))
+        {
+            return Task.FromResult(PushSendResult.Failed);
+        }
         Sent.Add((subscription, message));
         return Task.FromResult(PushSendResult.Sent);
     }

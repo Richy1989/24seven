@@ -52,6 +52,26 @@ public class CalendarEvent
     /// </summary>
     public string? ExDates { get; set; }
 
+    /// <summary>Extra occurrence starts (UTC) a series has besides those of its rule (iCalendar
+    /// RDATE), in the format of <see cref="ExDates"/> — which can suppress these as well.</summary>
+    public string? RDates { get; set; }
+
+    /// <summary>
+    /// What the iCalendar this row came from carried and the app has no field for — URL, TRANSP,
+    /// CLASS, X- properties, alarms it can't show — as the lines were written. Given back to
+    /// CalDAV clients and in exports, so editing on one device doesn't strip what another wrote.
+    /// Never sent to guests.
+    /// </summary>
+    public string? KeptICal { get; set; }
+
+    /// <summary>The CalDAV resource name the client chose, unescaped; null = <c>{Uid}.ics</c>
+    /// (everything not created by a client under another name). Masters and one-offs only.</summary>
+    public string? ResourceName { get; set; }
+
+    /// <summary>For a series with reminders: before this moment none of them comes due, so the
+    /// reminder job needn't expand it. Null = not known (every change to the row resets it).</summary>
+    public DateTime? ReminderCheckUtc { get; set; }
+
     /// <summary>
     /// Set on an override row: the series (master) this row replaces one occurrence of. An
     /// override is a plain one-off event otherwise — its own times, title, reminders — sharing the
@@ -77,6 +97,10 @@ public class CalendarEvent
     /// <summary>The organizer's email for a received invitation (iMIP ORGANIZER), for showing
     /// "invited by …" and, later, sending an RSVP (REPLY) back. Null for the user's own events.</summary>
     public string? OrganizerEmail { get; set; }
+
+    /// <summary>DTSTAMP of the invitation message last applied: of two with the same
+    /// <see cref="Sequence"/> only the later one is news. Null for the user's own events.</summary>
+    public DateTime? InvitationStampUtc { get; set; }
 
     /// <summary>
     /// Set only on a copy this instance delivered to a local guest, naming the user whose event it

@@ -76,10 +76,17 @@ public static class ContactRows
         contact.Organization = Clip(fields.Organization, 300);
         contact.Email = Clip(fields.Emails.FirstOrDefault()?.Value, 320);
         contact.Phone = Clip(fields.Phones.FirstOrDefault()?.Value, 64);
+        contact.VCardLength = text.Length;
+        contact.IsGroup = IsGroup(card);
         contact.HasPhoto = ContactCard.ReadPhoto(card) is not null;
         contact.ContentHash = hash;
         contact.UpdatedAt = now;
     }
+
+    /// <summary>A group card: vCard 4.0's KIND, or the X- property Apple's clients write in 3.0.</summary>
+    public static bool IsGroup(VCardDocument card) =>
+        card.All("KIND").Concat(card.All("X-ADDRESSBOOKSERVER-KIND"))
+            .Any(p => p.Value.Trim().Equals("group", StringComparison.OrdinalIgnoreCase));
 
     public static VCardDocument Parse(Contact contact) =>
         VCardReader.Parse(contact.VCard, 1).FirstOrDefault() ?? new VCardDocument();

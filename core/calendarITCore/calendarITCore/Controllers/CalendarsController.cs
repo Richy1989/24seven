@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using calendarITCore.Extensions;
 using CalendarIT.Application.Calendars;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +31,7 @@ public sealed class CalendarsController(ICalendarService calendars, ICalendarSub
     /// why when it can't be.
     /// </summary>
     [HttpPost("subscriptions")]
+    [EnableRateLimiting("heavy")]
     [ProducesResponseType<CalendarDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Subscribe(SubscribeCalendarRequest request, CancellationToken cancellationToken)
@@ -40,6 +42,7 @@ public sealed class CalendarsController(ICalendarService calendars, ICalendarSub
 
     /// <summary>Fetches a subscribed calendar now. How it went is in <c>subscription.lastError</c>.</summary>
     [HttpPost("{id:guid}/refresh")]
+    [EnableRateLimiting("heavy")]
     [ProducesResponseType<CalendarDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Refresh(Guid id, CancellationToken cancellationToken)

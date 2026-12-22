@@ -7,6 +7,7 @@ using CalendarIT.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -99,7 +100,10 @@ public sealed class CalDavBasicAuthHandler(
         // threshold is deliberately generous: a client left holding an old password after a
         // change will retry on its own schedule, and shouldn't lock the owner out of the web UI
         // for long.
-        if (await userManager.IsLockedOutAsync(user))
+        var address = Context.Connection.RemoteIpAddress?.ToString();
+        var lockout = new LoginLockout(
+            userManager, Context.RequestServices.GetRequiredService<AppDbContext>(), Context.RequestServices.GetService<IMemoryCache>());
+        if (await lockout.IsLockedAsync(user, address, Context.RequestAborted))
         {
             PasswordTiming.Equalize(userManager.PasswordHasher, password);
             return AuthenticateResult.Fail("Invalid credentials.");
@@ -107,14 +111,11 @@ public sealed class CalDavBasicAuthHandler(
 
         if (!await userManager.CheckPasswordAsync(user, password))
         {
-            await userManager.AccessFailedAsync(user);
+            await lockout.FailedAsync(user, address);
             return AuthenticateResult.Fail("Invalid credentials.");
         }
 
-        if (await userManager.GetAccessFailedCountAsync(user) > 0)
-        {
-            await userManager.ResetAccessFailedCountAsync(user);
-        }
+        await lockout.SucceededAsync(user, address);
         if (!user.EmailConfirmed)
         {
             return AuthenticateResult.Fail("This account isn't activated yet."); // and never cached

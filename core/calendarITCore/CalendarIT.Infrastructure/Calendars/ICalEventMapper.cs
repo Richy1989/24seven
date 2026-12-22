@@ -21,7 +21,7 @@ public static class ICalEventMapper
 {
     /// <summary>Non-standard property that carries our delivery channel through a VALARM
     /// round-trip, so a reminder synced out and back keeps its Email/WebPush choice.</summary>
-    private const string ChannelProperty = "X-CALENDARIT-CHANNEL";
+    internal const string ChannelProperty = "X-CALENDARIT-CHANNEL";
 
     /// <summary>Column widths (see <c>AppDbContext</c>).</summary>
     public const int MaxUidLength = 255;
@@ -32,6 +32,9 @@ public static class ICalEventMapper
     /// <summary>VALARMs read per VEVENT; matches the API's own limit.</summary>
     private const int MaxReminders = 20;
 
+    /// <summary>Longest lead time a reminder has: four weeks, as in the API.</summary>
+    internal const int MaxReminderMinutes = 40_320;
+
     /// <summary>
     /// The series as VEVENTs: the master, then one VEVENT per override carrying its RECURRENCE-ID.
     /// The master's EXDATE lists only real deletions — the overridden instants stored alongside
@@ -40,24 +43,74 @@ public static class ICalEventMapper
     /// </summary>
     /// <param name="inherited">The calendar's default category: written as the category of events
     /// without one of their own, so other clients see what the web UI shows.</param>
-    public static List<ICalEvent> ToICalEvents(DomainEvent master, IEnumerable<DomainEvent>? overrides, Category? inherited = null)
+    /// <param name="ownerEmail">Whose calendar this is: the ORGANIZER of an event the user invited
+    /// guests to. Without it guests aren't written. (Needs the master's Attendees loaded.)</param>
+    public static List<ICalEvent> ToICalEvents(
+        DomainEvent master, IEnumerable<DomainEvent>? overrides, Category? inherited = null, string? ownerEmail = null)
     {
         var list = overrides?.Where(o => o.RecurrenceIdUtc is not null).OrderBy(o => o.RecurrenceIdUtc).ToList() ?? [];
         var overridden = list.Select(o => ExDates.TruncateToSeconds(o.RecurrenceIdUtc!.Value)).ToHashSet();
 
-        var result = new List<ICalEvent> { ToICalEvent(master, overridden, inherited) };
+        var result = new List<ICalEvent> { ToOwnEvent(master, overridden, inherited) };
         foreach (var o in list)
         {
-            var ve = ToICalEvent(o, null, inherited);
+            var ve = ToOwnEvent(o, null, inherited);
+            ve.RecurrenceIdentifier = new RecurrenceIdentifier(AsSeriesDateTime(o.RecurrenceIdUtc!.Value, master), null);
+            result.Add(ve);
+        }
+        if (ownerEmail is not null && master.Attendees.Count > 0)
+        {
+            foreach (var ve in result)
+            {
+                ve.Organizer = new Organizer($"mailto:{ownerEmail}");
+                foreach (var a in master.Attendees)
+                {
+                    ve.Attendees.Add(ToICalAttendee(a));
+                }
+            }
+        }
+        return result;
+    }
+
+    public static ICalEvent ToICalEvent(DomainEvent e, Category? inherited = null) => ToOwnEvent(e, null, inherited);
+
+    /// <summary>
+    /// The series as its guests get it: what the appointment is — title, times, place, description,
+    /// repeat rule — and nothing of how its owner files it. The category ("Job interviews"), the
+    /// reminders and whatever a phone attached stay home.
+    /// </summary>
+    public static List<ICalEvent> ToSharedEvents(DomainEvent master, IEnumerable<DomainEvent>? overrides)
+    {
+        var list = overrides?.Where(o => o.RecurrenceIdUtc is not null).OrderBy(o => o.RecurrenceIdUtc).ToList() ?? [];
+        var overridden = list.Select(o => ExDates.TruncateToSeconds(o.RecurrenceIdUtc!.Value)).ToHashSet();
+        var result = new List<ICalEvent> { ToShared(master, overridden) };
+        foreach (var o in list)
+        {
+            var ve = ToShared(o, null);
             ve.RecurrenceIdentifier = new RecurrenceIdentifier(AsSeriesDateTime(o.RecurrenceIdUtc!.Value, master), null);
             result.Add(ve);
         }
         return result;
     }
 
-    public static ICalEvent ToICalEvent(DomainEvent e, Category? inherited = null) => ToICalEvent(e, null, inherited);
+    /// <summary>A guest as an ATTENDEE, with the answer they gave.</summary>
+    public static Ical.Net.DataTypes.Attendee ToICalAttendee(Domain.Attendee a) =>
+        new($"mailto:{a.Email}")
+        {
+            CommonName = a.Name ?? a.Email,
+            Role = "REQ-PARTICIPANT",
+            Rsvp = true,
+            ParticipationStatus = a.Status switch
+            {
+                AttendeeStatus.Accepted => "ACCEPTED",
+                AttendeeStatus.Declined => "DECLINED",
+                AttendeeStatus.Tentative => "TENTATIVE",
+                _ => "NEEDS-ACTION",
+            },
+        };
 
-    private static ICalEvent ToICalEvent(DomainEvent e, IReadOnlySet<DateTime>? overridden, Category? inherited)
+    /// <summary>The fields everyone with the event sees.</summary>
+    private static ICalEvent ToShared(DomainEvent e, IReadOnlySet<DateTime>? overridden)
     {
         var ve = new ICalEvent
         {
@@ -65,16 +118,17 @@ public static class ICalEventMapper
             Summary = e.Title,
             Description = e.Description,
             Location = e.Location,
+            Sequence = e.Sequence,
         };
 
-        var end = e.EndUtc ?? e.StartUtc.AddHours(1);
+        var end = EventDates.EndOf(e);
 
         if (e.IsAllDay)
         {
             // Stored all-day ends are the inclusive last day; iCalendar's DTEND is exclusive,
             // so a one-day event (end == start) exports as DTEND = DTSTART + 1 day.
             ve.Start = new CalDateTime(DateOnly.FromDateTime(e.StartUtc));
-            ve.End = new CalDateTime(DateOnly.FromDateTime((e.EndUtc ?? e.StartUtc).AddDays(1)));
+            ve.End = new CalDateTime(DateOnly.FromDateTime(EventDates.Add(e.EndUtc ?? e.StartUtc, TimeSpan.FromDays(1))));
         }
         else if (TimeZones.Canonical(e.TimeZoneId) is { } zoneId && TimeZones.TryFind(zoneId, out var tz))
         {
@@ -106,7 +160,19 @@ public static class ICalEventMapper
             {
                 ve.ExceptionDates.Add(AsSeriesDateTime(ex, e));
             }
+            foreach (var extra in ExDates.Parse(e.RDates).Order())
+            {
+                ve.RecurrenceDates.Add(AsSeriesDateTime(extra, e));
+            }
         }
+        return ve;
+    }
+
+    /// <summary>The event as its owner's own devices and exports get it.</summary>
+    private static ICalEvent ToOwnEvent(DomainEvent e, IReadOnlySet<DateTime>? overridden, Category? inherited)
+    {
+        var ve = ToShared(e, overridden);
+        ICalText.Keep(ve, e.KeptICal);
 
         // The category rides along as CATEGORIES (RFC 5545); its color as COLOR (RFC 7986).
         // Callers must have the Category navigation loaded for categorized events. An event
@@ -161,7 +227,8 @@ public static class ICalEventMapper
     /// we can represent survive: a relative trigger at or before the start. Absolute triggers,
     /// after-start triggers, and <c>RELATED=END</c> are dropped, since our model is strictly
     /// "N minutes before start". The channel comes from our X-property when a faithful client
-    /// preserved it, otherwise defaults to Email.
+    /// preserved it, otherwise from the alarm itself: ACTION:EMAIL is a mail, anything else —
+    /// what a phone writes — a notification.
     /// </summary>
     public static List<Reminder> ReadReminders(ICalEvent ve)
     {
@@ -176,7 +243,7 @@ public static class ICalEventMapper
             {
                 Id = Guid.NewGuid(),
                 MinutesBefore = minutes,
-                Channel = ParseChannel(alarm.Properties[ChannelProperty]?.Value?.ToString()),
+                Channel = ParseChannel(alarm.Properties[ChannelProperty]?.Value?.ToString(), alarm.Action),
             });
             if (reminders.Count == MaxReminders)
             {
@@ -200,8 +267,13 @@ public static class ICalEventMapper
         }
         var signed = DurationToMinutes(d);
         // After-start is unrepresentable; before/at start → 0..N, capped like the API's own input.
-        return signed > 0 || signed < -40_320 ? null : -signed;
+        return signed > 0 || signed < -MaxReminderMinutes ? null : -signed;
     }
+
+    /// <summary>A trigger's lead time in minutes, whatever it counts back from; null for a fixed
+    /// moment, a later one, or one too far ahead.</summary>
+    internal static int? MinutesBefore(Trigger? trigger) =>
+        trigger?.Duration is { } d && DurationToMinutes(d) is <= 0 and >= -MaxReminderMinutes and var signed ? -signed : null;
 
     /// <summary>Total minutes of an iCalendar duration, sign preserved. Robust to whichever way
     /// Ical.Net signs the components (value or the separate <c>Sign</c>): abs magnitude × sign.</summary>
@@ -217,8 +289,10 @@ public static class ICalEventMapper
         return d.Sign < 0 ? -clamped : clamped;
     }
 
-    private static ReminderChannel ParseChannel(string? raw) =>
-        Enum.TryParse<ReminderChannel>(raw, ignoreCase: true, out var c) ? c : ReminderChannel.Email;
+    internal static ReminderChannel ParseChannel(string? raw, string? action) =>
+        Enum.TryParse<ReminderChannel>(raw, ignoreCase: true, out var c) && Enum.IsDefined(c) ? c
+        : string.Equals(action?.Trim(), "EMAIL", StringComparison.OrdinalIgnoreCase) ? ReminderChannel.Email
+        : ReminderChannel.WebPush;
 
     public static DomainEvent FromICalEvent(
         ICalEvent ve, Guid calendarId, string uid, DateTime now, IReadOnlyList<Category>? categories = null,
@@ -268,9 +342,18 @@ public static class ICalEventMapper
         {
             endUtc = startUtc; // a DTEND before DTSTART is malformed; read it as zero-length
         }
+        if (endUtc >= EventDates.Max)
+        {
+            endUtc = EventDates.Max.AddDays(-1); // "for ever"; see HasStorableStart for the start
+        }
 
         // An override never recurs itself, whatever it carries.
         var rrule = ve.RecurrenceIdentifier is null ? RecurrenceRules.FromExternal(ve.RecurrenceRule) : null;
+        var rDates = ve.RecurrenceIdentifier is null ? ReadRDates(ve, startUtc) : [];
+        if (rrule is null && rDates.Count > 0)
+        {
+            rrule = RecurrenceRules.Once; // a series of nothing but extra dates
+        }
         var recurrenceMoved = rrule != e.RRule || startUtc != e.StartUtc || isAllDay != e.IsAllDay;
 
         // Category resolution, most-specific first: a CATEGORIES name matching one of the
@@ -321,8 +404,55 @@ public static class ICalEventMapper
         {
             e.ExDates = null;
         }
+        e.RDates = rrule is null || rDates.Count == 0 ? null : ExDates.Format(rDates);
+        if (ICalText.KeptOf(ve) is { } kept)
+        {
+            // The guests are kept as rows of their own (and mailed from here): what a client
+            // sends back about them isn't extra.
+            e.KeptICal = e.Attendees.Count == 0
+                ? (kept.Length == 0 ? null : kept)
+                : ICalText.Without(kept, (name, line) => name == "ORGANIZER"
+                    || (name == "ATTENDEE" && ICalText.AddressOf(line) is { } email
+                        && e.Attendees.Any(a => a.Email.Equals(email, StringComparison.OrdinalIgnoreCase))));
+        }
         e.UpdatedAt = now;
     }
+
+    /// <summary>Whether a VEVENT starts at a time an event can have (<see cref="EventDates"/>).
+    /// One that doesn't is refused or left out by whoever is reading it.</summary>
+    public static bool HasStorableStart(ICalEvent ve) =>
+        ve.Start is { } start && EventDates.IsStorable(DateTime.SpecifyKind(start.Value, DateTimeKind.Utc));
+
+    /// <summary>STATUS:CANCELLED: as an override, "this occurrence is off".</summary>
+    public static bool IsCancelled(ICalEvent ve) =>
+        string.Equals(ve.Status?.Trim(), "CANCELLED", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The VEVENT's RDATEs as UTC instants, ascending; the start itself, unreadable and
+    /// out-of-range ones are left out. A period counts by its start.</summary>
+    private static List<DateTime> ReadRDates(ICalEvent ve, DateTime startUtc)
+    {
+        var result = new SortedSet<DateTime>();
+        var zones = new IncomingZones(ve);
+        try
+        {
+            foreach (var date in ve.RecurrenceDates.GetAllDates().Concat(ve.RecurrenceDates.GetAllPeriods().Select(p => p.StartTime)))
+            {
+                var at = ExDates.TruncateToSeconds(zones.ToUtc(date));
+                if (at != ExDates.TruncateToSeconds(startUtc) && EventDates.IsStorable(at) && result.Count < MaxRDates)
+                {
+                    result.Add(at);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // as with EXDATE: what can be read counts, the event stands either way
+        }
+        return [.. result];
+    }
+
+    /// <summary>Extra dates kept per series.</summary>
+    private const int MaxRDates = 1_000;
 
     /// <summary>
     /// The VEVENT's EXDATEs as UTC instants (whole seconds). An all-day series' DATE exclusions

@@ -77,11 +77,12 @@ public sealed class CategoryService(AppDbContext db, TimeProvider timeProvider, 
         entity.Color = request.Color;
         entity.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
+        await TouchEventsAsync(await ShownInAsync(entity.Id, cancellationToken), now, cancellationToken);
 
-        var shown = InCategory(db.Events)
+        var counted = InCategory(db.Events)
             .Where(e => e.CategoryId == entity.Id || (e.CategoryId == null && e.Calendar!.DefaultCategoryId == entity.Id));
-        var count = await shown.CountAsync(cancellationToken);
-        var upcoming = await shown.CountAsync(e => e.RRule != null || (e.EndUtc ?? e.StartUtc) >= now, cancellationToken);
+        var count = await counted.CountAsync(cancellationToken);
+        var upcoming = await counted.CountAsync(e => e.RRule != null || (e.EndUtc ?? e.StartUtc) >= now, cancellationToken);
         return new CategorySaveOutcome(CategorySaveStatus.Saved, new CategoryDto(entity.Id, entity.Name, entity.Color, count, upcoming));
     }
 
@@ -94,6 +95,7 @@ public sealed class CategoryService(AppDbContext db, TimeProvider timeProvider, 
             return false;
         }
 
+        var shown = await ShownInAsync(entity.Id, cancellationToken);
         // Events fall back to uncategorized via the FK (SetNull). Also drop any legacy
         // per-event color they may still carry, so the startup backfill can never
         // resurrect a deleted category from it.
@@ -102,7 +104,38 @@ public sealed class CategoryService(AppDbContext db, TimeProvider timeProvider, 
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.Color, (string?)null), cancellationToken);
         db.Categories.Remove(entity);
         await db.SaveChangesAsync(cancellationToken);
+        await TouchEventsAsync(shown, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         return true;
+    }
+
+    /// <summary>The CalDAV resources a category's name and color appear in.</summary>
+    private Task<List<Guid>> ShownInAsync(Guid categoryId, CancellationToken cancellationToken) =>
+        db.Events
+            .Where(e => e.SeriesMasterId == null
+                && (e.CategoryId == categoryId
+                    || (e.CategoryId == null && e.Calendar!.DefaultCategoryId == categoryId)
+                    || e.Overrides.Any(o => o.CategoryId == categoryId)))
+            .Select(e => e.Id)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>What CalDAV clients get for these events just changed, so their versions have to:
+    /// by those a client decides what to fetch again.</summary>
+    private async Task TouchEventsAsync(List<Guid> eventIds, DateTime now, CancellationToken cancellationToken)
+    {
+        var stamp = new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
+        foreach (var chunk in eventIds.Chunk(500))
+        {
+            await db.Events.Where(e => chunk.Contains(e.Id))
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.UpdatedAt, stamp), cancellationToken);
+        }
+        // Straight to the database — so what this context holds of them is told as well, or its next
+        // save would take the new version for someone else's change.
+        var touched = eventIds.ToHashSet();
+        foreach (var entry in db.ChangeTracker.Entries<CalendarEvent>().Where(e => touched.Contains(e.Entity.Id)))
+        {
+            var updatedAt = entry.Property(e => e.UpdatedAt);
+            (updatedAt.CurrentValue, updatedAt.OriginalValue) = (stamp, stamp);
+        }
     }
 
     // Case-insensitive: ToLower() == translates to SQL on both SQLite and Npgsql.

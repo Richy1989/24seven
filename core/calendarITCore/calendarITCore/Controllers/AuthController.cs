@@ -42,6 +42,7 @@ public sealed class AuthController(IAuthService authService, IConfiguration conf
     }
 
     [HttpPost("refresh")]
+    [EnableRateLimiting("refresh")]
     [AllowAnonymous]
     [ProducesResponseType<AuthTokens>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

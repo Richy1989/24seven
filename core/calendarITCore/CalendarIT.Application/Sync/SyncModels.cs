@@ -93,7 +93,10 @@ public sealed record SyncSeriesDto(
     string? InvitationStatus,
     string? OrganizerEmail,
     IReadOnlyList<SyncOccurrenceDto> Overrides,
-    string Version);
+    string Version,
+    /// <summary>Starts the series has besides those of its rule (iCalendar RDATE).
+    /// <see cref="ExDates"/> applies to them too.</summary>
+    IReadOnlyList<DateTimeOffset>? RDates = null);
 
 /// <summary>An edited occurrence of a series: it replaces the one the rule puts at <see cref="RecurrenceId"/>.</summary>
 public sealed record SyncOccurrenceDto(
@@ -182,6 +185,12 @@ public static class SyncOps
 
     public const string TaskCreate = "task.create";
     public const string TaskUpdate = "task.update";
+
+    /// <summary>The ops that make something new, under the id the client chose.</summary>
+    public static readonly IReadOnlySet<string> Creates = new HashSet<string>
+    {
+        EventCreate, "task.create", "contact.create",
+    };
 
     /// <summary>Payload <see cref="SetTaskDoneRequest"/>.</summary>
     public const string TaskDone = "task.done";
