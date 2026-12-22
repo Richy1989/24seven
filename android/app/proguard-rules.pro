@@ -20,3 +20,10 @@
 # Glance creates the widget's action callbacks (‹ › and the month name) by reflection from their
 # class name; its own rule keeps the classes but, under R8 full mode, not their constructors.
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
+
+# Reproducible builds (F-Droid): R8 narrows the last parameter of this coroutines helper and its
+# access$ bridge in most builds but not in all, so about one build in five of the same source gave
+# a different classes.dex. Left unoptimized they always come out the same. R8 9.5.39 still does it.
+-keepclassmembers,allowshrinking,allowobfuscation class kotlinx.coroutines.flow.FlowKt__LimitKt {
+    *** *emitAbort*(...);
+}
