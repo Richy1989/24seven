@@ -16,7 +16,7 @@
 # (.github/dependabot.yml). Bump all FROM lines of an image together.
 
 # ---- 1. Build the React SPA (the committed OpenAPI client means no backend is needed here) ----
-FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS web
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /src
 # Static assets (favicon/logo) live in the repo-root public/ — Vite's publicDir is ../public.
 COPY public/ ./public/
