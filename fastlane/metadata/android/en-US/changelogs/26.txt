@@ -1,0 +1,6 @@
+• Contacts: show your accounts' contacts in the phone's Contacts app (Settings, off by default)
+• Import calendar files (.ics): open, share or pick one
+• Swiping: date and appointments come in with every page
+• CalDAV servers with a self-signed certificate can be added
+• A change that can't be sent no longer holds up the others
+• Extra dates of a series are shown, cancelled ones aren't
