@@ -50,7 +50,8 @@ public static class TimeZones
 
     /// <summary>
     /// The tz database's spelling of the zone <paramref name="id"/> names — matched regardless of
-    /// case, a Windows name mapped to its zone, a vendor path prefix dropped — or null when it
+    /// case, a Windows name mapped to its zone, a vendor path prefix dropped, an old name the system
+    /// doesn't have replaced by the current one — or null when it
     /// names none (or the runtime can't use the zone it names). Never throws.
     /// </summary>
     public static string? Canonical(string? id)
@@ -87,6 +88,13 @@ public static class TimeZones
             if (match is not null && TimeZoneInfo.TryFindSystemTimeZoneById(match, out _))
             {
                 return match;
+            }
+            // An old name (US/Eastern, Europe/Kiev, CET) this system's tz data no longer has —
+            // Debian and Ubuntu moved them to a package of their own: the zone it is a link to.
+            if (match is not null && TzdbDateTimeZoneSource.Default.CanonicalIdMap.TryGetValue(match, out var current)
+                && TimeZoneInfo.TryFindSystemTimeZoneById(current, out _))
+            {
+                return current;
             }
             var slash = rest.IndexOf('/');
             rest = slash < 0 ? "" : rest[(slash + 1)..];

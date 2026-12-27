@@ -282,6 +282,7 @@
   },
   {
     "name": "abbreviation CET without a definition",
+    "sameClocks": true,
     "ics": [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -2154,7 +2155,7 @@
       "VERSION:2.0",
       "BEGIN:VEVENT",
       "UID:a@x",
-      "SUMMARY:🎂 Geburtstag — 誕生日",
+      "SUMMARY:\uD83C\uDF82 Geburtstag — 誕生日",
       "LOCATION:Çeşme",
       "DTSTART;TZID=Europe/Berlin:20270112T180000",
       "END:VEVENT",
@@ -2162,7 +2163,7 @@
     ],
     "expected": [
       {
-        "title": "🎂 Geburtstag — 誕生日",
+        "title": "\uD83C\uDF82 Geburtstag — 誕生日",
         "description": null,
         "location": "Çeşme",
         "start": "2027-01-12T17:00:00Z",
@@ -3038,7 +3039,7 @@
   {
     "name": "byte order mark at the start",
     "ics": [
-      "﻿BEGIN:VCALENDAR",
+      "\uFEFFBEGIN:VCALENDAR",
       "VERSION:2.0",
       "BEGIN:VEVENT",
       "UID:a@x",
@@ -3693,6 +3694,66 @@
         "end": "2027-01-12T18:00:00Z",
         "allDay": false,
         "timeZone": "UTC",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "old zone name US/Eastern",
+    "sameClocks": true,
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=US/Eastern:20270712T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-07-12T22:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "US/Eastern",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "old zone name Europe/Kiev",
+    "sameClocks": true,
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Kiev:20270712T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-07-12T15:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Kiev",
         "rule": null,
         "exDates": [],
         "rDates": [],

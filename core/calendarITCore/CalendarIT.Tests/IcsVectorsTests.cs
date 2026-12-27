@@ -73,6 +73,25 @@ public sealed class IcsVectorsTests : UserFixture
         return result;
     }
 
+    /// <summary>"sameClocks": which of several zones with the same clocks is named depends on the
+    /// tz data of the machine (and on the app's); only the clocks have to agree.</summary>
+    private static JsonNode? Comparable(JsonNode vector, JsonNode? read)
+    {
+        if (vector["sameClocks"] is null || read is not JsonArray items)
+        {
+            return read;
+        }
+        var copy = items.DeepClone().AsArray();
+        foreach (var item in copy)
+        {
+            if (item!["timeZone"]?.GetValue<string>() is { } id && TimeZones.TryFind(id, out var zone))
+            {
+                item["timeZone"] = $"{zone.GetUtcOffset(new DateTime(2027, 1, 12, 17, 0, 0, DateTimeKind.Utc))} {zone.GetUtcOffset(new DateTime(2027, 7, 12, 17, 0, 0, DateTimeKind.Utc))}";
+            }
+        }
+        return copy;
+    }
+
     [Fact]
     public async Task TheServer_ReadsEveryFile_AsRecorded()
     {
@@ -96,7 +115,7 @@ public sealed class IcsVectorsTests : UserFixture
             {
                 v!["expected"] = got;
             }
-            else if (!JsonNode.DeepEquals(v!["expected"], got))
+            else if (!JsonNode.DeepEquals(Comparable(v!, v!["expected"]), Comparable(v!, got)))
             {
                 wrong.Add($"{v["name"]}:\n  expected {v["expected"]?.ToJsonString(options)}\n  got      {got.ToJsonString(options)}");
             }
