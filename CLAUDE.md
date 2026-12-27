@@ -425,7 +425,11 @@ sync protocol), WorkManager (`SyncWorker`: every 15 min + after each change/app 
   X- properties, attachments and alarms the app can't show survive. Calendar id = collection path;
   categories = the first `CATEGORIES` name (`dav:<name>`, colour from the name); VALARM DISPLAY/AUDIO
   before start (tasks: RELATED=END) ↔ `WebPush` reminders; `calendars.allowsEvents/allowsTasks` from
-  supported-calendar-component-set filter the editors. Tested against `FakeCalDav` (`CalDavSyncTest`).
+  supported-calendar-component-set filter the editors. A TZID that is no zone name but has a
+  VTIMEZONE is read by that definition (`ZoneDefinition`, the server's rules; .ics import too).
+  When the reader learns something that changes stored times, raise `DavResourceEntity.READER`:
+  `CalDavSync.readAgain` re-reads the stored text before the push, so an edit can't write an old
+  wrong time to the server. Tested against `FakeCalDav` (`CalDavSyncTest`).
 - **Calendar views** (`ui/calendar`): month (kizitonwose `HorizontalCalendar`), week/day (own
   hour grid, `calendar/TimelineLayout` puts overlaps side by side), agenda; a read-only detail
   sheet; calendar visibility and the last view are device prefs (`CalendarPrefs`, DataStore).
@@ -436,7 +440,8 @@ sync protocol), WorkManager (`SyncWorker`: every 15 min + after each change/app 
   iterating its lazy `getDatesAsStream` yielded nothing. **`testdata/recurrence-vectors.json`** is
   shared (rules, exclusions, `rDates`): `RecurrenceVectorsTests` (server) and `RecurrenceVectorsTest` (app) must both match it;
   add a case there for any expansion change (`UPDATE_RECURRENCE_VECTORS=1 dotnet test --filter
-  RecurrenceVectors` regenerates from the server — review the diff). R8 keeps ical4j whole
+  RecurrenceVectors` regenerates from the server — review the diff). **`testdata/ics-vectors.json`** is the same for calendar
+  files (`IcsVectorsTests` / `IcsVectorsTest`, `UPDATE_ICS_VECTORS=1`): a file someone reports goes in there first. R8 keeps ical4j whole
   (`proguard-rules.pro`).
 - **Editing** (`ui/editor`, `ui/tasks`): full-screen editors (`EventEditor` for new/one-off/
   "only this"/"this and following"/"all", `TasksScreen` with one level of subtasks); a repeating
@@ -600,6 +605,8 @@ opened on; undo/redo are unversioned on purpose (`lib/eventOps.ts`).
   go through migrations in *both* provider assemblies; existing rows are migrated, backfilled or
   renamed, never dropped (e.g. duplicate UIDs were renamed, not deleted). Verify the upgrade on a
   database created by the previous version (SQLite and Postgres), not just a fresh one.
+- **Test on a device before a release**: `docs/release-testing.md`. Alarms, notification buttons and opened files
+  need a test that delivers them, not one that only checks they were set.
 - **Releasing** (one version line for server, web and app since 0.5.0; every tag releases all of
   them): bump `versionName` *and* `versionCode` in `android/app/build.gradle.kts` to the version,
   write the notes as `docs/releases/vX.Y.Z.md` (layout as in `v0.5.0.md`: `# 24seven X.Y.Z`, logo,
