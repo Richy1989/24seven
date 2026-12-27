@@ -85,6 +85,9 @@ object ProviderMapping {
         else -> (end ?: (start + HOUR)).coerceAtLeast(start)
     }
 
+    /** The end [incoming] reads back from a row written for [e]. */
+    fun shownEnd(e: EventData): Long = endOf(e.start, e.end, e.allDay).let { if (e.allDay) it - DAY else it }
+
     private fun duration(millis: Long, allDay: Boolean): String =
         if (allDay) "P${maxOf(1, millis / DAY)}D" else "P${millis / 1000}S"
 

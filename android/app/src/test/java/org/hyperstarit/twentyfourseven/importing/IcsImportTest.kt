@@ -144,4 +144,107 @@ class IcsImportTest {
         assertEquals(2, n)
         assertTrue(db.tasks().observeLive().first().isEmpty())
     }
+
+    private fun custom(tzid: String, zone: String, start: String = "20270112T180000", more: String = "") = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        BEGIN:VTIMEZONE
+        TZID:$tzid
+        ${zone.trimIndent().lines().joinToString("\n        ")}
+        END:VTIMEZONE
+        BEGIN:VEVENT
+        UID:custom@x
+        SUMMARY:Dinner
+        DTSTART;TZID="${tzid.replace("\\", "")}":$start
+        DURATION:PT1H
+        ${more.ifEmpty { "X-NONE:1" }}
+        END:VEVENT
+        END:VCALENDAR
+    """.trimIndent()
+
+    private val centralEurope = """
+        BEGIN:STANDARD
+        DTSTART:16010101T030000
+        TZOFFSETFROM:+0200
+        TZOFFSETTO:+0100
+        RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10
+        END:STANDARD
+        BEGIN:DAYLIGHT
+        DTSTART:16010101T020000
+        TZOFFSETFROM:+0100
+        TZOFFSETTO:+0200
+        RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3
+        END:DAYLIGHT
+    """
+
+    private fun fixed(offset: String) = "BEGIN:STANDARD\nDTSTART:19700101T000000\nTZOFFSETFROM:$offset\nTZOFFSETTO:$offset\nEND:STANDARD"
+
+    private val chicago = ZoneId.of("America/Chicago")
+    private fun at(text: String) = java.time.Instant.parse(text).toEpochMilli()
+
+    @Test
+    fun `a zone the file defines itself is read by its definition`() {
+        val e = IcsImport.parse(custom("Custom Berlin", centralEurope), chicago).events.single().event
+        assertEquals(at("2027-01-12T17:00:00Z"), e.start)
+        assertEquals(at("2027-01-12T18:00:00Z"), e.end)
+        assertEquals("Europe/Berlin", e.timeZone)
+        // In summer, on its summer clock.
+        assertEquals(at("2027-07-12T16:00:00Z"), IcsImport.parse(custom("Custom Berlin", centralEurope, "20270712T180000"), chicago).events.single().event.start)
+    }
+
+    @Test
+    fun `Outlook's zone names, escaped in the definition, are understood`() {
+        val e = IcsImport.parse(custom("(UTC+01:00) Amsterdam\\, Berlin\\, Bern", centralEurope), chicago).events.single().event
+        assertEquals(at("2027-01-12T17:00:00Z"), e.start)
+        assertEquals("Europe/Amsterdam", e.timeZone)
+    }
+
+    @Test
+    fun `a definition without summer time keeps its offset`() {
+        val e = IcsImport.parse(custom("Custom Berlin", fixed("+0100")), chicago).events.single().event
+        assertEquals(at("2027-01-12T17:00:00Z"), e.start)
+    }
+
+    @Test
+    fun `clocks no real zone keeps still give the right moment`() {
+        val e = IcsImport.parse(custom("Ship", fixed("+0117")), chicago).events.single().event
+        assertEquals(at("2027-01-12T16:43:00Z"), e.start)
+        assertNull(e.timeZone)
+    }
+
+    @Test
+    fun `a series in such a zone keeps its exclusions`() {
+        val more = "RRULE:FREQ=WEEKLY;COUNT=3\n        EXDATE;TZID=Custom Berlin:20270119T180000"
+        val e = IcsImport.parse(custom("Custom Berlin", centralEurope, more = more), chicago).events.single().event
+        assertEquals(listOf(at("2027-01-19T17:00:00Z")), e.exDates)
+    }
+
+    @Test
+    fun `a broken definition is ignored`() {
+        val e = IcsImport.parse(custom("Custom Berlin", "BEGIN:STANDARD\nDTSTART:nonsense\nTZOFFSETTO:+9900\nEND:STANDARD"), chicago).events.single().event
+        assertEquals("America/Chicago", e.timeZone)
+    }
+
+    @Test
+    fun `files are read in the encodings programs write them in`() {
+        val text = custom("Custom Berlin", centralEurope).replace("Dinner", "Übung für Zoë")
+        for (bytes in listOf(
+            text.toByteArray(), "\uFEFF$text".toByteArray(), "\uFEFF$text".toByteArray(Charsets.UTF_16LE), "\uFEFF$text".toByteArray(Charsets.UTF_16BE),
+            text.toByteArray(charset("windows-1252")),
+        )) assertEquals("Übung für Zoë", IcsImport.parse(IcsImport.decode(bytes), berlin).events.single().event.title)
+    }
+
+    @Test(timeout = 20_000)
+    fun `a large attachment in the file doesn't hold it up`() {
+        val attachment = "ATTACH;ENCODING=BASE64;VALUE=BINARY:" + "QUJD".repeat(1_000_000).chunked(74).joinToString("\r\n ")
+        val text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:big@x\r\nSUMMARY:Dinner\r\nDTSTART:20270112T170000Z\r\n$attachment\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        assertEquals("Dinner", IcsImport.parse(text, berlin).events.single().event.title)
+    }
+
+    @Test
+    fun `a file with too many entries says so`() {
+        fun many(n: Int) = "BEGIN:VCALENDAR\r\n" + (1..n).joinToString("") { "BEGIN:VEVENT\r\nUID:$it@x\r\nDTSTART:20270112T170000Z\r\nEND:VEVENT\r\n" } + "END:VCALENDAR\r\n"
+        assertEquals(IcsImport.MAX_ITEMS to false, IcsImport.parse(many(IcsImport.MAX_ITEMS), berlin).let { it.events.size to it.more })
+        assertEquals(IcsImport.MAX_ITEMS to true, IcsImport.parse(many(IcsImport.MAX_ITEMS + 1), berlin).let { it.events.size to it.more })
+    }
 }

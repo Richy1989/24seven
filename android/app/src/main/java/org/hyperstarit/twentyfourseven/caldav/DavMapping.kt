@@ -57,18 +57,17 @@ object DavMapping {
     )
 
     private fun fields(c: ICalComponent, floating: ZoneId): Fields? {
-        val start = ICalTime.parse(c.prop("DTSTART"), floating) ?: return null
+        val start = ICalTime.parse(c.prop("DTSTART"), floating)?.takeIf { it.millis in ICalTime.MIN..ICalTime.MAX } ?: return null
         val allDay = start.allDay
         val dtEnd = ICalTime.parse(c.prop("DTEND"), floating)
-        val duration = c.prop("DURATION")?.value?.let(ICalTime::parseDuration)?.toMillis()
+        val byDuration = c.prop("DURATION")?.value?.let { ICalTime.plus(start, it) }
         val end = when {
             allDay && dtEnd != null -> (dtEnd.millis - DAY).coerceAtLeast(start.millis)
-            allDay && duration != null -> (start.millis + duration - DAY).coerceAtLeast(start.millis)
+            allDay && byDuration != null -> (byDuration - DAY).coerceAtLeast(start.millis)
             allDay -> start.millis
             dtEnd != null -> dtEnd.millis.coerceAtLeast(start.millis)
-            duration != null -> start.millis + duration.coerceAtLeast(0)
-            else -> null
-        }
+            else -> byDuration
+        }?.coerceAtMost(ICalTime.MAX)
         return Fields(
             title = c.prop("SUMMARY")?.text.orEmpty(),
             description = c.prop("DESCRIPTION")?.text?.takeIf { it.isNotEmpty() },
@@ -149,7 +148,7 @@ object DavMapping {
             )
         }.distinctBy { it.recurrenceId }
         val exDates = if (rule == null) emptyList() else
-            (master.props("EXDATE").flatMap { ICalTime.parseAll(it, ctx.floating) }.map { truncate(it.millis) } + cancelled + overrides.map { it.recurrenceId })
+            (excluded(master, ctx.floating) + cancelled + overrides.map { it.recurrenceId })
                 .distinct().sorted()
         val event = EventData(
             id = id, accountId = ctx.accountId, calendarId = ctx.calendarId, title = f.title, description = f.description,
@@ -161,25 +160,42 @@ object DavMapping {
         return DavSeries(uid, event, overrides)
     }
 
+    /** EXDATE values; a date excluding an occurrence of a timed series means that day's, at the series' own time. */
+    private fun excluded(c: ICalComponent, floating: ZoneId): List<Long> {
+        val start = ICalTime.parse(c.prop("DTSTART"), floating)
+        return c.props("EXDATE").flatMap { ICalTime.parseAll(it, floating) }.map { v ->
+            if (!v.allDay || start == null || start.allDay) return@map truncate(v.millis)
+            val zone = start.zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: java.time.ZoneOffset.UTC
+            val time = java.time.Instant.ofEpochMilli(start.millis).atZone(zone).toLocalTime()
+            truncate(org.hyperstarit.twentyfourseven.calendar.Recurrence.dateOf(v.millis).atTime(time).atZone(zone).toInstant().toEpochMilli())
+        }
+    }
+
     private fun isCancelled(c: ICalComponent) = c.prop("STATUS")?.value?.trim().equals("CANCELLED", true)
 
     /** The rule a series repeats by; one of nothing but extra dates (RDATE) has [ONCE], as on the server. */
     private fun ruleOf(master: ICalComponent): String? =
-        master.prop("RRULE")?.value?.trim()?.takeIf(::usableRule) ?: ONCE.takeIf { master.prop("RDATE") != null }
+        master.prop("RRULE")?.value?.trim()?.uppercase()?.takeIf(::usableRule) ?: ONCE.takeIf { master.prop("RDATE") != null }
 
     /** RDATE values; of a period, its start. */
     private fun extraDates(c: ICalComponent, floating: ZoneId): List<Long> = c.props("RDATE").flatMap { p ->
         if (p.param("VALUE").equals("PERIOD", true)) {
-            ICal.splitList(p.value).mapNotNull { ICalTime.parse(ICalProperty("RDATE", p.params.filter { it.first != "VALUE" }.toMutableList(), it.substringBefore('/')), floating) }
+            ICal.splitList(p.value).mapNotNull { ICalTime.parse(ICalProperty("RDATE", p.params.filter { it.first != "VALUE" }.toMutableList(), it.substringBefore('/')).apply { ownZone = p.ownZone }, floating) }
         } else {
             ICalTime.parseAll(p, floating)
         }
     }.map { truncate(it.millis) }.distinct().sorted()
 
-    /** As on the server: a rule that repeats more often than hourly isn't one this app expands. */
+    /** As on the server: a rule that doesn't parse, or comes due more than 24 times a day, isn't one this app expands. */
     private fun usableRule(rule: String): Boolean {
-        val freq = rule.uppercase().split(';').firstOrNull { it.startsWith("FREQ=") }?.substringAfter('=') ?: return false
-        return freq in setOf("HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY")
+        val parts = rule.split(';').filter { it.isNotBlank() }.associate { it.substringBefore('=').trim() to it.substringAfter('=', "") }
+        val freq = parts["FREQ"]
+        if (freq !in setOf("HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY")) return false
+        fun count(key: String) = parts[key]?.split(',')?.distinct()?.size
+        val perHour = (count("BYMINUTE") ?: 1) * (count("BYSECOND") ?: 1)
+        val hours = count("BYHOUR") ?: if (freq == "HOURLY") 24 else 1
+        if (perHour > 1 && perHour * hours > 24) return false
+        return runCatching { net.fortuna.ical4j.model.Recur<java.time.ZonedDateTime>(rule) }.isSuccess
     }
 
     internal fun readTask(c: ICalComponent, id: String, etag: String?, ctx: DavContext): DavTask {
@@ -251,7 +267,7 @@ object DavMapping {
         } else {
             val overrideIds = overrides.map { truncate(it.recurrenceId) }.toSet()
             val wanted = event.exDates.map(::truncate).filter { it !in overrideIds }.distinct().sorted()
-            val had = m.props("EXDATE").flatMap { ICalTime.parseAll(it, ctx.floating) }.map { truncate(it.millis) }.distinct().sorted()
+            val had = excluded(m, ctx.floating).distinct().sorted()
             val formatChanged = old != null && (old.allDay != new.allDay || old.timeZone != new.timeZone)
             if (wanted != had || formatChanged) {
                 m.remove("EXDATE")

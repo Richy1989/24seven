@@ -75,7 +75,37 @@ class ReminderPrefs(context: Context) {
         prefs.edit { putStringSet(KEPT_LATER, keep.map { "${it.key}|${it.value}" }.toSet()) }
     }
 
+    /** Snoozed reminders and when they ring again: a restart takes their alarms away. */
+    @Synchronized
+    fun snoozed(): List<Pair<PlannedReminder, Long>> = prefs.getStringSet(SNOOZED, emptySet()).orEmpty().mapNotNull { text ->
+        runCatching {
+            val o = org.json.JSONObject(text)
+            PlannedReminder(
+                o.getString("key"), o.getLong("at"), PlannedReminder.Kind.valueOf(o.getString("kind")), o.getString("account"), o.getString("item"),
+                o.getString("title"), o.getLong("begins"), o.getBoolean("allDay"), if (o.isNull("location")) null else o.getString("location"),
+            ) to o.getLong("at")
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun addSnoozed(r: PlannedReminder, at: Long) {
+        val text = org.json.JSONObject().put("key", r.key).put("at", at).put("kind", r.kind.name).put("account", r.accountId).put("item", r.itemId)
+            .put("title", r.title).put("begins", r.begins).put("allDay", r.allDay).put("location", r.location ?: org.json.JSONObject.NULL).toString()
+        val others = prefs.getStringSet(SNOOZED, emptySet()).orEmpty().filter { keyOf(it) != r.key }
+        prefs.edit { putStringSet(SNOOZED, (others + text).toSet()) }
+    }
+
+    @Synchronized
+    fun forgetSnoozed(key: String) {
+        val now = prefs.getStringSet(SNOOZED, emptySet()).orEmpty()
+        val rest = now.filter { keyOf(it) != key }.toSet()
+        if (rest.size != now.size) prefs.edit { putStringSet(SNOOZED, rest) }
+    }
+
+    private fun keyOf(text: String) = runCatching { org.json.JSONObject(text).getString("key") }.getOrNull()
+
     private companion object {
+        const val SNOOZED = "snoozed"
         const val BRIEFING_ON = "briefing_on"
         const val BRIEFING_MINUTES = "briefing_minutes"
         const val BRIEFING_SHOWN = "briefing_shown"

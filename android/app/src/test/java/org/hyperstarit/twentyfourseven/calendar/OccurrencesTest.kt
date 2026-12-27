@@ -68,6 +68,13 @@ class OccurrencesTest {
     }
 
     @Test
+    fun anAppointmentOverYears_IsStillOnInItsLastWeek() {
+        val leave = event("leave", "2024-01-01T00:00:00Z", "2026-11-05T00:00:00Z", allDay = true)
+        val byDate = Occurrences.byDate(build(listOf(leave), range = week), week, berlin)
+        assertEquals(listOf(2, 3, 4, 5).map { LocalDate.of(2026, 11, it) }, byDate.keys.sorted())
+    }
+
+    @Test
     fun endingAtMidnight_DoesntReachIntoTheNextDay() {
         val late = event("late", "2026-11-03T22:00:00Z", "2026-11-03T23:00:00Z") // 23:00 – 00:00 Berlin
         val byDate = Occurrences.byDate(build(listOf(late), range = week), week, berlin)

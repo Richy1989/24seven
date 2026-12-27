@@ -45,6 +45,9 @@ class ReminderScheduler(
             val calendars = db.calendars().observeAll().first().byKey()
             val tasks = db.tasks().observeLive().first().map { it.data }
             keepTasks(tasks, calendars, now, zone)
+            // Alarms reach only so far ahead, and offline no sync comes to move them on. Just after
+            // midnight, so that "Due today" and the widget's today are right in the morning too.
+            setAlarm(refreshIntent(), LocalDate.now(clock.withZone(zone)).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + 5_000, exact = false)
             if (prefs.briefingOn) {
                 setAlarm(briefingIntent(), BriefingPlanner.nextAt(now, prefs.briefingTime, prefs.briefingShown, zone))
             } else {
@@ -61,6 +64,21 @@ class ReminderScheduler(
             }
             prefs.scheduled.filter { it !in keep }.forEach(::cancel)
             prefs.scheduled = keep
+            restoreSnoozed(tasks, now)
+        }
+    }
+
+    /** Snoozed reminders whose alarm a restart took away are set again; of what is gone or done, let go. */
+    private suspend fun restoreSnoozed(tasks: List<TaskData>, now: Long) {
+        for ((r, at) in prefs.snoozed()) {
+            val stands = prefs.enabled && at > now - MISSED_GRACE && when (r.kind) {
+                PlannedReminder.Kind.TASK -> tasks.any { it.accountId == r.accountId && it.id == r.itemId && it.status in setOf("NeedsAction", "InProcess") }
+                PlannedReminder.Kind.EVENT -> db.events().live(r.accountId, r.itemId) != null
+            }
+            if (stands) set(r, maxOf(at, now + 1_000)) else {
+                cancel(r.key)
+                prefs.forgetSnoozed(r.key)
+            }
         }
     }
 
@@ -96,6 +114,9 @@ class ReminderScheduler(
     private fun briefingIntent() =
         Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_BRIEFING).setData("twentyfourseven://briefing".toUri())
 
+    private fun refreshIntent() =
+        Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.ACTION_REFRESH).setData("twentyfourseven://refresh".toUri())
+
     private fun cancelAlarm(intent: Intent) {
         PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let {
             alarms.cancel(it)
@@ -110,13 +131,19 @@ class ReminderScheduler(
 
     private suspend fun plan(tasks: List<TaskData>, calendars: Map<String, CalendarEntity>, now: Long, zone: ZoneId): List<PlannedReminder> {
         val today = LocalDate.now(clock.withZone(zone))
+        val events = db.events().observeLive().first().map { it.data }
+        val overrides = db.events().observeLiveOverrides().first().map { it.data }
+        // As far as the longest lead reaches: a reminder two weeks before is due long before its appointment is near.
+        val lead = (events.asSequence().flatMap { it.reminders } + overrides.asSequence().flatMap { it.reminders })
+            .filter { it.channel == ReminderPlanner.NOTIFICATION }.maxOfOrNull { it.minutesBefore }?.coerceIn(0, MAX_LEAD) ?: 0
         val occurrences = Occurrences.build(
-            db.events().observeLive().first().map { it.data },
-            db.events().observeLiveOverrides().first().map { it.data },
+            // Only what rings: the longer range is expanded for a few series, not for all.
+            events.filter { e -> e.reminders.isNotEmpty() || overrides.any { it.seriesId == e.id && it.accountId == e.accountId && it.reminders.isNotEmpty() } },
+            overrides,
             calendars,
             db.categories().observeAll().first().byKey(),
             hiddenCalendars = emptySet(), // hiding a calendar from view doesn't silence it, as on the web
-            range = DateRange(today.minusDays(2), today.plusDays(HORIZON_DAYS + 2)),
+            range = DateRange(today.minusDays(2), today.plusDays(HORIZON_DAYS + 2 + lead / (24 * 60))),
             zone = zone,
         )
         return ReminderPlanner.plan(occurrences, tasks, calendars, now - MISSED_GRACE, now + HORIZON_DAYS * 86_400_000L, zone)
@@ -126,10 +153,10 @@ class ReminderScheduler(
     /** Snooze: the same reminder again in [minutes]. */
     fun snooze(intent: Intent, minutes: Int) {
         val key = intent.getStringExtra(ReminderReceiver.EXTRA_KEY) ?: return
-        val again = Intent(intent).setAction(ReminderReceiver.ACTION_FIRE)
-            .putExtra(ReminderReceiver.EXTRA_KEY, "$key:snooze")
-            .setData("twentyfourseven://reminder/$key:snooze".toUri())
-        setAlarm(again, clock.millis() + minutes * 60_000L)
+        val at = clock.millis() + minutes * 60_000L
+        val again = ReminderReceiver.reminderOf(intent)?.copy(key = "$key:snooze", at = at) ?: return
+        prefs.addSnoozed(again, at)
+        set(again, at)
     }
 
     private fun set(r: PlannedReminder, at: Long) = setAlarm(ReminderReceiver.fireIntent(context, r), at)
@@ -137,9 +164,9 @@ class ReminderScheduler(
     // USE_EXACT_ALARM (a calendar app's, granted at install) covers it; canScheduleExactAlarms()
     // guards the case the system still says no.
     @SuppressLint("MissingPermission")
-    private fun setAlarm(intent: Intent, at: Long) {
+    private fun setAlarm(intent: Intent, at: Long, exact: Boolean = true) {
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        if (alarms.canScheduleExactAlarms()) {
+        if (exact && alarms.canScheduleExactAlarms()) {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
         } else {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
@@ -157,6 +184,8 @@ class ReminderScheduler(
     companion object {
         const val HORIZON_DAYS = 8L
         const val MAX_ALARMS = 200
+        /** The longest lead looked for, in minutes: a year. */
+        const val MAX_LEAD = 366 * 24 * 60
         /** A reminder this late (the phone was off) still rings; older ones are let go. */
         const val MISSED_GRACE = 15 * 60_000L
     }

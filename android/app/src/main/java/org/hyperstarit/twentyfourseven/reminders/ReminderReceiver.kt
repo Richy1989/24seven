@@ -22,6 +22,7 @@ import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.briefing.BriefingNotification
 import org.hyperstarit.twentyfourseven.briefing.Briefings
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
+import org.hyperstarit.twentyfourseven.widget.MonthWidget
 
 /** Rings a reminder (a notification), and handles its buttons: snooze, and done for a task. */
 @AndroidEntryPoint
@@ -34,19 +35,23 @@ class ReminderReceiver : BroadcastReceiver() {
     @Inject lateinit var briefings: Briefings
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_BRIEFING) return briefing(context)
+        when (intent.action) { // these name no reminder, so they carry no key
+            ACTION_BRIEFING -> return briefing(context)
+            ACTION_KEPT_DUE -> return rescheduleAsync()
+            ACTION_REFRESH -> return rescheduleAsync { MonthWidget.refresh(context) }
+        }
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
         val notificationId = key.removeSuffix(":snooze").hashCode()
         when (intent.action) {
             ACTION_FIRE -> {
                 prefs.markFired(key, clock.millis())
+                prefs.forgetSnoozed(key)
                 if (prefs.enabled) notify(context, intent, notificationId)
             }
             ACTION_SNOOZE -> {
                 NotificationManagerCompat.from(context).cancel(notificationId)
                 scheduler.snooze(intent, SNOOZE_MINUTES)
             }
-            ACTION_KEPT_DUE -> rescheduleAsync()
             ACTION_KEPT_LATER -> {
                 // Swiped away or snoozed: back in a while (the alarm is set by the reschedule).
                 prefs.setKeptLater(key, clock.millis() + KeptTaskNotifications.AGAIN_MINUTES * 60_000L)
@@ -83,10 +88,15 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun rescheduleAsync() {
+    private fun rescheduleAsync(then: suspend () -> Unit = {}) {
         val pending = goAsync()
         scope.launch {
-            try { scheduler.reschedule() } finally { pending.finish() }
+            try {
+                scheduler.reschedule()
+                then()
+            } finally {
+                pending.finish()
+            }
         }
     }
 
@@ -137,6 +147,8 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_DONE = "org.hyperstarit.twentyfourseven.REMINDER_DONE"
         /** A kept task's day (or its snooze) begins: the reschedule puts it up, if it still qualifies. */
         const val ACTION_KEPT_DUE = "org.hyperstarit.twentyfourseven.KEPT_DUE"
+        /** Once a day: the alarms move on, though no sync or change came by. */
+        const val ACTION_REFRESH = "org.hyperstarit.twentyfourseven.REMINDERS_REFRESH"
         const val ACTION_BRIEFING = "org.hyperstarit.twentyfourseven.BRIEFING"
         const val ACTION_KEPT_LATER = "org.hyperstarit.twentyfourseven.KEPT_LATER"
         const val EXTRA_KEY = "key"
@@ -163,6 +175,19 @@ class ReminderReceiver : BroadcastReceiver() {
                 .putExtra(EXTRA_ALL_DAY, r.allDay)
                 .putExtra(EXTRA_LOCATION, r.location)
 
+        /** The reminder a [fireIntent] carries. */
+        fun reminderOf(intent: Intent): PlannedReminder? = PlannedReminder(
+            key = intent.getStringExtra(EXTRA_KEY) ?: return null,
+            at = 0,
+            kind = intent.getStringExtra(EXTRA_KIND)?.let { k -> PlannedReminder.Kind.entries.firstOrNull { it.name == k } } ?: return null,
+            accountId = intent.getStringExtra(EXTRA_ACCOUNT).orEmpty(),
+            itemId = intent.getStringExtra(EXTRA_ITEM).orEmpty(),
+            title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+            begins = intent.getLongExtra(EXTRA_BEGINS, 0),
+            allDay = intent.getBooleanExtra(EXTRA_ALL_DAY, false),
+            location = intent.getStringExtra(EXTRA_LOCATION),
+        )
+
         fun createChannel(context: Context) {
             val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Reminders for your appointments and tasks"
@@ -184,7 +209,12 @@ class RescheduleReceiver : BroadcastReceiver() {
         if (intent.action !in SYSTEM_EVENTS) return
         val pending = goAsync()
         scope.launch {
-            try { scheduler.reschedule() } finally { pending.finish() }
+            try {
+                scheduler.reschedule()
+                MonthWidget.refresh(context) // another zone or date: other days, another today
+            } finally {
+                pending.finish()
+            }
         }
     }
 

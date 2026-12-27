@@ -363,6 +363,9 @@ interface DavDao {
     @Query("SELECT * FROM dav_resources WHERE accountId = :accountId AND kind = 'task'")
     suspend fun tasks(accountId: String): List<DavResourceEntity>
 
+    @Query("SELECT * FROM dav_resources WHERE accountId = :accountId AND reader < :reader AND ics LIKE '%BEGIN:VTIMEZONE%' LIMIT :limit")
+    suspend fun readBefore(accountId: String, reader: Int, limit: Int): List<DavResourceEntity>
+
     @Upsert
     suspend fun putResource(resource: DavResourceEntity)
 

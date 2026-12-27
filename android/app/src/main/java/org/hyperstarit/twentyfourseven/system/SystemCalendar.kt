@@ -172,7 +172,10 @@ class SystemCalendar(
         val movedTo = byRow[(row[Events.CALENDAR_ID] as Number).toLong()]?.takeIf { it in calendars } ?: calendar.id
         val edited = current.copy(
             calendarId = movedTo, title = inc.title, description = inc.description, location = inc.location,
-            start = inc.start, end = inc.end, allDay = inc.allDay, timeZone = inc.timeZone ?: current.timeZone, recurrence = inc.rule,
+            start = inc.start,
+            // An open end is written there as one that is an hour (or the day) later: unchanged, it stays open.
+            end = if (current.end == null && inc.end == ProviderMapping.shownEnd(current)) null else inc.end,
+            allDay = inc.allDay, timeZone = inc.timeZone ?: current.timeZone, recurrence = inc.rule,
         )
         val after = db.events().live(account.id, syncId)?.data ?: return
         if (edited.copy(exDates = after.exDates, version = after.version) != after) {
@@ -205,15 +208,14 @@ class SystemCalendar(
                 put(Calendars.CALENDAR_COLOR, colorOf(c.color) ?: DEFAULT_COLOR)
                 put(Calendars.CALENDAR_ACCESS_LEVEL, if (c.readOnly) Calendars.CAL_ACCESS_READ else Calendars.CAL_ACCESS_OWNER)
                 put(Calendars.OWNER_ACCOUNT, account.username)
-                put(Calendars.VISIBLE, 1)
-                put(Calendars.SYNC_EVENTS, 1)
                 c.timeZone?.let { put(Calendars.CALENDAR_TIME_ZONE, it) }
                 // Reminders are 24seven's to ring: other apps offer none here.
                 put(Calendars.MAX_REMINDERS, 0)
                 put(Calendars.ALLOWED_REMINDERS, "")
             }
             val id = existing[c.id]
-            if (id == null) resolver.insert(calUri, values) else resolver.update(ContentUris(calUri, id), values, null, null)
+            // Shown at first; after that it is the user's choice in their calendar app.
+            if (id == null) resolver.insert(calUri, values.apply { put(Calendars.VISIBLE, 1); put(Calendars.SYNC_EVENTS, 1) }) else resolver.update(ContentUris(calUri, id), values, null, null)
         }
         existing.filterKeys { id -> calendars.none { it.id == id } }.values.forEach { resolver.delete(ContentUris(calUri, it), null, null) }
 

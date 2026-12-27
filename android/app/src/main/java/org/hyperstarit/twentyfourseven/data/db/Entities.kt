@@ -257,7 +257,14 @@ data class DavResourceEntity(
     val ics: String,
     /** A task's RELATED-TO (its parent's UID), resolved to a parentId once the parent is known. */
     val relatedUid: String? = null,
-)
+    /** Which reader made the event or task from [ics]: one from before [READER] is read again, once. */
+    @ColumnInfo(defaultValue = "0") val reader: Int = READER,
+) {
+    companion object {
+        /** 1: times in a zone only the resource itself defines. */
+        const val READER = 1
+    }
+}
 
 /** A CardDAV address book behind an [AddressBookEntity] (whose id is the collection's path). */
 @Entity(tableName = "dav_address_books", primaryKeys = ["accountId", "addressBookId"])

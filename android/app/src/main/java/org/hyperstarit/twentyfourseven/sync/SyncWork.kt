@@ -24,7 +24,15 @@ class SyncWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val runner: SyncRunner,
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = if (runner.syncAll()) Result.success() else Result.retry()
+    /**
+     * A few quick tries, then it is left to the next one that is due: WorkManager's waits double up
+     * to five hours, and everything asked for meanwhile would queue up behind them.
+     */
+    override suspend fun doWork(): Result = if (runner.syncAll() || runAttemptCount >= RETRIES) Result.success() else Result.retry()
+
+    private companion object {
+        const val RETRIES = 3
+    }
 }
 
 /** When syncs happen: every 15 minutes with a connection, and soon after every change. */

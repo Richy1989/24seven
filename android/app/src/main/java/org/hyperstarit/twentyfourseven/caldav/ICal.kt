@@ -19,6 +19,9 @@ class ICalProperty(val name: String, val params: MutableList<Pair<String, String
         if (v != null) params += key.uppercase() to v
     }
 
+    /** What a TZID that is no zone name stands for, by the resource's own VTIMEZONE; set by [ICal.parse]. */
+    internal var ownZone: OwnZone? = null
+
     /** The value as text (TEXT values are escaped in the file). */
     val text: String get() = ICal.unescape(value)
 }
@@ -53,7 +56,7 @@ class ICalComponent(val name: String) {
 object ICal {
     private const val MAX_DEPTH = 8
 
-    /** The VCALENDAR in [text], or null when there is none. */
+    /** The VCALENDAR in [text], or null when there is none. Several in one file are read as one, as on the server. */
     fun parse(text: String): ICalComponent? {
         val stack = ArrayList<ICalComponent>()
         var root: ICalComponent? = null
@@ -64,8 +67,12 @@ object ICal {
                     if (stack.size >= MAX_DEPTH) return null
                     val c = ICalComponent(p.value.trim().uppercase())
                     if (stack.isEmpty()) {
-                        if (root != null) break // one calendar per resource
-                        root = c
+                        if (root == null) root = c
+                        else if (root.name == "VCALENDAR" && c.name == "VCALENDAR") {
+                            c.components.addAll(root.components)
+                            c.properties.addAll(root.properties)
+                            root = c
+                        }
                     } else {
                         stack.last().components += c
                     }
@@ -74,12 +81,11 @@ object ICal {
                 p.name.equals("END", true) -> {
                     if (stack.isEmpty()) continue
                     stack.removeAt(stack.size - 1)
-                    if (stack.isEmpty()) break
                 }
                 stack.isNotEmpty() -> stack.last().properties += p
             }
         }
-        return root?.takeIf { it.name == "VCALENDAR" }
+        return root?.takeIf { it.name == "VCALENDAR" }?.also(ZoneDefinition::resolve)
     }
 
     fun write(root: ICalComponent): String = StringBuilder().also { writeTo(root, it) }.toString()
@@ -126,15 +132,50 @@ object ICal {
 
     private fun unfold(text: String): List<String> {
         val lines = ArrayList<String>()
-        for (raw in text.split('\n')) {
+        val current = StringBuilder() // appended to, never copied: an inline attachment is thousands of lines
+        var quoted = false
+        fun done() {
+            if (current.isNotEmpty()) lines += if (quoted) plain(current.toString()) else current.toString()
+            current.setLength(0)
+        }
+        for (raw in text.removePrefix("\uFEFF").split('\n')) {
             val line = raw.removeSuffix("\r")
-            if ((line.startsWith(' ') || line.startsWith('\t')) && lines.isNotEmpty()) {
-                lines[lines.size - 1] = lines.last() + line.substring(1)
-            } else if (line.isNotEmpty()) {
-                lines += line
+            when {
+                // vCalendar 1.0 (.vcs): a quoted-printable value goes on after a "=" at the line's end.
+                quoted && current.endsWith('=') -> current.deleteCharAt(current.length - 1).append(line)
+                (line.startsWith(' ') || line.startsWith('\t')) && current.isNotEmpty() -> current.append(line, 1, line.length)
+                else -> {
+                    done()
+                    current.append(line)
+                    quoted = line.substringBefore(':').contains("QUOTED-PRINTABLE", ignoreCase = true)
+                }
             }
         }
+        done()
         return lines
+    }
+
+    /** A quoted-printable line as iCalendar writes text. */
+    private fun plain(line: String): String {
+        val params = line.substringBefore(':').split(';')
+        val charset = params.firstOrNull { it.startsWith("CHARSET=", true) }?.substringAfter('=')
+            ?.let { runCatching { java.nio.charset.Charset.forName(it.trim()) }.getOrNull() } ?: Charsets.UTF_8
+        val value = line.substringAfter(':')
+        val bytes = java.io.ByteArrayOutputStream(value.length)
+        var i = 0
+        while (i < value.length) {
+            val byte = if (value[i] == '=' && i + 2 < value.length) value.substring(i + 1, i + 3).toIntOrNull(16) else null
+            if (byte != null) {
+                bytes.write(byte)
+                i += 3
+            } else {
+                val n = Character.charCount(value.codePointAt(i))
+                bytes.write(value.substring(i, i + n).toByteArray(charset))
+                i += n
+            }
+        }
+        val kept = params.filterNot { it.startsWith("CHARSET=", true) || it.startsWith("ENCODING=", true) || it.equals("QUOTED-PRINTABLE", true) }
+        return kept.joinToString(";") + ":" + escape(String(bytes.toByteArray(), charset))
     }
 
     /** NAME;KEY=VALUE;KEY="QUOTED":VALUE — null for a line that isn't one. */

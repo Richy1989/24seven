@@ -40,7 +40,7 @@ data class Occurrence(
     val readOnly: Boolean,
 ) {
     /** The dates it covers in [zone] (an all-day one: its own dates, wherever it is seen). */
-    fun dates(zone: ZoneId): List<LocalDate> {
+    fun dates(zone: ZoneId, within: DateRange? = null): List<LocalDate> {
         val first: LocalDate
         val last: LocalDate
         if (allDay) {
@@ -52,7 +52,10 @@ data class Occurrence(
             val endMoment = java.time.Instant.ofEpochMilli(maxOf(start, end - 1)).atZone(zone).toLocalDate()
             last = endMoment.coerceAtLeast(first)
         }
-        return generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.take(MAX_DAYS).toList()
+        // From where the range begins: one that lasts for years is still on in its second.
+        val from = if (within != null) maxOf(first, within.from) else first
+        val to = if (within != null) minOf(last, within.to.minusDays(1)) else last
+        return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.take(MAX_DAYS).toList()
     }
 
     private companion object {
@@ -173,8 +176,7 @@ object Occurrences {
     fun byDate(occurrences: List<Occurrence>, range: DateRange, zone: ZoneId): Map<LocalDate, List<Occurrence>> {
         val map = HashMap<LocalDate, MutableList<Occurrence>>()
         for (o in occurrences) {
-            for (date in o.dates(zone)) {
-                if (date.isBefore(range.from) || !date.isBefore(range.to)) continue
+            for (date in o.dates(zone, range)) {
                 map.getOrPut(date) { ArrayList() } += o
             }
         }

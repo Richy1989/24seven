@@ -75,21 +75,27 @@ class ImportViewModel @Inject constructor(
     var selected by mutableStateOf<CalendarEntity?>(null)
     var busy by mutableStateOf(false)
         private set
-    private var source: ImportSource? = null
+    var failed by mutableStateOf(false)
+        private set
+    private var reading: kotlinx.coroutines.Job? = null
 
     fun open(source: ImportSource) {
-        if (this.source == source) return
-        this.source = source
-        parsed = null
-        viewModelScope.launch {
+        if (busy) return
+        failed = false
+        parsed = null // read again, though it is the same address: the file may have changed
+        reading?.cancel()
+        reading = viewModelScope.launch {
             val p = withContext(Dispatchers.IO) {
                 runCatching { read(source)?.let { IcsImport.parse(it) } ?: IcsImport.Parsed(emptyList(), emptyList(), "The file is too large (over 5 MB).") }
                     .getOrElse { IcsImport.Parsed(emptyList(), emptyList(), "The file couldn't be read.") }
             }
-            val writable = db.calendars().observeAll().first().filter { !it.readOnly }
-            calendars = writable.filter { (p.events.isNotEmpty() && it.allowsEvents) || (p.tasks.isNotEmpty() && it.allowsTasks) }
-            selected = calendars.firstOrNull { (p.events.isEmpty() || it.allowsEvents) && (p.tasks.isEmpty() || it.allowsTasks) } ?: calendars.firstOrNull()
-            parsed = p
+            // Followed, not read once: right after signing in, the first sync is still bringing the calendars.
+            db.calendars().observeAll().collect { all ->
+                calendars = all.filter { !it.readOnly && ((p.events.isNotEmpty() && it.allowsEvents) || (p.tasks.isNotEmpty() && it.allowsTasks)) }
+                selected = selected?.let { was -> calendars.firstOrNull { it.accountId == was.accountId && it.id == was.id } }
+                    ?: calendars.firstOrNull { (p.events.isEmpty() || it.allowsEvents) && (p.tasks.isEmpty() || it.allowsTasks) } ?: calendars.firstOrNull()
+                parsed = p
+            }
         }
     }
 
@@ -105,7 +111,7 @@ class ImportViewModel @Inject constructor(
                 out.write(buf, 0, n)
                 if (out.size() > IcsImport.MAX_BYTES) return null
             }
-            out.toString(Charsets.UTF_8.name())
+            IcsImport.decode(out.toByteArray())
         }
     }
 
@@ -117,8 +123,12 @@ class ImportViewModel @Inject constructor(
         busy = true
         viewModelScope.launch {
             val kind = db.accounts().observeAll().first().firstOrNull { it.id == calendar.accountId }?.kind
-            val n = runCatching { IcsImport.import(p, calendar, kind.orEmpty(), changes) }.getOrDefault(0)
+            val n = runCatching { IcsImport.import(p, calendar, kind.orEmpty(), changes) }.getOrNull()
             busy = false
+            if (n == null) {
+                failed = true
+                return@launch
+            }
             val first = if (calendar.allowsEvents) p.events.minByOrNull { it.event.start }?.event?.let { dateOf(it.start, it.allDay) } else null
             done(n, first)
         }
@@ -161,6 +171,8 @@ fun ImportSheet(source: ImportSource, onClose: () -> Unit, onImported: (Int, Loc
                             selected = calendar?.let { scopedKey(it.accountId, it.id) },
                         )
                     }
+                    if (viewModel.failed) Banner("These couldn't be added. Nothing was changed.", Modifier.padding(4.dp))
+                    if (p.more) Banner("This file holds more than ${IcsImport.MAX_ITEMS} entries: only the first ${IcsImport.MAX_ITEMS} are added.", Modifier.padding(4.dp))
                     if (calendar != null && p.events.isNotEmpty() && !calendar.allowsEvents) {
                         Banner("This calendar takes no appointments: only the tasks are added.", Modifier.padding(4.dp))
                     }

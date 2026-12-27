@@ -129,15 +129,22 @@ object AppModule {
         // Lazy: the system calendar and contacts take in other apps' changes through LocalChanges themselves.
         system: dagger.Lazy<org.hyperstarit.twentyfourseven.system.SystemCalendar>,
         contacts: dagger.Lazy<org.hyperstarit.twentyfourseven.system.SystemContacts>,
-    ) = LocalChanges(db, clock, onQueued = {
-        scheduler.requestNow()
+    ): LocalChanges {
+        // Many changes in a row (an import) are followed up together: one more round once the running one is done.
+        val queued = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
         scope.launch {
-            reminders.reschedule()
-            org.hyperstarit.twentyfourseven.widget.MonthWidget.refresh(context)
-            system.get().sync()
-            contacts.get().sync()
+            for (change in queued) {
+                scheduler.requestNow()
+                runCatching {
+                    reminders.reschedule()
+                    org.hyperstarit.twentyfourseven.widget.MonthWidget.refresh(context)
+                    system.get().sync()
+                    contacts.get().sync()
+                }.onFailure { android.util.Log.w("LocalChanges", "Couldn't follow up a change", it) }
+            }
         }
-    })
+        return LocalChanges(db, clock, onQueued = { queued.trySend(Unit) })
+    }
 
     @Provides
     @Singleton

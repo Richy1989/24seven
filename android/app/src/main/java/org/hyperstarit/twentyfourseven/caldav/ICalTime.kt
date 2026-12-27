@@ -36,8 +36,10 @@ object ICalTime {
     }
 
     private fun known(id: String): String? =
-        if (id.equals("UTC", true) || id.equals("GMT", true) || id == "Z") "UTC"
-        else runCatching { ZoneId.of(id).id }.getOrNull()?.takeIf { it.contains('/') || it == "UTC" }
+        if (id.equals("UTC", true) || id.equals("GMT", true) || id == "Z") "UTC" else zoneIds[id.lowercase()]
+
+    /** The tz database's names, by any spelling's lower case. */
+    private val zoneIds: Map<String, String> by lazy { ZoneId.getAvailableZoneIds().associateBy { it.lowercase() } }
 
     /**
      * One value of a DATE / DATE-TIME property. A floating time (no zone, no Z) is read on
@@ -61,9 +63,19 @@ object ICalTime {
 
     /** Every value of a property (EXDATE and RDATE can hold several). */
     fun parseAll(p: ICalProperty, floating: ZoneId): List<Value> =
-        ICal.splitList(p.value).mapNotNull { parse(it, p.param("TZID"), p.param("VALUE"), floating) }
+        ICal.splitList(p.value).mapNotNull { parse(p, it, floating) }
 
-    fun parse(p: ICalProperty?, floating: ZoneId): Value? = p?.let { parse(it.value, it.param("TZID"), it.param("VALUE"), floating) }
+    fun parse(p: ICalProperty?, floating: ZoneId): Value? = p?.let { parse(it, it.value, floating) }
+
+    /** One value of [p]: a TZID that is no zone name is read by the definition that came with it. */
+    private fun parse(p: ICalProperty, text: String, floating: ZoneId): Value? {
+        val own = p.ownZone ?: return parse(text, p.param("TZID"), p.param("VALUE"), floating)
+        if (own.id != null) return parse(text, own.id, p.param("VALUE"), floating)
+        // No real zone keeps these clocks: the wall-clock time by the definition, stored as UTC.
+        val wall = parse(text, null, p.param("VALUE"), ZoneOffset.UTC) ?: return null
+        if (wall.allDay || text.trim().endsWith("Z", ignoreCase = true)) return wall
+        return Value(own.definition.toUtc(Math.floorDiv(wall.millis, 1000L)) * 1000L, false, null)
+    }
 
     /** The value and parameters to write for an instant (or a date when [allDay]) in [zone]. */
     fun format(millis: Long, allDay: Boolean, zone: String?): Pair<String, List<Pair<String, String>>> = when {
@@ -77,6 +89,24 @@ object ICalTime {
     }
 
     fun utc(millis: Long): String = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC).format(LOCAL) + "Z"
+
+    /**
+     * [start] plus a DURATION: days and weeks on the zone's clock, hours and below exactly
+     * (RFC 5545 §3.3.6) — "one day" over a DST change is 23 or 25 hours. Null when it isn't one.
+     */
+    fun plus(start: Value, duration: String): Long? {
+        val exact = parseDuration(duration) ?: return null
+        if (exact.isNegative) return start.millis
+        val days = parseDuration(duration.trim().uppercase().substringBefore('T')) ?: Duration.ZERO
+        val zone = start.zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC
+        return runCatching {
+            Instant.ofEpochMilli(start.millis).atZone(zone).plusDays(days.toDays()).plus(exact - days).toInstant().toEpochMilli()
+        }.getOrDefault(MAX)
+    }
+
+    /** The dates an event can have, as on the server: from 1600 to 2199 (iCalendar's "for ever" is 9999). */
+    val MIN = LocalDate.of(1600, 1, 1).toEpochDay() * DAY
+    val MAX = LocalDate.of(2199, 12, 31).toEpochDay() * DAY
 
     /** "-PT15M", "P1D", "-P1DT2H30M", "P2W" — null when it isn't a duration. */
     fun parseDuration(text: String): Duration? = runCatching {

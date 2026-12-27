@@ -126,14 +126,27 @@ fun describeRule(rule: String): String {
         else -> return rule
     }
     val every = if (interval == 1) "Every $unit" else "Every $interval ${unit}s"
-    val days = parts["BYDAY"]?.split(',')?.joinToString(", ") { d ->
+    val picked = parts["BYSETPOS"]?.toIntOrNull()?.let { "the ${ordinal(it)}${if (',' in parts["BYDAY"].orEmpty()) " of" else ""} " }.orEmpty()
+    val days = parts["BYDAY"]?.split(',')?.joinToString(", ", prefix = picked) { d ->
         mapOf("MO" to "Mon", "TU" to "Tue", "WE" to "Wed", "TH" to "Thu", "FR" to "Fri", "SA" to "Sat", "SU" to "Sun")[d.takeLast(2)]
-            ?.let { name -> d.dropLast(2).takeIf { it.isNotEmpty() }?.let { "$it. $name" } ?: name } ?: d
+            ?.let { name -> d.dropLast(2).toIntOrNull()?.let { "the ${ordinal(it)} $name" } ?: name } ?: d
     }
     val end = parts["COUNT"]?.let { ", $it times" }
         ?: parts["UNTIL"]?.let { u -> ", until " + u.take(8).let { "${it.substring(6, 8)}.${it.substring(4, 6)}.${it.substring(0, 4)}" } }
         ?: ""
     return every + (days?.let { " on $it" } ?: "") + end
+}
+
+/** Which one of a month's (or year's) weekdays: 1 = first, -1 = last. */
+private fun ordinal(n: Int): String = when (n) {
+    1 -> "first"
+    2 -> "second"
+    3 -> "third"
+    4 -> "fourth"
+    5 -> "fifth"
+    -1 -> "last"
+    -2 -> "second to last"
+    else -> if (n < 0) "${-n}th to last" else "${n}th"
 }
 
 fun reminderText(minutes: Int, allDay: Boolean): String = when {

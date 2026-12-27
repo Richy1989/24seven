@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -181,7 +182,7 @@ private fun Line(dot: androidx.compose.ui.graphics.Color, title: String, time: S
         Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(12.dp))
         if (time != null) {
-            Text(time, style = MaterialTheme.typography.bodyMedium, color = c.textDim, modifier = Modifier.width(64.dp))
+            Text(time, style = MaterialTheme.typography.bodyMedium, color = c.textDim, modifier = Modifier.widthIn(min = 64.dp).padding(end = 10.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

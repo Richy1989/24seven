@@ -22,8 +22,25 @@ object IcsImport {
     const val MAX_BYTES = 5 * 1024 * 1024
     const val MAX_ITEMS = 1000
 
-    data class Parsed(val events: List<DavSeries>, val tasks: List<DavTask>, val problem: String? = null) {
+    data class Parsed(
+        val events: List<DavSeries>, val tasks: List<DavTask>, val problem: String? = null,
+        /** The file holds more than [MAX_ITEMS]: only the first ones are here. */
+        val more: Boolean = false,
+    ) {
         val isEmpty get() = events.isEmpty() && tasks.isEmpty()
+    }
+
+    /**
+     * A file's bytes as text: UTF-8 or UTF-16 by its byte order mark, else UTF-8 — and when it
+     * isn't valid UTF-8, Windows-1252, which older Windows programs write.
+     */
+    fun decode(bytes: ByteArray): String {
+        fun starts(vararg b: Int) = bytes.size >= b.size && b.indices.all { bytes[it] == b[it].toByte() }
+        return when {
+            starts(0xFF, 0xFE) || starts(0xFE, 0xFF) -> String(bytes, Charsets.UTF_16)
+            else -> runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }
+                .getOrElse { String(bytes, java.nio.charset.Charset.forName("windows-1252")) }
+        }
     }
 
     fun parse(text: String, floating: ZoneId = ZoneId.systemDefault()): Parsed {
@@ -42,16 +59,22 @@ object IcsImport {
         }
         val events = groups.values.asSequence()
             .mapNotNull { DavMapping.readSeries(it, UUID.randomUUID().toString(), null, ctx) }
-            .take(MAX_ITEMS).toList()
+            .take(MAX_ITEMS + 1).toList()
         val tasks = root.children("VTODO").asSequence()
             .map { DavMapping.readTask(it, UUID.randomUUID().toString(), null, ctx) }
-            .take((MAX_ITEMS - events.size).coerceAtLeast(0)).toList()
-        val parsed = Parsed(events, tasks)
+            .take((MAX_ITEMS + 1 - events.size).coerceAtLeast(0)).toList()
+        val parsed = Parsed(events.take(MAX_ITEMS), tasks.take(MAX_ITEMS - events.size.coerceAtMost(MAX_ITEMS)), more = events.size + tasks.size > MAX_ITEMS)
         return if (parsed.isEmpty) parsed.copy(problem = "There are no appointments or tasks in this file.") else parsed
     }
 
-    /** Adds what [parsed] holds (what [calendar] can take) to it; returns how many were added. */
+    /** Adds what [parsed] holds (what [calendar] can take) to it, all or nothing; returns how many were added. */
     suspend fun import(parsed: Parsed, calendar: CalendarEntity, accountKind: String, changes: LocalChanges, floating: ZoneId = ZoneId.systemDefault()): Int {
+        var added = 0
+        changes.together { added = add(parsed, calendar, accountKind, changes, floating) }
+        return added
+    }
+
+    private suspend fun add(parsed: Parsed, calendar: CalendarEntity, accountKind: String, changes: LocalChanges, floating: ZoneId): Int {
         // CalDAV categories are names; a 24seven server's are ids of its own, which a file can't name.
         val keepCategories = accountKind == AccountKind.CALDAV
         var added = 0

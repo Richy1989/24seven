@@ -450,4 +450,71 @@ class CalDavSyncTest {
         assertEquals(listOf("A", "B, renamed"), db.events().observeLive().first().map { it.data.title }.sorted())
         assertTrue(db.outbox().forAccount(account.id).isEmpty())
     }
+
+    private val outlook = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        BEGIN:VTIMEZONE
+        TZID:Customized Time Zone
+        BEGIN:STANDARD
+        DTSTART:16010101T020000
+        TZOFFSETFROM:-0400
+        TZOFFSETTO:-0500
+        RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11
+        END:STANDARD
+        BEGIN:DAYLIGHT
+        DTSTART:16010101T020000
+        TZOFFSETFROM:-0500
+        TZOFFSETTO:-0400
+        RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3
+        END:DAYLIGHT
+        END:VTIMEZONE
+        BEGIN:VEVENT
+        UID:outlook
+        SUMMARY:Call
+        DTSTART;TZID=Customized Time Zone:20270112T090000
+        DTEND;TZID=Customized Time Zone:20270112T100000
+        END:VEVENT
+        END:VCALENDAR
+    """.trimIndent()
+    private val nine = java.time.Instant.parse("2027-01-12T14:00:00Z").toEpochMilli()
+
+    @Test
+    fun aZoneOnlyTheResourceDefines_IsUnderstood_AndLeftAsWritten() = runBlocking {
+        fake.put("/cal/me/personal/", "outlook.ics", outlook)
+        add()
+        runner.syncAll()
+        val e = db.events().observeLive().first().single().data
+        assertEquals(nine, e.start)
+        // Several real zones keep New York's clocks; any of them will do.
+        val summer = java.time.Instant.parse("2027-07-12T13:00:00Z")
+        assertEquals(java.time.ZoneOffset.ofHours(-4), ZoneId.of(e.timeZone!!).rules.getOffset(summer))
+
+        changes.updateEvent(e.copy(title = "Call Anna"))
+        runner.syncAll()
+        val ics = fake.ics("/cal/me/personal/", "outlook.ics")!!
+        assertTrue(ics.contains("SUMMARY:Call Anna"))
+        assertTrue(ics.contains("DTSTART;TZID=Customized Time Zone:20270112T090000"))
+    }
+
+    @Test
+    fun oneReadWrongByAnEarlierVersion_IsPutRight_AndAnEditDoesntMoveItOnTheServer() = runBlocking {
+        fake.put("/cal/me/personal/", "outlook.ics", outlook)
+        val account = add()
+        runner.syncAll()
+        // As 0.5.7 stored it: nine o'clock on this phone's clock.
+        val right = db.events().observeLive().first().single().data
+        val wrong = right.copy(start = berlinMillis(2027, 1, 12, 9), end = berlinMillis(2027, 1, 12, 10), timeZone = "Europe/Berlin")
+        db.events().upsert(listOf(org.hyperstarit.twentyfourseven.data.db.EventEntity(wrong)))
+        db.dav().putResource(db.dav().resource(account.id, "event", right.id)!!.copy(reader = 0))
+        changes.updateEvent(wrong.copy(title = "Call Anna"))
+
+        runner.syncAll()
+        val e = db.events().observeLive().first().single().data
+        assertEquals("Call Anna", e.title)
+        assertEquals(nine, e.start)
+        val ics = fake.ics("/cal/me/personal/", "outlook.ics")!!
+        assertTrue(ics.contains("SUMMARY:Call Anna"))
+        assertTrue(ics.contains("DTSTART;TZID=Customized Time Zone:20270112T090000"))
+    }
 }

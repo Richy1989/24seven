@@ -57,6 +57,12 @@ class LocalChanges(
     private val clock: Clock,
     private val onQueued: () -> Unit,
 ) {
+    /** Several changes as one: all of them, or none when one fails. */
+    suspend fun together(changes: suspend () -> Unit) {
+        db.withTransaction { changes() }
+        onQueued() // what follows a change up may have looked before this was through
+    }
+
     // ---------------------------------------------------------------- events
 
     suspend fun createEvent(event: EventData): String {

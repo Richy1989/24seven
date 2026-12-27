@@ -66,6 +66,7 @@ class CalDavSync(
     suspend fun sync(account: AccountEntity) {
         val client = clients(account)
         val dav = db.dav().account(account.id) ?: throw IOException("This account isn't set up. Remove it and add it again.")
+        readAgain(account, dav)
         push(account, client, dav)
         pull(account, client, dav)
         if (contactsOn()) cards.pull(account, client, db.dav().account(account.id) ?: dav)
@@ -75,6 +76,56 @@ class CalDavSync(
             db.tasks().dropSettledEdits(account.id)
             db.contacts().dropSettledEdits(account.id)
         }
+    }
+
+    /**
+     * Resources read before the app understood a zone they define themselves are read again from
+     * their stored text, once. Before the push: an edit made on the old, wrong time would
+     * otherwise write that time to the server.
+     */
+    private suspend fun readAgain(account: AccountEntity, dav: DavAccountEntity) {
+        val a = account.id
+        while (true) {
+            val batch = db.dav().readBefore(a, DavResourceEntity.READER, MULTIGET)
+            if (batch.isEmpty()) return
+            db.withTransaction {
+                for (r in batch) {
+                    val item = if (ICal.parse(r.ics)?.let(::definesItsZone) == true) DavMapping.read(r.ics, r.entityId, r.etag, context(account, dav, r.calendarId)) else null
+                    when (item) {
+                        is DavSeries -> {
+                            val was = db.events().server(a, r.entityId)?.data
+                            val edit = db.events().edit(a, r.entityId)
+                            if (was != null && edit != null) db.events().putEdit(edit.copy(data = rebased(edit.data, was, item.event)))
+                            db.events().upsert(listOf(EventEntity(item.event)))
+                            db.events().deleteOverridesOf(a, listOf(r.entityId))
+                            db.events().insertOverrides(item.overrides.map { OverrideEntity(it) })
+                        }
+                        is DavTask -> {
+                            val was = db.tasks().server(a, r.entityId)?.data
+                            val edit = db.tasks().edit(a, r.entityId)
+                            if (was != null && edit != null && edit.data.due == was.due && edit.data.timeZone == was.timeZone) {
+                                db.tasks().putEdit(edit.copy(data = edit.data.copy(due = item.task.due, timeZone = item.task.timeZone)))
+                            }
+                            db.tasks().upsert(listOf(TaskEntity(item.task.copy(parentId = was?.parentId))))
+                        }
+                        null -> Unit
+                    }
+                    db.dav().putResource(r.copy(reader = DavResourceEntity.READER))
+                }
+            }
+        }
+    }
+
+    private fun definesItsZone(c: ICalComponent): Boolean = c.properties.any { it.ownZone != null } || c.components.any(::definesItsZone)
+
+    /** A pending [edit] made on [was], now read as [now]: the times it didn't touch follow. */
+    private fun rebased(edit: EventData, was: EventData, now: EventData): EventData {
+        if (edit.start != was.start || edit.end != was.end || edit.timeZone != was.timeZone) return edit
+        return edit.copy(
+            start = now.start, end = now.end, timeZone = now.timeZone,
+            exDates = if (edit.exDates == was.exDates) now.exDates else edit.exDates,
+            rDates = if (edit.rDates == was.rDates) now.rDates else edit.rDates,
+        )
     }
 
     private suspend fun context(account: AccountEntity, dav: DavAccountEntity, calendarId: String): DavContext {

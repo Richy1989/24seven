@@ -9,6 +9,7 @@ import org.hyperstarit.twentyfourseven.data.db.Reminder
 import org.hyperstarit.twentyfourseven.data.db.TaskData
 import org.hyperstarit.twentyfourseven.data.db.scopedKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class ReminderPlannerTest {
@@ -53,8 +54,11 @@ class ReminderPlannerTest {
     @Test
     fun keys_NameTheOccurrence_SoReschedulingKeepsThem() {
         val a = plan(listOf(occurrence("2026-11-26T13:00:00Z", reminders = listOf(Reminder(15, "WebPush")), series = "s", rid = 1L)))
-        val b = plan(listOf(occurrence("2026-11-26T14:00:00Z", reminders = listOf(Reminder(15, "WebPush")), series = "s", rid = 1L)))
-        assertEquals(a.single().key, b.single().key) // the occurrence moved: same reminder, new time
+        val again = plan(listOf(occurrence("2026-11-26T13:00:00Z", reminders = listOf(Reminder(15, "WebPush")), series = "s", rid = 1L)))
+        assertEquals(a.single().key, again.single().key)
+        // Moved to another time it is a new reminder: the first may have rung already.
+        val moved = plan(listOf(occurrence("2026-11-26T14:00:00Z", reminders = listOf(Reminder(15, "WebPush")), series = "s", rid = 1L)))
+        assertNotEquals(a.single().key, moved.single().key)
     }
 
     @Test

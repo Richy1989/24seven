@@ -61,7 +61,7 @@ object Recurrence {
         val result = ArrayList<Span>()
         // getDates is bounded by its count; ical4j's lazy stream yields nothing when iterated
         // (only when collected), so the list is the safe form.
-        for (occurrence in Recur<ZonedDateTime>(rrule).getDates(seed, lower, upper, MAX_OCCURRENCES * 2)) {
+        for (occurrence in Recur<ZonedDateTime>(if (allDay) rrule else withLastDay(rrule, zone)).getDates(seed, lower, upper, MAX_OCCURRENCES * 2)) {
             if (result.size >= MAX_OCCURRENCES) break
             val s = occurrence.toInstant().toEpochMilli()
             if (s >= start && shown(s)) result += Span(s, s + duration)
@@ -71,6 +71,16 @@ object Recurrence {
         rDates.map(::truncateToSeconds).distinct().filter { it !in fromRule && shown(it) }.mapTo(result) { Span(it, it + duration) }
         result.sortedBy { it.start }.take(MAX_OCCURRENCES)
     }.getOrDefault(emptyList())
+
+    /** A timed series' UNTIL given as a date means through that day, as on the server: not up to its midnight. */
+    private fun withLastDay(rrule: String, zone: ZoneId): String = DATE_UNTIL.replace(rrule) { m ->
+        runCatching {
+            val end = LocalDate.parse(m.groupValues[1], java.time.format.DateTimeFormatter.BASIC_ISO_DATE).atTime(23, 59, 59).atZone(zone)
+            "UNTIL=" + end.withZoneSameInstant(ZoneOffset.UTC).format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"))
+        }.getOrDefault(m.value)
+    }
+
+    private val DATE_UNTIL = Regex("UNTIL=(\\d{8})(?=;|\\s*$)", RegexOption.IGNORE_CASE)
 
     private fun zoneOf(id: String?): ZoneId =
         id?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneOffset.UTC

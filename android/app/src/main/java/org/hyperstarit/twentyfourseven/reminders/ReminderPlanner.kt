@@ -79,7 +79,8 @@ object ReminderPlanner {
                 val at = begins - r.minutesBefore * 60_000L
                 if (at in (from + 1)..to) {
                     result += PlannedReminder(
-                        key = "e:${o.seriesId ?: o.eventId}:${o.recurrenceId ?: o.start}:${r.minutesBefore}",
+                        // An occurrence moved to another time is a new reminder, as on the server: it may have rung already.
+                        key = "e:${o.seriesId ?: o.eventId}:${o.start}:${r.minutesBefore}",
                         at = at, kind = PlannedReminder.Kind.EVENT, accountId = o.accountId, itemId = o.seriesId ?: o.eventId,
                         title = o.title, begins = begins, allDay = o.allDay, location = o.location,
                     )

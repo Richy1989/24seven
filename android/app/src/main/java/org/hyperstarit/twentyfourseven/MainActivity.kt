@@ -80,9 +80,11 @@ class MainActivity : ComponentActivity() {
                 if (ok) scope.launch { push.registerAll() }
             }
         }
-        openFrom(intent)
-        // Not again when the activity is recreated (rotation): the sheet is already up or was dismissed.
-        if (savedInstanceState == null) importFrom(intent)
+        // Not again when the activity is recreated (rotation): the day was opened, the sheet is up or was dismissed.
+        if (savedInstanceState == null) {
+            openFrom(intent)
+            importFrom(intent)
+        }
         setContent {
             val choice by appearance.theme.collectAsState()
             val palette = choice.palette(isSystemInDarkTheme())
