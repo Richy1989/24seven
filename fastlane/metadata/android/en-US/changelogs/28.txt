@@ -1,0 +1,6 @@
+• "Keep reminding me" comes back after a snooze or swipe, with the app closed
+• Appointments in a time zone only the file itself defines (Outlook, Exchange) are at the right time
+• Snoozed reminders survive a restart of the phone
+• A postponed meeting reminds you again
+• Importing: more kinds of calendar files open, and an import adds everything or nothing
+• Tapping a reminder no longer throws away an appointment you are writing
