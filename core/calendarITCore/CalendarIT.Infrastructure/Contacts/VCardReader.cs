@@ -306,7 +306,7 @@ public static class VCardReader
 
     private static string Unescape21(string value) => VCardValue.Unescape(value);
 
-    private static string DecodeQuotedPrintable(string value, string? charset)
+    internal static string DecodeQuotedPrintable(string value, string? charset)
     {
         var bytes = new List<byte>(value.Length);
         for (var i = 0; i < value.Length; i++)

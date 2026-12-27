@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Ical.Net.CalendarComponents;
 using Ical.Net.DataTypes;
 using Ical.Net.Evaluation;
@@ -15,7 +17,7 @@ namespace CalendarIT.Infrastructure.Calendars;
 /// never match (BYMONTHDAY=30 in February), which Ical.Net walks to the year 9999 before giving up
 /// — forty seconds of CPU for an hourly rule. Such a series simply yields nothing.</para>
 /// </summary>
-public static class RecurrenceExpander
+public static partial class RecurrenceExpander
 {
     public readonly record struct Occurrence(DateTime StartUtc, DateTime EndUtc);
 
@@ -66,7 +68,8 @@ public static class RecurrenceExpander
                 // it gets the tz database's spelling — not tz.Id (the Windows name on Windows), nor
                 // another spelling a row stored before ids were canonicalized may hold.
                 evt = BuildEvent(
-                    new CalDateTime(localStart, zoneId), new CalDateTime(localStart + duration, zoneId), rrule);
+                    new CalDateTime(localStart, zoneId), new CalDateTime(localStart + duration, zoneId),
+                    WithLastDay(rrule, end => TimeZones.ToUtc(end, tz)));
             }
             else
             {
@@ -74,7 +77,7 @@ public static class RecurrenceExpander
                 evt = BuildEvent(
                     new CalDateTime(DateTime.SpecifyKind(masterStartUtc, DateTimeKind.Utc)),
                     new CalDateTime(DateTime.SpecifyKind(masterStartUtc + duration, DateTimeKind.Utc)),
-                    rrule);
+                    allDay ? rrule : WithLastDay(rrule, end => end));
             }
         }
         catch (Exception)
@@ -84,6 +87,19 @@ public static class RecurrenceExpander
 
         return Enumerate(evt, duration, exDatesUtc, fromUtc, toUtc, allDay, ExDates.Parse(rDates));
     }
+
+    /// <summary>
+    /// A timed series' UNTIL given as a date (RFC 5545 wants a time there, not everyone writes one)
+    /// means through that day, as other calendars read it — not up to its midnight.
+    /// </summary>
+    private static string WithLastDay(string rrule, Func<DateTime, DateTime> toUtc) =>
+        DateUntil().Replace(rrule, m =>
+            DateTime.TryParseExact(m.Groups[1].Value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+                ? $"UNTIL={toUtc(day.AddDays(1).AddSeconds(-1)).ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}"
+                : m.Value);
+
+    [GeneratedRegex(@"UNTIL=(\d{8})(?=;|\s*$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DateUntil();
 
     private static CalendarEvent BuildEvent(CalDateTime start, CalDateTime end, string rrule) =>
         new() { Start = start, End = end, RecurrenceRule = new RecurrenceRule(rrule) };

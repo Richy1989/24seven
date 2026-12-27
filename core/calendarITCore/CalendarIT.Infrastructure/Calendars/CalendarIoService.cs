@@ -184,9 +184,10 @@ public sealed class CalendarIoService(
         // Parse before anything is created, so a file that isn't iCalendar leaves no empty
         // "new calendar" behind — and comes back as a 400 the user can act on, not a 500.
         ICalCalendar? parsed;
+        int unreadable;
         try
         {
-            parsed = ICalText.Load(ics);
+            parsed = ICalText.LoadReadable(ics, out unreadable);
         }
         catch (Exception)
         {
@@ -215,7 +216,7 @@ public sealed class CalendarIoService(
         // One resource per UID: a series' master and its overrides arrive as separate VEVENTs.
         // A VEVENT without a UID is its own event. Sorted out before anything is written, so a
         // file over the account's quota is refused whole and leaves no new calendar behind.
-        int imported = 0, skipped = 0;
+        int imported = 0, skipped = unreadable;
         var accepted = new List<(string Uid, ICalEvent Primary, IReadOnlyList<ICalEvent> Overrides)>();
         foreach (var group in parsed.Events
             .GroupBy(ve => string.IsNullOrWhiteSpace(ve.Uid) ? $"{Guid.NewGuid():N}@calendarit" : ve.Uid))

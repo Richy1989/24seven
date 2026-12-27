@@ -291,7 +291,7 @@ public sealed class CalendarSubscriptionService(
     {
         try
         {
-            return ICalText.Load(ics);
+            return ICalText.LoadReadable(ics, out _);
         }
         catch (Exception)
         {

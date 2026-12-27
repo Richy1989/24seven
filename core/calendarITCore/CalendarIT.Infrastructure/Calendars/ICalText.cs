@@ -42,8 +42,80 @@ public static partial class ICalText
     };
 
     /// <summary>Parses iCalendar text from outside, with each component's extra lines attached.
-    /// Throws what Ical.Net throws on text that isn't iCalendar.</summary>
-    public static ICalCalendar? Load(string ics) => ICalCalendar.Load(Attach(SafeText.Clean(ics)));
+    /// Throws what Ical.Net throws on text that isn't iCalendar. What only spoils one event is
+    /// not that: a rule that doesn't parse is left out (the event stays, once), and several
+    /// calendars in one file are read as one.</summary>
+    public static ICalCalendar? Load(string ics) => ICalCalendar.Load(Attach(SafeText.Clean(ics.TrimStart('\uFEFF'))));
+
+    /// <summary>
+    /// <see cref="Load"/> for a file or feed of many events: one that Ical.Net can't read is left
+    /// out (and counted) instead of costing all the others. Not for a CalDAV PUT, whose client has
+    /// to hear that its resource wasn't taken.
+    /// </summary>
+    public static ICalCalendar? LoadReadable(string ics, out int unreadable)
+    {
+        unreadable = 0;
+        try
+        {
+            return Load(ics);
+        }
+        catch (Exception)
+        {
+            var head = new StringBuilder();
+            var blocks = new List<string>();
+            var block = new StringBuilder();
+            var depth = 0;
+            foreach (var line in Unfold(Attach(SafeText.Clean(ics.TrimStart('\uFEFF')))))
+            {
+                var name = NameOf(line);
+                depth += name == "BEGIN" ? 1 : 0;
+                var target = depth >= 2 ? block : head;
+                if (!(depth == 1 && name == "END"))
+                {
+                    target.Append(line).Append("\r\n");
+                }
+                if (name == "END" && --depth == 1)
+                {
+                    var component = block.ToString();
+                    if (component.StartsWith("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase)
+                        || component.StartsWith("BEGIN:VTODO", StringComparison.OrdinalIgnoreCase))
+                    {
+                        blocks.Add(component);
+                    }
+                    else if (component.StartsWith("BEGIN:VTIMEZONE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        head.Append(component);
+                    }
+                    block.Clear();
+                }
+            }
+            bool Reads(string components)
+            {
+                try
+                {
+                    return ICalCalendar.Load($"{head}{components}END:VCALENDAR\r\n") is not null;
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+            if (blocks.Count is 0 or > MaxRetried || (long)head.Length * blocks.Count > MaxRetriedChars)
+            {
+                throw;
+            }
+            var good = blocks.Where(Reads).ToList();
+            if (good.Count == 0)
+            {
+                throw;
+            }
+            unreadable = blocks.Count - good.Count;
+            return ICalCalendar.Load($"{head}{string.Concat(good)}END:VCALENDAR\r\n");
+        }
+    }
+
+    private const int MaxRetried = 5_000;
+    private const long MaxRetriedChars = 50_000_000;
 
     /// <summary>Writes a calendar, the attached lines in their place.</summary>
     public static string Serialize(ICalCalendar calendar) =>
@@ -103,9 +175,26 @@ public static partial class ICalText
         List<string>? kept = null;   // of the VEVENT/VTODO being read
         StringBuilder? block = null; // a component nested in it
         var depth = 0;               // of the VEVENT/VTODO on the stack
+        var calendars = 0;
+        var closedAt = 0;            // where the calendar just read ended
         foreach (var line in Unfold(ics))
         {
             var name = NameOf(line);
+            if (stack.Count == 0 && name == "BEGIN" && ValueOf(line) == "VCALENDAR" && ++calendars > 1)
+            {
+                // Another calendar behind the first: its components join that one's.
+                stack.Add("VCALENDAR");
+                output.Length = closedAt;
+                continue;
+            }
+            if (calendars > 1 && stack.Count == 1 && name is not ("BEGIN" or "END"))
+            {
+                continue; // that calendar's own properties
+            }
+            if (name == "RRULE" && !IsRule(ValueOf(line)))
+            {
+                continue;
+            }
             if (name == "BEGIN")
             {
                 var component = ValueOf(line);
@@ -153,12 +242,30 @@ public static partial class ICalText
             {
                 kept.Add(line);
             }
+            if (name == "END" && stack.Count == 0)
+            {
+                closedAt = output.Length;
+            }
             if (name != Marker)
             {
                 output.Append(line).Append("\r\n");
             }
         }
         return output.ToString();
+    }
+
+    /// <summary>Whether Ical.Net can read a repeat rule; one it can't would fail the whole file.</summary>
+    private static bool IsRule(string value)
+    {
+        try
+        {
+            _ = new Ical.Net.DataTypes.RecurrenceRule(value);
+            return value.Contains("FREQ=", StringComparison.Ordinal);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>Whether a nested component is an alarm the app stores as a reminder of its own:
@@ -211,9 +318,17 @@ public static partial class ICalText
     private static IEnumerable<string> Unfold(string text)
     {
         StringBuilder? current = null;
+        var quoted = false;
         foreach (var raw in text.Split('\n'))
         {
             var line = raw.EndsWith('\r') ? raw[..^1] : raw;
+            // vCalendar 1.0 (.vcs): a quoted-printable value goes on after a "=" at the line's end.
+            if (quoted && current is { Length: > 0 } && current[^1] == '=')
+            {
+                current.Length--;
+                current.Append(line);
+                continue;
+            }
             if (current is not null && line.Length > 0 && line[0] is (' ' or '\t'))
             {
                 current.Append(line, 1, line.Length - 1);
@@ -221,14 +336,38 @@ public static partial class ICalText
             }
             if (current is { Length: > 0 })
             {
-                yield return current.ToString();
+                yield return Plain(current.ToString());
             }
             current = new StringBuilder(line);
+            quoted = IsQuotedPrintable(line);
         }
         if (current is { Length: > 0 })
         {
-            yield return current.ToString();
+            yield return Plain(current.ToString());
         }
+    }
+
+    private static bool IsQuotedPrintable(string line)
+    {
+        var colon = line.IndexOf(':');
+        return colon > 0 && line.AsSpan(0, colon).Contains("QUOTED-PRINTABLE", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A quoted-printable line as iCalendar writes text; any other as it is.</summary>
+    private static string Plain(string line)
+    {
+        if (!IsQuotedPrintable(line))
+        {
+            return line;
+        }
+        var colon = line.IndexOf(':');
+        var parameters = line[..colon].Split(';');
+        var charset = parameters.FirstOrDefault(p => p.StartsWith("CHARSET=", StringComparison.OrdinalIgnoreCase))?["CHARSET=".Length..];
+        var text = Contacts.VCardReader.DecodeQuotedPrintable(line[(colon + 1)..], charset)
+            .Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\\n").Replace("\n", "\\n").Replace("\r", "\\n");
+        var kept = parameters.Where(p => !p.StartsWith("CHARSET=", StringComparison.OrdinalIgnoreCase)
+            && !p.StartsWith("ENCODING=", StringComparison.OrdinalIgnoreCase) && !p.Equals("QUOTED-PRINTABLE", StringComparison.OrdinalIgnoreCase));
+        return $"{string.Join(';', kept)}:{text}";
     }
 
     // ---------------------------------------------------------------- writing

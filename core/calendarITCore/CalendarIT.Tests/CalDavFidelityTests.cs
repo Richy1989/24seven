@@ -63,6 +63,15 @@ public sealed class CalDavFidelityTests : UserFixture
     }
 
     [Fact]
+    public async Task ADuration_IsAnEnd()
+    {
+        await Put("d.ics", Ics(VEvent("d", "SUMMARY:Call", "DTSTART;TZID=Europe/Vienna:20260907T190000", "DURATION:PT1H30M")));
+        await Put("t.ics", Ics(VEvent("t", "SUMMARY:Trip", "DTSTART;VALUE=DATE:20260907", "DURATION:P3D")));
+        Assert.Contains("DTEND;TZID=Europe/Vienna:20260907T203000\r\n", await Get("d.ics"));
+        Assert.Contains("DTEND;VALUE=DATE:20260910\r\n", await Get("t.ics"));
+    }
+
+    [Fact]
     public async Task APropertyTheClientRemoved_IsGone()
     {
         await Put("rich.ics", Rich);

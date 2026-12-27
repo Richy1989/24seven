@@ -329,7 +329,7 @@ public static class ICalEventMapper
         var isAllDay = !ve.Start!.HasTime;
         var zones = new IncomingZones(ve);
         var startUtc = zones.ToUtc(ve.Start);
-        DateTime? endUtc = ve.End is null ? null : zones.ToUtc(ve.End);
+        var endUtc = ReadEndUtc(ve, zones);
 
         // iCalendar's DTEND is exclusive, but we store all-day ends as the inclusive last day
         // (the convention events created in the UI use). Without this, a one-day imported
@@ -418,6 +418,41 @@ public static class ICalEventMapper
         e.UpdatedAt = now;
     }
 
+    /// <summary>
+    /// When a VEVENT ends: its DTEND, or its DTSTART plus DURATION (RFC 5545 §3.6.1 allows either).
+    /// Days and weeks are counted on the clock of the event's zone, hours and below exactly
+    /// (§3.3.6), so "one day" over a DST change is 23 or 25 hours. Null when it says neither.
+    /// </summary>
+    private static DateTime? ReadEndUtc(ICalEvent ve, IncomingZones zones)
+    {
+        if (ve.End is { } end)
+        {
+            return zones.ToUtc(end);
+        }
+        if (ve.Duration is not { } duration)
+        {
+            return null;
+        }
+        try
+        {
+            var start = ve.Start!;
+            var days = (long)(duration.Weeks ?? 0) * 7 + (duration.Days ?? 0);
+            var time = TimeSpan.FromSeconds((duration.Hours ?? 0) * 3600.0 + (duration.Minutes ?? 0) * 60.0 + (duration.Seconds ?? 0));
+            if (duration.Sign < 0 || days < 0 || time < TimeSpan.Zero)
+            {
+                return zones.ToUtc(start); // malformed: read as zero-length, like a DTEND before DTSTART
+            }
+            var onDay = start.Value.AddDays(days);
+            return start.HasTime
+                ? zones.ToUtc(new CalDateTime(onDay, start.TzId)) + time
+                : DateTime.SpecifyKind(onDay, DateTimeKind.Utc) + time;
+        }
+        catch (Exception ex) when (ex is ArgumentException or OverflowException)
+        {
+            return EventDates.Max; // longer than dates go: "for ever", cut by the caller
+        }
+    }
+
     /// <summary>Whether a VEVENT starts at a time an event can have (<see cref="EventDates"/>).
     /// One that doesn't is refused or left out by whoever is reading it.</summary>
     public static bool HasStorableStart(ICalEvent ve) =>
@@ -467,7 +502,12 @@ public static class ICalEventMapper
         {
             foreach (var d in ve.ExceptionDates.GetAllDates())
             {
-                result.Add(ExDates.TruncateToSeconds(zones.ToUtc(d)));
+                // A date excluding an occurrence of a timed series (not in the RFC, but sent) means
+                // that day's: at the series' own time.
+                var excluded = !d.HasTime && ve.Start is { HasTime: true } start
+                    ? new CalDateTime(d.Value.Date + start.Value.TimeOfDay, start.TzId)
+                    : d;
+                result.Add(ExDates.TruncateToSeconds(zones.ToUtc(excluded)));
                 if (result.Count >= 5_000)
                 {
                     break; // a bounded list: each one is re-parsed on every expansion

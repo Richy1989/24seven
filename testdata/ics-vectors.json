@@ -1,0 +1,3704 @@
+[
+  {
+    "name": "UTC times",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART:20270112T170000Z",
+      "DTEND:20270112T180000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "UTC",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "a tz database name",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "floating time",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART:20270112T180000",
+      "DTEND:20270112T190000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T18:00:00Z",
+        "end": "2027-01-12T19:00:00Z",
+        "allDay": false,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "lower-case zone name",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=europe/berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "Windows zone name without a definition",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=W. Europe Standard Time:20270112T180000",
+      "DTEND;TZID=W. Europe Standard Time:20270112T190000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "quoted Windows zone name with a definition",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:Eastern Standard Time",
+      "BEGIN:STANDARD",
+      "DTSTART:20071104T020000",
+      "TZOFFSETFROM:-0400",
+      "TZOFFSETTO:-0500",
+      "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:20070311T020000",
+      "TZOFFSETFROM:-0500",
+      "TZOFFSETTO:-0400",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=\"Eastern Standard Time\":20270712T090000",
+      "DTEND;TZID=\"Eastern Standard Time\":20270712T100000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-07-12T13:00:00Z",
+        "end": "2027-07-12T14:00:00Z",
+        "allDay": false,
+        "timeZone": "America/New_York",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "vendor prefix (Mozilla)",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=/mozilla.org/20050126_1/Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "vendor prefix (freeassociation)",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=/freeassociation.sourceforge.net/America/New_York:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T23:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "America/New_York",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "three-part zone name",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=America/Argentina/Buenos_Aires:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T21:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "America/Argentina/Buenos_Aires",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "abbreviation CET without a definition",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=CET:20270712T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-07-12T16:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "CET",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "zone GMT",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=GMT:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T18:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "GMT",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "zone Etc/UTC",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Etc/UTC:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T18:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Etc/UTC",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "Outlook's display name as the zone, winter",
+    "sameClocks": true,
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:(UTC+01:00) Amsterdam\\, Berlin\\, Bern\\, Rome\\, Stockholm\\, Vienna",
+      "BEGIN:STANDARD",
+      "DTSTART:16010101T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010101T020000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=\"(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna\":20270112T180000",
+      "DTEND;TZID=\"(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna\":20270112T190000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "Outlook's display name as the zone, summer",
+    "sameClocks": true,
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:(UTC+01:00) Amsterdam\\, Berlin\\, Bern\\, Rome\\, Stockholm\\, Vienna",
+      "BEGIN:STANDARD",
+      "DTSTART:16010101T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010101T020000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=\"(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna\":20270712T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-07-12T16:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "Customized Time Zone (Exchange)",
+    "sameClocks": true,
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:Customized Time Zone",
+      "BEGIN:STANDARD",
+      "DTSTART:16010101T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010101T020000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Customized Time Zone:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "custom zone with a fixed offset",
+    "sameClocks": true,
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:Custom Berlin",
+      "BEGIN:STANDARD",
+      "DTSTART:19700101T000000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0100",
+      "END:STANDARD",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Custom Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Africa/Lagos",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "custom zone whose definition comes after the event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Custom Berlin:20270112T180000",
+      "END:VEVENT",
+      "BEGIN:VTIMEZONE",
+      "TZID:Custom Berlin",
+      "BEGIN:STANDARD",
+      "DTSTART:16010101T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010101T020000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "custom zone, weekly series over the clock change",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:Custom Berlin",
+      "BEGIN:STANDARD",
+      "DTSTART:16010101T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010101T020000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Custom Berlin:20270315T180000",
+      "DTEND;TZID=Custom Berlin:20270315T190000",
+      "RRULE:FREQ=WEEKLY;COUNT=4",
+      "EXDATE;TZID=Custom Berlin:20270329T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-03-15T17:00:00Z",
+        "end": "2027-03-15T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=WEEKLY;COUNT=4",
+        "exDates": [
+          "2027-03-29T16:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "custom zone unknown and undefined",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Nowhere:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T18:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "a time skipped by the clock change",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270328T023000",
+      "DTEND;TZID=Europe/Berlin:20270328T033000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-03-28T01:30:00Z",
+        "end": "2027-03-28T01:30:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "a time that happens twice",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20261025T023000",
+      "DTEND;TZID=Europe/Berlin:20261025T033000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2026-10-25T00:30:00Z",
+        "end": "2026-10-25T02:30:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "start and end in different zones (a flight)",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:VIE-JFK",
+      "DTSTART;TZID=Europe/Vienna:20270112T103000",
+      "DTEND;TZID=America/New_York:20270112T140000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "VIE-JFK",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T09:30:00Z",
+        "end": "2027-01-12T19:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Vienna",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day, one day",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "DTEND;VALUE=DATE:20270113",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": "2027-01-12T00:00:00Z",
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day, several days",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "DTEND;VALUE=DATE:20270116",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": "2027-01-15T00:00:00Z",
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day without an end",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": null,
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day with a duration",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "DURATION:P3D",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": "2027-01-14T00:00:00Z",
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day, end equal to start",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "DTEND;VALUE=DATE:20270112",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": "2027-01-12T00:00:00Z",
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day without VALUE=DATE",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART:20270112",
+      "DTEND:20270113",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": "2027-01-12T00:00:00Z",
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day, yearly on 29 February",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20240229",
+      "RRULE:FREQ=YEARLY",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2024-02-29T00:00:00Z",
+        "end": null,
+        "allDay": true,
+        "timeZone": null,
+        "rule": "FREQ=YEARLY",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "all-day series with excluded dates",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "EXDATE;VALUE=DATE:20270113,20270115",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": null,
+        "allDay": true,
+        "timeZone": null,
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T00:00:00Z",
+          "2027-01-15T00:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "no end and no duration",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "duration PT1H30M",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H30M",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:30:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "duration P1DT2H",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:P1DT2H",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-13T19:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "duration P2W",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:P2W",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-26T17:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "end before start",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T170000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T17:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "negative duration",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:-PT1H",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T17:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "end the same as start",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T17:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "over midnight",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T220000",
+      "DTEND;TZID=Europe/Berlin:20270113T020000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T21:00:00Z",
+        "end": "2027-01-13T01:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "last Tuesday of the month",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=MONTHLY;BYDAY=-1TU",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=MONTHLY;BYDAY=-1TU",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "weekdays by position",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule in lower case",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:freq=weekly;byday=tu",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=WEEKLY;BYDAY=TU",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule with UNTIL as a date on a timed event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;UNTIL=20270202",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=WEEKLY;UNTIL=20270202",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule with UNTIL in UTC",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;UNTIL=20270202T170000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=WEEKLY;UNTIL=20270202T170000Z",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule with WKST",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,SU",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,SU",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "hourly rule",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=HOURLY;INTERVAL=6;COUNT=4",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=HOURLY;INTERVAL=6;COUNT=4",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "minutely rule is refused",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=MINUTELY;COUNT=10",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule that is nonsense",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=SOMETIMES",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule with an unknown part",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=DAILY;COUNT=3;X-FOO=1",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "rule that ends before it starts",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=DAILY;UNTIL=20200101T000000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;UNTIL=20200101T000000Z",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "hourly with minutes, too often",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=HOURLY;BYMINUTE=0,10,20,30,40,50",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "RDATE beside a rule",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;COUNT=2",
+      "RDATE;TZID=Europe/Berlin:20270115T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=WEEKLY;COUNT=2",
+        "exDates": [],
+        "rDates": [
+          "2027-01-15T17:00:00Z"
+        ],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "RDATE alone",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RDATE;TZID=Europe/Berlin:20270115T180000,20270120T100000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=1",
+        "exDates": [],
+        "rDates": [
+          "2027-01-15T17:00:00Z",
+          "2027-01-20T09:00:00Z"
+        ],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "RDATE periods",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART:20270112T170000Z",
+      "DURATION:PT1H",
+      "RRULE:FREQ=WEEKLY;COUNT=2",
+      "RDATE;VALUE=PERIOD:20270115T170000Z/PT1H,20270116T170000Z/20270116T180000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "UTC",
+        "rule": "FREQ=WEEKLY;COUNT=2",
+        "exDates": [],
+        "rDates": [
+          "2027-01-15T17:00:00Z",
+          "2027-01-16T17:00:00Z"
+        ],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "EXDATE in UTC for a zoned series",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=DAILY;COUNT=4",
+      "EXDATE:20270113T170000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=4",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "several EXDATE lines",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "EXDATE;TZID=Europe/Berlin:20270113T180000",
+      "EXDATE;TZID=Europe/Berlin:20270114T180000,20270115T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z",
+          "2027-01-14T17:00:00Z",
+          "2027-01-15T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "EXDATE as a date on a timed series",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "EXDATE;VALUE=DATE:20270113",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an edited occurrence",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "RECURRENCE-ID;TZID=Europe/Berlin:20270113T180000",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270113T200000",
+      "DTEND;TZID=Europe/Berlin:20270113T210000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": [
+          {
+            "occurrence": "2027-01-13T17:00:00Z",
+            "title": "B",
+            "start": "2027-01-13T19:00:00Z",
+            "end": "2027-01-13T20:00:00Z",
+            "allDay": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an edited occurrence before its series in the file",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "RECURRENCE-ID;TZID=Europe/Berlin:20270113T180000",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270113T200000",
+      "DTEND;TZID=Europe/Berlin:20270113T210000",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": [
+          {
+            "occurrence": "2027-01-13T17:00:00Z",
+            "title": "B",
+            "start": "2027-01-13T19:00:00Z",
+            "end": "2027-01-13T20:00:00Z",
+            "allDay": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a cancelled occurrence",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "RECURRENCE-ID;TZID=Europe/Berlin:20270113T180000",
+      "STATUS:CANCELLED",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270113T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "RECURRENCE-ID in UTC",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "RECURRENCE-ID:20270113T170000Z",
+      "SUMMARY:B",
+      "DTSTART:20270113T190000Z",
+      "DTEND:20270113T200000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": [
+          {
+            "occurrence": "2027-01-13T17:00:00Z",
+            "title": "B",
+            "start": "2027-01-13T19:00:00Z",
+            "end": "2027-01-13T20:00:00Z",
+            "allDay": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an occurrence without its series",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "RECURRENCE-ID;TZID=Europe/Berlin:20270113T180000",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270113T200000",
+      "DTEND;TZID=Europe/Berlin:20270113T210000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-13T19:00:00Z",
+        "end": "2027-01-13T20:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "two versions of an edited occurrence",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "RRULE:FREQ=DAILY;COUNT=5",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SEQUENCE:1",
+      "RECURRENCE-ID;TZID=Europe/Berlin:20270113T180000",
+      "SUMMARY:Old",
+      "DTSTART;TZID=Europe/Berlin:20270113T200000",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SEQUENCE:2",
+      "RECURRENCE-ID;TZID=Europe/Berlin:20270113T180000",
+      "SUMMARY:New",
+      "DTSTART;TZID=Europe/Berlin:20270113T210000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=5",
+        "exDates": [
+          "2027-01-13T17:00:00Z"
+        ],
+        "rDates": [],
+        "reminders": [],
+        "edited": [
+          {
+            "occurrence": "2027-01-13T17:00:00Z",
+            "title": "Old",
+            "start": "2027-01-13T19:00:00Z",
+            "end": null,
+            "allDay": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "escaped text",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:Lunch\\, then coffee\\; maybe",
+      "DESCRIPTION:Line 1\\nLine 2\\NLine 3 \\\\o/",
+      "LOCATION:Main St. 1\\, Vienna",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "Lunch, then coffee; maybe",
+        "description": "Line 1\nLine 2\nLine 3 \\o/",
+        "location": "Main St. 1, Vienna",
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "folded lines, also inside a word and an umlaut",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A rather long title that is fol",
+      " ded in the middle of a wö",
+      "\trd",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A rather long title that is folded in the middle of a wörd",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "emoji and other scripts",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:🎂 Geburtstag — 誕生日",
+      "LOCATION:Çeşme",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "🎂 Geburtstag — 誕生日",
+        "description": null,
+        "location": "Çeşme",
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "no title",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "(untitled)",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "summary with a language parameter",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY;LANGUAGE=de-at:Besprechung",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "Besprechung",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "colon and quotes in parameters",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY;ALTREP=\"http://x.example/a:b;c\":A",
+      "ORGANIZER;CN=\"Doe: Jane; X\":mailto:jane@example.com",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "lower-case property names",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "begin:vevent",
+      "uid:low@x",
+      "summary:A",
+      "dtstart:20270112T170000Z",
+      "dtend:20270112T180000Z",
+      "end:vevent",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "UTC",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "empty properties",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "LOCATION:",
+      "DESCRIPTION:",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "RRULE:",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": "",
+        "location": "",
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm 15 minutes before",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:-PT15M",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [
+          15
+        ],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm a day before, as audio",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:AUDIO",
+      "TRIGGER;VALUE=DURATION:-P1D",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [
+          1440
+        ],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm at the start, zero",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:PT0S",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [
+          0
+        ],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm -P0DT0H30M0S as Google writes it",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "DESCRIPTION:This is an event reminder",
+      "TRIGGER:-P0DT0H30M0S",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [
+          30
+        ],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm after the start",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:PT15M",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm counted from the end",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER;RELATED=END:-PT15M",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "alarm at a fixed time",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER;VALUE=DATE-TIME:20270112T160000Z",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "the same alarm twice",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:20270112T190000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:-PT10M",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "BEGIN:VALARM",
+      "ACTION:AUDIO",
+      "TRIGGER:-PT10M",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [
+          10
+        ],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "Apple's default alarm on an all-day event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:20270112",
+      "DTEND;VALUE=DATE:20270113",
+      "BEGIN:VALARM",
+      "ACTION:AUDIO",
+      "TRIGGER:-PT15H",
+      "X-APPLE-DEFAULT-ALARM:TRUE",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T00:00:00Z",
+        "end": "2027-01-12T00:00:00Z",
+        "allDay": true,
+        "timeZone": null,
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [
+          900
+        ],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "a cancelled event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "STATUS:CANCELLED",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": []
+  },
+  {
+    "name": "a tentative event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "STATUS:TENTATIVE",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an event without a start",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:b@x",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an event with a nonsense start",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART:tomorrow",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:b@x",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "year 9999",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:99991231",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:b@x",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an endless event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND;TZID=Europe/Berlin:99991231T235900",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2199-12-31T00:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "before 1970",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;VALUE=DATE:19530214",
+      "RRULE:FREQ=YEARLY",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "1953-02-14T00:00:00Z",
+        "end": null,
+        "allDay": true,
+        "timeZone": null,
+        "rule": "FREQ=YEARLY",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "journal, free/busy and unknown components beside an event",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VJOURNAL",
+      "UID:j@x",
+      "SUMMARY:J",
+      "END:VJOURNAL",
+      "BEGIN:VFREEBUSY",
+      "UID:f@x",
+      "END:VFREEBUSY",
+      "BEGIN:X-FOO",
+      "A:B",
+      "END:X-FOO",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an event without a UID",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      },
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "two calendars in one file",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:b@x",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      },
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "blank lines between the lines",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "",
+      "VERSION:2.0",
+      "",
+      "BEGIN:VEVENT",
+      "",
+      "UID:a@x",
+      "",
+      "SUMMARY:A",
+      "",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "",
+      "END:VEVENT",
+      "",
+      "END:VCALENDAR",
+      ""
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "byte order mark at the start",
+    "ics": [
+      "﻿BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "text before the calendar",
+    "ics": [
+      "",
+      "  ",
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "vCalendar 1.0 with quoted-printable",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:1.0",
+      "BEGIN:VEVENT",
+      "UID:v1@x",
+      "SUMMARY;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Gesch=C3=A4ftsessen",
+      "DTSTART:20270112T170000Z",
+      "DTEND:20270112T180000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "Geschäftsessen",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "UTC",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "task due on a date",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "DUE;VALUE=DATE:20270112",
+      "PRIORITY:1",
+      "DESCRIPTION:n",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": "n",
+        "due": "2027-01-12T00:00:00Z",
+        "dueAllDay": true,
+        "status": "NeedsAction",
+        "priority": 1,
+        "reminders": []
+      }
+    ]
+  },
+  {
+    "name": "task due at a time, in progress",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "DUE;TZID=Europe/Berlin:20270112T180000",
+      "STATUS:IN-PROCESS",
+      "PERCENT-COMPLETE:50",
+      "PRIORITY:5",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": "2027-01-12T17:00:00Z",
+        "dueAllDay": false,
+        "status": "InProcess",
+        "priority": 5,
+        "reminders": []
+      }
+    ]
+  },
+  {
+    "name": "task done",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "STATUS:COMPLETED",
+      "COMPLETED:20270110T100000Z",
+      "PRIORITY:9",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": null,
+        "dueAllDay": false,
+        "status": "Completed",
+        "priority": 9,
+        "reminders": []
+      }
+    ]
+  },
+  {
+    "name": "task due in a custom zone",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTIMEZONE",
+      "TZID:Custom Berlin",
+      "BEGIN:STANDARD",
+      "DTSTART:16010101T030000",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "DTSTART:16010101T020000",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "DUE;TZID=Custom Berlin:20270112T180000",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": "2027-01-12T17:00:00Z",
+        "dueAllDay": false,
+        "status": "NeedsAction",
+        "priority": 0,
+        "reminders": []
+      }
+    ]
+  },
+  {
+    "name": "task with a start and a duration",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT1H",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": null,
+        "dueAllDay": false,
+        "status": "NeedsAction",
+        "priority": 0,
+        "reminders": []
+      }
+    ]
+  },
+  {
+    "name": "task with an alarm before its due",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "DUE;TZID=Europe/Berlin:20270112T180000",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER;RELATED=END:-PT30M",
+      "DESCRIPTION:x",
+      "END:VALARM",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": "2027-01-12T17:00:00Z",
+        "dueAllDay": false,
+        "status": "NeedsAction",
+        "priority": 0,
+        "reminders": []
+      }
+    ],
+    "app": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": "2027-01-12T17:00:00Z",
+        "dueAllDay": false,
+        "status": "NeedsAction",
+        "priority": 0,
+        "reminders": [
+          30
+        ]
+      }
+    ]
+  },
+  {
+    "name": "task without a due",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VTODO",
+      "UID:t@x",
+      "SUMMARY:T",
+      "END:VTODO",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "task": "T",
+        "notes": null,
+        "due": null,
+        "dueAllDay": false,
+        "status": "NeedsAction",
+        "priority": 0,
+        "reminders": []
+      }
+    ]
+  },
+  {
+    "name": "duration P1D over the clock change",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270327T180000",
+      "DURATION:P1D",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-03-27T17:00:00Z",
+        "end": "2027-03-28T16:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "duration PT24H over the clock change",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270327T180000",
+      "DURATION:PT24H",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-03-27T17:00:00Z",
+        "end": "2027-03-28T17:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "series with a duration",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:PT45M",
+      "RRULE:FREQ=DAILY;COUNT=2",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T17:45:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=2",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "a huge duration",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DURATION:P99999999W",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2199-12-31T00:00:00Z",
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an empty rule",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "RRULE:",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an empty location",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "LOCATION:",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": "",
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "EXDATE that is nonsense",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "RRULE:FREQ=DAILY;COUNT=2",
+      "EXDATE:never",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": "FREQ=DAILY;COUNT=2",
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "an end that is nonsense",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "DTEND:later",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "seconds missing in the time",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T1800",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": []
+  },
+  {
+    "name": "a leap second",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART;TZID=Europe/Berlin:20270112T235960",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": "InvalidInputException: That file isn't a valid iCalendar (.ics) file."
+  },
+  {
+    "name": "attachments, geo and a class",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "GEO:48.2;16.37",
+      "CLASS:PRIVATE",
+      "ATTACH;FMTTYPE=text/plain;ENCODING=BASE64;VALUE=BINARY:SGk=",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "A",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "one unreadable event beside a good one",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:a@x",
+      "SUMMARY:A",
+      "DTSTART:20270112T235960Z",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:b@x",
+      "SUMMARY:B",
+      "DTSTART;TZID=Europe/Berlin:20270112T180000",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "B",
+        "description": null,
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": null,
+        "allDay": false,
+        "timeZone": "Europe/Berlin",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  },
+  {
+    "name": "vCalendar 1.0, quoted-printable over two lines, with a list and a line break",
+    "ics": [
+      "BEGIN:VCALENDAR",
+      "VERSION:1.0",
+      "BEGIN:VEVENT",
+      "UID:v2@x",
+      "SUMMARY;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:Kaffee, Kuchen=",
+      "  und =C3=9Cbung",
+      "DESCRIPTION;ENCODING=QUOTED-PRINTABLE:eins=0D=0Azwei",
+      "DTSTART:20270112T170000Z",
+      "DTEND:20270112T180000Z",
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ],
+    "expected": [
+      {
+        "title": "Kaffee, Kuchen  und Übung",
+        "description": "eins\nzwei",
+        "location": null,
+        "start": "2027-01-12T17:00:00Z",
+        "end": "2027-01-12T18:00:00Z",
+        "allDay": false,
+        "timeZone": "UTC",
+        "rule": null,
+        "exDates": [],
+        "rDates": [],
+        "reminders": [],
+        "edited": []
+      }
+    ]
+  }
+]
