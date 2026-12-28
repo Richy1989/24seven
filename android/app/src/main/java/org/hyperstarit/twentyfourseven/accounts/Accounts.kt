@@ -11,27 +11,29 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.auth.AccountAuth
 import org.hyperstarit.twentyfourseven.auth.SecretStore
 import org.hyperstarit.twentyfourseven.caldav.DavAuthException
 import org.hyperstarit.twentyfourseven.caldav.DavClient
-import org.hyperstarit.twentyfourseven.data.db.DavAccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AccountKind
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
+import org.hyperstarit.twentyfourseven.data.db.DavAccountEntity
 import org.hyperstarit.twentyfourseven.net.ApiClient
-import org.hyperstarit.twentyfourseven.net.isCertificateChange
-import org.hyperstarit.twentyfourseven.net.isCertificateRefusal
 import org.hyperstarit.twentyfourseven.net.CertificateInfo
 import org.hyperstarit.twentyfourseven.net.Certificates
 import org.hyperstarit.twentyfourseven.net.RegisterDeviceRequest
+import org.hyperstarit.twentyfourseven.net.isCertificateChange
+import org.hyperstarit.twentyfourseven.net.isCertificateRefusal
+import org.hyperstarit.twentyfourseven.str
 
 /** The server's certificate isn't vouched for by any authority: the user decides whether to trust it. */
 class UntrustedCertificateException(val certificate: CertificateInfo, val changed: Boolean) :
-    IOException(if (changed) "The server's certificate has changed." else "The server's certificate isn't trusted.")
+    IOException(if (changed) str(R.string.certificate_changed) else str(R.string.certificate_untrusted))
 
 /** This account is already on the device. */
-class DuplicateAccountException : IOException("This account is already added.")
+class DuplicateAccountException : IOException(str(R.string.duplicate_account))
 
 /** What a device says about itself when it registers with a server. */
 interface DeviceInfo {
@@ -108,7 +110,7 @@ class Accounts(
     /** The account's CalDAV client, with its stored password. */
     suspend fun dav(account: AccountEntity): DavClient {
         val password = secrets.password(account.id) ?: run {
-            markSignedOut(account.id, "The password is missing. Sign in again.")
+            markSignedOut(account.id, str(R.string.password_missing))
             throw DavAuthException()
         }
         return dav(account.server.toHttpUrl(), account.username, password, account.certificatePin)
@@ -176,7 +178,7 @@ class Accounts(
         val tokens = try {
             api.login(auth.server, account.username, new)
         } catch (e: IOException) {
-            markSignedOut(account.id, "Your password was changed. Sign in again.")
+            markSignedOut(account.id, str(R.string.password_was_changed))
             throw e
         }
         auth.replaceTokens(AccountAuth.tokensOf(tokens))
@@ -254,7 +256,7 @@ class Accounts(
         registerDevice(account)
     }
 
-    internal suspend fun markSignedOut(accountId: String, message: String = "Signed out by the server. Sign in again.") {
+    internal suspend fun markSignedOut(accountId: String, message: String = str(R.string.signed_out_sign_in)) {
         db.accounts().get(accountId)?.let {
             db.accounts().update(it.copy(needsSignIn = true, lastError = message))
         }

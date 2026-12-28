@@ -2,6 +2,7 @@ package org.hyperstarit.twentyfourseven.importing
 
 import java.time.ZoneId
 import java.util.UUID
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.caldav.DavContext
 import org.hyperstarit.twentyfourseven.caldav.DavMapping
 import org.hyperstarit.twentyfourseven.caldav.DavSeries
@@ -9,6 +10,7 @@ import org.hyperstarit.twentyfourseven.caldav.DavTask
 import org.hyperstarit.twentyfourseven.caldav.ICal
 import org.hyperstarit.twentyfourseven.data.db.AccountKind
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 
 /**
@@ -44,10 +46,10 @@ object IcsImport {
     }
 
     fun parse(text: String, floating: ZoneId = ZoneId.systemDefault()): Parsed {
-        val root = ICal.parse(text) ?: return Parsed(emptyList(), emptyList(), "This isn't a calendar file.")
+        val root = ICal.parse(text) ?: return Parsed(emptyList(), emptyList(), str(R.string.not_calendar_file))
         when (root.prop("METHOD")?.value?.trim()?.uppercase()) {
-            "CANCEL" -> return Parsed(emptyList(), emptyList(), "This is a cancellation — there's nothing to add.")
-            "REPLY" -> return Parsed(emptyList(), emptyList(), "This is an answer to an invitation — there's nothing to add.")
+            "CANCEL" -> return Parsed(emptyList(), emptyList(), str(R.string.import_cancellation))
+            "REPLY" -> return Parsed(emptyList(), emptyList(), str(R.string.import_reply))
         }
         val ctx = DavContext(accountId = "", calendarId = "", floating = floating, me = emptySet())
         // One series per UID: the master and its edited occurrences (a file may hold many series).
@@ -64,7 +66,7 @@ object IcsImport {
             .map { DavMapping.readTask(it, UUID.randomUUID().toString(), null, ctx) }
             .take((MAX_ITEMS + 1 - events.size).coerceAtLeast(0)).toList()
         val parsed = Parsed(events.take(MAX_ITEMS), tasks.take(MAX_ITEMS - events.size.coerceAtMost(MAX_ITEMS)), more = events.size + tasks.size > MAX_ITEMS)
-        return if (parsed.isEmpty) parsed.copy(problem = "There are no appointments or tasks in this file.") else parsed
+        return if (parsed.isEmpty) parsed.copy(problem = str(R.string.import_empty)) else parsed
     }
 
     /** Adds what [parsed] holds (what [calendar] can take) to it, all or nothing; returns how many were added. */

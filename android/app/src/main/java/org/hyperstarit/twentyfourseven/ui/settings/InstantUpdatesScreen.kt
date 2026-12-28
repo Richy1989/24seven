@@ -49,11 +49,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AccountKind
 import org.hyperstarit.twentyfourseven.push.PushPrefs
 import org.hyperstarit.twentyfourseven.push.PushRegistrar
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.GhostButton
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
@@ -125,7 +127,7 @@ class InstantUpdatesViewModel @Inject constructor(
         viewModelScope.launch {
             val since = System.currentTimeMillis()
             val answer = runCatching { accounts.testPush(account) }
-            answer.onFailure { tests[account.id] = TestState.Failed(it.message ?: "Couldn't reach the server."); return@launch }
+            answer.onFailure { tests[account.id] = TestState.Failed(it.message ?: str(R.string.no_server)); return@launch }
             val result = answer.getOrThrow()
             if (result.result != "sent") {
                 tests[account.id] = TestState.Failed(result.message)
@@ -139,8 +141,7 @@ class InstantUpdatesViewModel @Inject constructor(
                 delay(TEST_TIMEOUT_MS)
                 if (tests[account.id] is TestState.Waiting) {
                     tests[account.id] = TestState.Failed(
-                        "The server sent it, but it didn't arrive. Open your UnifiedPush app and check that it is connected, " +
-                            "and that battery saving doesn't restrict it or 24seven.",
+                        str(R.string.push_not_arrived),
                     )
                 }
             }
@@ -182,7 +183,7 @@ fun InstantUpdatesScreen(onBack: () -> Unit, viewModel: InstantUpdatesViewModel 
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = { TopBar("Instant updates", navigation = { RoundIconButton(Glyphs.back, "Back", onBack) }) },
+        topBar = { TopBar(str(R.string.instant_updates), navigation = { RoundIconButton(Glyphs.back, str(R.string.back), onBack) }) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -190,58 +191,56 @@ fun InstantUpdatesScreen(onBack: () -> Unit, viewModel: InstantUpdatesViewModel 
         ) {
             Panel {
                 Text(
-                    "When something changes on the web or another device, your server sends this phone a tiny “sync now” " +
-                        "signal — no calendar content — and 24seven syncs within seconds.",
+                    str(R.string.push_intro),
                     style = MaterialTheme.typography.bodyMedium, color = c.text,
                 )
                 Text(
-                    "The signal goes through a UnifiedPush app such as ntfy, which keeps one connection open for all apps that use it " +
-                        "(no Google services needed). Without it, changes arrive within 15 minutes or when you open 24seven.",
+                    str(R.string.push_intro_app),
                     style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 8.dp),
                 )
             }
 
-            SectionLabel("Set up", Modifier.padding(start = 4.dp, top = 14.dp))
-            Step(1, "Install a UnifiedPush app", done = installed,
-                body = if (installed) "Installed: ${viewModel.distributors.joinToString { appLabel(context, it) }}."
-                else "ntfy is free and works out of the box (it uses ntfy.sh unless you change it).") {
+            SectionLabel(str(R.string.push_set_up), Modifier.padding(start = 4.dp, top = 14.dp))
+            Step(1, str(R.string.push_install), done = installed,
+                body = if (installed) str(R.string.push_installed, viewModel.distributors.joinToString { appLabel(context, it) })
+                else str(R.string.push_ntfy_hint)) {
                 if (!installed) {
-                    PrimaryButton("Get ntfy", onClick = { openStore(context) }, icon = Glyphs.plus)
-                    TextAction("Other UnifiedPush apps", onClick = { context.open("https://unifiedpush.org/users/distributors/") })
+                    PrimaryButton(str(R.string.push_get_ntfy), onClick = { openStore(context) }, icon = Glyphs.plus)
+                    TextAction(str(R.string.push_other_apps), onClick = { context.open("https://unifiedpush.org/users/distributors/") })
                 }
             }
-            Step(2, "Turn on instant updates", done = connected, enabled = installed,
+            Step(2, str(R.string.push_turn_on_title), done = connected, enabled = installed,
                 body = when {
-                    !installed -> "After step 1."
-                    connected -> "On, through $distributorName."
-                    on -> "Waiting for $distributorName to hand out an address. Open it once so it connects, then come back."
-                    else -> "Registers your 24seven accounts with $distributorName."
+                    !installed -> str(R.string.push_after_step_1)
+                    connected -> str(R.string.push_on_through, distributorName)
+                    on -> str(R.string.push_waiting, distributorName)
+                    else -> str(R.string.push_registers, distributorName)
                 }) {
                 if (installed && !on) {
-                    PrimaryButton("Turn on", onClick = { (context as? android.app.Activity)?.let(viewModel::turnOn) }, icon = Glyphs.zap)
+                    PrimaryButton(str(R.string.push_turn_on), onClick = { (context as? android.app.Activity)?.let(viewModel::turnOn) }, icon = Glyphs.zap)
                 } else if (on && !connected) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        viewModel.current?.let { pkg -> GhostButton("Open $distributorName", onClick = { context.launchApp(pkg) }) }
-                        GhostButton("Try again", onClick = { (context as? android.app.Activity)?.let(viewModel::turnOn) })
+                        viewModel.current?.let { pkg -> GhostButton(str(R.string.open_app, distributorName), onClick = { context.launchApp(pkg) }) }
+                        GhostButton(str(R.string.try_again), onClick = { (context as? android.app.Activity)?.let(viewModel::turnOn) })
                     }
                 }
                 if (installed) {
                     Text(
-                        "Using your own ntfy server? It must be reachable from the internet: 24seven servers only push to public addresses.",
+                        str(R.string.push_own_ntfy),
                         style = MaterialTheme.typography.bodySmall, color = c.textFaint,
                     )
                 }
             }
-            Step(3, "Check that it works", done = viewModel.tests.values.any { it is TestState.Arrived }, enabled = connected,
-                body = if (accounts.isEmpty()) "Instant updates are for 24seven accounts; CalDAV accounts sync on their schedule."
-                else "Your server sends a test push; it should arrive within a few seconds.") {
+            Step(3, str(R.string.push_check), done = viewModel.tests.values.any { it is TestState.Arrived }, enabled = connected,
+                body = if (accounts.isEmpty()) str(R.string.push_only_24seven)
+                else str(R.string.push_test_hint)) {
                 if (connected) {
                     accounts.forEach { account -> TestRow(account, viewModel) }
                 }
             }
 
             if (on) {
-                TextAction("Turn instant updates off", onClick = viewModel::turnOff, color = c.dangerInk, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+                TextAction(str(R.string.push_turn_off), onClick = viewModel::turnOff, color = c.dangerInk, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
             }
         }
     }
@@ -265,7 +264,7 @@ private fun Step(
                 ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (done) Icon(Glyphs.check, "Done", tint = c.onAccent, modifier = Modifier.size(16.dp))
+                if (done) Icon(Glyphs.check, str(R.string.done), tint = c.onAccent, modifier = Modifier.size(16.dp))
                 else Text("$number", style = Brand.label, color = if (enabled) c.text else c.textFaint)
             }
             Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -286,18 +285,18 @@ private fun TestRow(account: AccountEntity, viewModel: InstantUpdatesViewModel) 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("${account.username} · ${account.server.toUri().host ?: account.server}", style = MaterialTheme.typography.bodyMedium, color = c.text)
         GhostButton(
-            if (state is TestState.Arrived || state is TestState.Failed) "Send again" else "Send test push",
+            if (state is TestState.Arrived || state is TestState.Failed) str(R.string.push_send_again) else str(R.string.push_send_test),
             onClick = { viewModel.test(account) },
             enabled = state !is TestState.Sending && state !is TestState.Waiting,
             icon = Glyphs.zap,
         )
         val (text, color) = when (state) {
-            TestState.Sending -> "Asking the server…" to c.textDim
-            is TestState.Waiting -> "Sent. Waiting for it to arrive…" to c.textDim
-            is TestState.Arrived -> "Arrived after %.1f s. Instant updates work.".format(state.afterMs / 1000.0) to c.highlight
+            TestState.Sending -> str(R.string.push_asking) to c.textDim
+            is TestState.Waiting -> str(R.string.push_sent) to c.textDim
+            is TestState.Arrived -> str(R.string.push_arrived, state.afterMs / 1000.0) to c.highlight
             is TestState.Failed -> state.message to c.dangerInk
             null -> viewModel.lastPush(account.id)?.let {
-                "Last push: " + DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) + "."
+                str(R.string.push_last, DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS))
             }.orEmpty() to c.textFaint
         }
         if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = color)

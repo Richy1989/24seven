@@ -1,14 +1,21 @@
 package org.hyperstarit.twentyfourseven.widget
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /** The home-screen widgets 24seven offers; each has its own look (Settings → Widgets). */
-enum class WidgetKind(val key: String, val title: String, val description: String) {
-    MONTH("month", "Month widget", "The whole month on your home screen."),
+enum class WidgetKind(val key: String, @StringRes private val titleId: Int, @StringRes private val descriptionId: Int) {
+    MONTH("month", R.string.widget_month_title, R.string.widget_month_hint),
+    ;
+
+    val title get() = str(titleId)
+    val description get() = str(descriptionId)
 }
 
 /**

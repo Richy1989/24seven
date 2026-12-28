@@ -1,5 +1,7 @@
 package org.hyperstarit.twentyfourseven.ui.calendar
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,10 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Occurrence
+import org.hyperstarit.twentyfourseven.str
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.EmptyState
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
 
 /** Everything coming up, day by day from the focus date; empty days are left out. */
@@ -47,7 +51,7 @@ fun AgendaView(focus: LocalDate, shown: Shown?, formats: Formats, onOpen: (Occur
     val state = rememberLazyListState()
     LaunchedEffect(focus) { state.scrollToItem(0) }
     if (shown != null && days.isEmpty()) {
-        EmptyState(Glyphs.calendar, "Nothing planned", "Nothing from ${formats.longDate(focus)} on. Tap + to add an appointment.", Modifier.padding(top = 48.dp))
+        EmptyState(Glyphs.calendar, str(R.string.nothing_planned), str(R.string.nothing_from, formats.longDate(focus)), Modifier.padding(top = 48.dp))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -59,8 +63,8 @@ fun AgendaView(focus: LocalDate, shown: Shown?, formats: Formats, onOpen: (Occur
                 ) {
                     SectionLabel(
                         when (date) {
-                            today -> "Today · ${formats.longDate(date)}"
-                            today.plusDays(1) -> "Tomorrow · ${formats.longDate(date)}"
+                            today -> str(R.string.today_date, formats.longDate(date))
+                            today.plusDays(1) -> str(R.string.tomorrow_date, formats.longDate(date))
                             else -> formats.longDate(date)
                         },
                         color = if (date == today) c.link else c.textDim,
@@ -84,7 +88,11 @@ private fun AgendaRow(o: Occurrence, formats: Formats, onOpen: (Occurrence) -> U
         Box(Modifier.width(4.dp).fillMaxHeight().background(color))
         Column(Modifier.width(72.dp).padding(start = 12.dp, top = 12.dp, bottom = 12.dp)) {
             if (o.allDay) {
-                Text("All day", style = Brand.data, color = c.textDim)
+                // "Ganztägig" and longer words get smaller rather than broken in two.
+                Text(
+                    str(R.string.all_day), style = Brand.data, color = c.textDim, maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = Brand.data.fontSize),
+                )
             } else {
                 Text(formats.time(o.start), style = Brand.data, fontWeight = FontWeight.SemiBold, color = c.text)
                 Text(formats.time(o.end), style = Brand.data, color = c.textFaint)
@@ -93,7 +101,7 @@ private fun AgendaRow(o: Occurrence, formats: Formats, onOpen: (Occurrence) -> U
         Column(Modifier.weight(1f).padding(start = 8.dp, end = 14.dp, top = 11.dp, bottom = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (o.recurrence != null || o.seriesId != null) {
-                    Icon(Glyphs.repeat, "Repeats", tint = c.textFaint, modifier = Modifier.padding(end = 6.dp).width(13.dp))
+                    Icon(Glyphs.repeat, str(R.string.repeats), tint = c.textFaint, modifier = Modifier.padding(end = 6.dp).width(13.dp))
                 }
                 Text(o.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

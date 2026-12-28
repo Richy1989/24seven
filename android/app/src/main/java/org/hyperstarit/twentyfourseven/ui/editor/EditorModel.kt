@@ -7,11 +7,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Occurrence
 import org.hyperstarit.twentyfourseven.calendar.Recurrence
 import org.hyperstarit.twentyfourseven.calendar.RepeatRule
 import org.hyperstarit.twentyfourseven.data.db.EventData
 import org.hyperstarit.twentyfourseven.data.db.Reminder
+import org.hyperstarit.twentyfourseven.str
 
 /** Which part of a repeating series a change is for. */
 enum class Scope { ONE, FOLLOWING, ALL }
@@ -61,9 +63,9 @@ class EventForm(val zone: ZoneId) {
     }
 
     fun error(): String? = when {
-        title.isBlank() -> "Give it a title."
-        calendarId == null -> "Pick a calendar."
-        end() < start() -> "It can't end before it starts."
+        title.isBlank() -> str(R.string.error_title)
+        calendarId == null -> str(R.string.error_calendar)
+        end() < start() -> str(R.string.error_ends_before)
         else -> null
     }
 

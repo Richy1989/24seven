@@ -2,6 +2,8 @@ package org.hyperstarit.twentyfourseven.net
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /**
  * The address of the user's CalendarIT server as typed: "cal.example.com",
@@ -19,18 +21,18 @@ object ServerUrl {
      */
     fun parse(input: String, allowCleartext: Boolean): Result {
         val text = input.trim()
-        if (text.isEmpty()) return Result.Invalid("Enter your server's address.")
+        if (text.isEmpty()) return Result.Invalid(str(R.string.address_empty))
         val withScheme = if (text.contains("://")) text else "https://$text"
         val url = withScheme.toHttpUrlOrNull()
-            ?: return Result.Invalid("That isn't a web address.")
+            ?: return Result.Invalid(str(R.string.address_invalid))
         if (url.scheme == "http" && !allowCleartext) {
-            return Result.Invalid("The server must use https.")
+            return Result.Invalid(str(R.string.address_https))
         }
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
-            return Result.Invalid("Leave your login out of the address.")
+            return Result.Invalid(str(R.string.address_login))
         }
         if (url.query != null || url.fragment != null) {
-            return Result.Invalid("Use the server's address without anything after ? or #.")
+            return Result.Invalid(str(R.string.address_query))
         }
         // Always a directory, so "api/…" resolves beneath it, not beside it.
         val path = url.encodedPath.let { if (it.endsWith("/")) it else "$it/" }

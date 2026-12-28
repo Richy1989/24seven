@@ -10,6 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.contacts.VCard
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AddressBookEntity
@@ -20,6 +21,7 @@ import org.hyperstarit.twentyfourseven.data.db.DavAccountEntity
 import org.hyperstarit.twentyfourseven.data.db.DavAddressBookEntity
 import org.hyperstarit.twentyfourseven.data.db.DavCardEntity
 import org.hyperstarit.twentyfourseven.data.db.OutboxEntity
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.Ops
 
 /**
@@ -60,8 +62,8 @@ internal class CardDavSync(private val db: AppDatabase) {
             else -> edit.data
         }
         val book = db.dav().addressBooks(a).firstOrNull { it.addressBookId == contact.addressBookId }
-            ?: throw DavHttpException(404, "Its address book is gone.")
-        val doc = VCard.parse(contact.vcard) ?: throw DavHttpException(422, "The contact couldn't be read.")
+            ?: throw DavHttpException(404, str(R.string.address_book_gone))
+        val doc = VCard.parse(contact.vcard) ?: throw DavHttpException(422, str(R.string.contact_unreadable))
         // CardDAV wants a UID in every card; one the app made always has one.
         val vcard = if (doc.uid != null) contact.vcard else VCard.write(doc.apply { set("UID", contact.id) })
         val uid = doc.uid ?: contact.id
@@ -72,7 +74,7 @@ internal class CardDavSync(private val db: AppDatabase) {
             href = res.href.toHttpUrl()
             etag = client.put(href, vcard, ifMatch = base ?: res.etag, create = false, type = DavClient.VCARD)
         } else {
-            href = book.href.toHttpUrl().resolve(resourceName(uid)) ?: throw IOException("Bad address book address.")
+            href = book.href.toHttpUrl().resolve(resourceName(uid)) ?: throw IOException(str(R.string.bad_address_book_address))
             etag = client.put(href, vcard, ifMatch = null, create = true, type = DavClient.VCARD)
             // Moved to another address book: the old copy goes.
             if (res != null) runCatching { client.delete(res.href.toHttpUrl(), base ?: res.etag) }
@@ -109,7 +111,7 @@ internal class CardDavSync(private val db: AppDatabase) {
         val stored = db.dav().addressBooks(a).associateBy { it.addressBookId }
         val rows = infos.sortedBy { it.name.orEmpty().lowercase() }.mapIndexed { i, b ->
             AddressBookEntity(
-                id = b.url.encodedPath, accountId = a, name = b.name ?: b.url.pathSegments.lastOrNull { it.isNotEmpty() } ?: "Contacts",
+                id = b.url.encodedPath, accountId = a, name = b.name ?: b.url.pathSegments.lastOrNull { it.isNotEmpty() } ?: str(R.string.contacts),
                 color = null, sortOrder = i, version = b.ctag.orEmpty(),
             )
         }

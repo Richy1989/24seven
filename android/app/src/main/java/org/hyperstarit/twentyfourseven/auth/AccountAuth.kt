@@ -6,12 +6,14 @@ import java.time.OffsetDateTime
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.net.ApiClient
 import org.hyperstarit.twentyfourseven.net.AuthTokens
 import org.hyperstarit.twentyfourseven.net.UnauthorizedException
+import org.hyperstarit.twentyfourseven.str
 
 /** The session ended: signed out on the server, or the refresh token expired. Sign in again. */
-class SessionEndedException : IOException("Signed out by the server. Sign in again.")
+class SessionEndedException : IOException(str(R.string.signed_out_sign_in))
 
 /**
  * One CalendarIT account's tokens, handing out a valid access token.

@@ -1,51 +1,22 @@
 package org.hyperstarit.twentyfourseven.ui.tasks
 
-import org.hyperstarit.twentyfourseven.data.db.scopedKey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import org.hyperstarit.twentyfourseven.ui.calendar.parseColor
-import org.hyperstarit.twentyfourseven.ui.editor.ChoiceChip
-import org.hyperstarit.twentyfourseven.ui.editor.EditorScaffold
-import org.hyperstarit.twentyfourseven.ui.editor.Gap
-import org.hyperstarit.twentyfourseven.ui.editor.InlineField
-import org.hyperstarit.twentyfourseven.ui.editor.LabeledLine
-import org.hyperstarit.twentyfourseven.ui.editor.PickDate
-import org.hyperstarit.twentyfourseven.ui.editor.PickTime
-import org.hyperstarit.twentyfourseven.ui.theme.CheckCircle
-import org.hyperstarit.twentyfourseven.ui.theme.EmptyState
-import org.hyperstarit.twentyfourseven.ui.theme.FormRow
-import org.hyperstarit.twentyfourseven.ui.theme.GhostButton
-import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
-import org.hyperstarit.twentyfourseven.ui.theme.Hairline
-import org.hyperstarit.twentyfourseven.ui.theme.Panel
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
-import org.hyperstarit.twentyfourseven.ui.theme.BrandSwitch
-import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
-import org.hyperstarit.twentyfourseven.ui.theme.Segmented
-import org.hyperstarit.twentyfourseven.ui.theme.TextAction
-import org.hyperstarit.twentyfourseven.ui.theme.TopBar
-import org.hyperstarit.twentyfourseven.ui.theme.ValueChip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -57,8 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,13 +50,39 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Recurrence
-import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
+import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.TaskData
+import org.hyperstarit.twentyfourseven.data.db.scopedKey
+import org.hyperstarit.twentyfourseven.plural
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 import org.hyperstarit.twentyfourseven.ui.calendar.Formats
+import org.hyperstarit.twentyfourseven.ui.calendar.parseColor
 import org.hyperstarit.twentyfourseven.ui.calendar.rememberFormats
+import org.hyperstarit.twentyfourseven.ui.editor.ChoiceChip
+import org.hyperstarit.twentyfourseven.ui.editor.EditorScaffold
+import org.hyperstarit.twentyfourseven.ui.editor.Gap
+import org.hyperstarit.twentyfourseven.ui.editor.InlineField
+import org.hyperstarit.twentyfourseven.ui.editor.LabeledLine
+import org.hyperstarit.twentyfourseven.ui.editor.PickDate
+import org.hyperstarit.twentyfourseven.ui.editor.PickTime
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
+import org.hyperstarit.twentyfourseven.ui.theme.BrandSwitch
+import org.hyperstarit.twentyfourseven.ui.theme.CheckCircle
+import org.hyperstarit.twentyfourseven.ui.theme.EmptyState
+import org.hyperstarit.twentyfourseven.ui.theme.FormRow
+import org.hyperstarit.twentyfourseven.ui.theme.GhostButton
+import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
+import org.hyperstarit.twentyfourseven.ui.theme.Hairline
+import org.hyperstarit.twentyfourseven.ui.theme.Panel
+import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
+import org.hyperstarit.twentyfourseven.ui.theme.Segmented
+import org.hyperstarit.twentyfourseven.ui.theme.TextAction
+import org.hyperstarit.twentyfourseven.ui.theme.TopBar
+import org.hyperstarit.twentyfourseven.ui.theme.ValueChip
 
 private val OPEN = setOf("NeedsAction", "InProcess")
 
@@ -148,7 +151,7 @@ fun TasksScreen(bottomBar: @Composable () -> Unit, viewModel: TasksViewModel = h
         containerColor = Color.Transparent,
         bottomBar = bottomBar,
         topBar = {
-            TopBar("Tasks", subtitle = when (state.open.size) { 0 -> "All done"; 1 -> "1 open"; else -> "${state.open.size} open" })
+            TopBar(str(R.string.tasks), subtitle = when (state.open.size) { 0 -> str(R.string.all_done); else -> plural(R.plurals.open_tasks, state.open.size) })
         },
         floatingActionButton = {
             state.calendars.firstOrNull()?.let { calendar ->
@@ -158,15 +161,15 @@ fun TasksScreen(bottomBar: @Composable () -> Unit, viewModel: TasksViewModel = h
                         .clip(RoundedCornerShape(18.dp)).background(c.grad)
                         .clickable { editing = blankTask(calendar, null) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Glyphs.plus, "New task", tint = c.onAccent, modifier = Modifier.size(26.dp)) }
+                ) { Icon(Glyphs.plus, str(R.string.new_task), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
             }
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)) {
             if (state.open.isEmpty()) {
-                item { EmptyState(Glyphs.tasks, "Nothing to do", "Tap + to add a task. Tasks sync with your calendars, on the web and on your phone.", Modifier.padding(top = 40.dp)) }
+                item { EmptyState(Glyphs.tasks, str(R.string.nothing_to_do), str(R.string.tasks_empty), Modifier.padding(top = 40.dp)) }
             }
-            listOf(0 to "Overdue", 1 to "Today", 2 to "Coming up", 3 to "Someday").forEach { (group, label) ->
+            listOf(0 to str(R.string.overdue), 1 to str(R.string.today), 2 to str(R.string.coming_up), 3 to str(R.string.someday)).forEach { (group, label) ->
                 val trees = groups[group].orEmpty()
                 if (trees.isNotEmpty()) {
                     item(key = "g$group") {
@@ -183,8 +186,8 @@ fun TasksScreen(bottomBar: @Composable () -> Unit, viewModel: TasksViewModel = h
                         Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(12.dp)).clickable { showDone = !showDone }.padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionLabel("Done · ${state.done.size}", Modifier.weight(1f))
-                        Icon(Glyphs.chevronDown, if (showDone) "Hide done" else "Show done", tint = c.textFaint, modifier = Modifier.size(18.dp).rotate(if (showDone) 180f else 0f))
+                        SectionLabel(str(R.string.done_count, state.done.size), Modifier.weight(1f))
+                        Icon(Glyphs.chevronDown, if (showDone) str(R.string.hide_done) else str(R.string.show_done), tint = c.textFaint, modifier = Modifier.size(18.dp).rotate(if (showDone) 180f else 0f))
                     }
                 }
                 if (showDone) items(state.done, key = { "d" + scopedKey(it.accountId, it.id) }) { TaskCard(TaskTree(it, emptyList()), state.calendars, formats, viewModel::toggle) { t -> editing = t } }
@@ -211,14 +214,20 @@ private fun blankTask(calendar: CalendarEntity, parentId: String?) = TaskData(
     reminders = emptyList(), version = null,
 )
 
+private fun priorityName(priority: String?): String = when (priority) {
+    "low" -> str(R.string.priority_low)
+    "high" -> str(R.string.priority_high)
+    else -> str(R.string.priority_normal)
+}
+
 /** When it is due, in words; null when it has no date. */
 private fun dueText(t: TaskData, formats: Formats): String? = t.due?.let { due ->
     val date = dueDate(t, formats)!!
     val today = LocalDate.now(formats.zone)
     val day = when (date) {
-        today -> "Today"
-        today.plusDays(1) -> "Tomorrow"
-        today.minusDays(1) -> "Yesterday"
+        today -> str(R.string.today)
+        today.plusDays(1) -> str(R.string.tomorrow)
+        today.minusDays(1) -> str(R.string.yesterday)
         else -> formats.shortDay(date)
     }
     if (t.dueAllDay) day else "$day · ${formats.time(due)}"
@@ -278,7 +287,7 @@ private fun TaskCard(tree: TaskTree, calendars: List<CalendarEntity>, formats: F
                     }
                 }
             }
-            priorityColor(t.priority)?.let { Icon(Glyphs.flag, "Priority ${t.priority}", tint = it, modifier = Modifier.size(16.dp)) }
+            priorityColor(t.priority)?.let { Icon(Glyphs.flag, str(R.string.priority_is, priorityName(t.priority)), tint = it, modifier = Modifier.size(16.dp)) }
         }
         tree.subtasks.forEach { s ->
             Hairline(Modifier.padding(start = 44.dp))
@@ -338,26 +347,26 @@ private fun TaskEditor(
     }
 
     EditorScaffold(
-        if (isNew) (if (initial.parentId != null) "New subtask" else "New task") else "Edit task",
+        if (isNew) (if (initial.parentId != null) str(R.string.new_subtask) else str(R.string.new_task)) else str(R.string.edit_task),
         onClose, onSave = { onSave(result(), keep && dueDate != null) }, saveEnabled = title.isNotBlank(),
     ) {
-        InlineField(title, { title = it }, "What needs doing?", Modifier.padding(start = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
+        InlineField(title, { title = it }, str(R.string.what_needs_doing), Modifier.padding(start = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineSmall)
         Panel(padding = 6.dp) {
             FormRow(Glyphs.clock) {
-                LabeledLine("Due") {
-                    ValueChip(dueDate?.let(formats::shortDay) ?: "No date", { picking = "date" })
+                LabeledLine(str(R.string.due)) {
+                    ValueChip(dueDate?.let(formats::shortDay) ?: str(R.string.no_date), { picking = "date" })
                     if (dueDate != null) {
                         Gap()
-                        ValueChip(dueTime?.let(formats::timeOf) ?: "Any time", { picking = "time" }, mono = dueTime != null)
+                        ValueChip(dueTime?.let(formats::timeOf) ?: str(R.string.any_time), { picking = "time" }, mono = dueTime != null)
                         Box(Modifier.padding(start = 2.dp).size(36.dp).clip(CircleShape).clickable { dueDate = null; dueTime = null }, contentAlignment = Alignment.Center) {
-                            Icon(Glyphs.close, "No due date", tint = c.textFaint, modifier = Modifier.size(18.dp))
+                            Icon(Glyphs.close, str(R.string.no_due_date), tint = c.textFaint, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
             }
             FormRow(Glyphs.flag, iconTint = priorityColor(priority) ?: c.textFaint) {
                 Segmented(
-                    listOf<Pair<String?, String>>(null to "None", "low" to "Low", "normal" to "Normal", "high" to "High"),
+                    listOf<Pair<String?, String>>(null to str(R.string.none), "low" to str(R.string.priority_low), "normal" to str(R.string.priority_normal), "high" to str(R.string.priority_high)),
                     priority, {
                         priority = it
                         if (!keepTouched && it == "high") keep = true
@@ -367,9 +376,9 @@ private fun TaskEditor(
             if (dueDate != null) {
                 FormRow(Glyphs.bell) {
                     Column(Modifier.weight(1f)) {
-                        Text("Keep reminding me", color = c.text)
+                        Text(str(R.string.keep_reminding), color = c.text)
                         Text(
-                            "From the due day until done, on this phone. Swiped away, it comes back after 30 minutes.",
+                            str(R.string.keep_reminding_hint),
                             style = MaterialTheme.typography.bodySmall, color = c.textDim,
                         )
                     }
@@ -379,7 +388,7 @@ private fun TaskEditor(
             // Subtasks live in their parent's calendar.
             if (initial.parentId == null && subtasks.isEmpty()) {
                 FormRow(Glyphs.calendar) {
-                    LabeledLine("Calendar") {
+                    LabeledLine(str(R.string.calendar)) {
                         ChoiceChip(
                             calendars.firstOrNull { scopedKey(it.accountId, it.id) == calendarKey }?.name ?: "—",
                             calendars.map { scopedKey(it.accountId, it.id) to it.name }, { calendarKey = it },
@@ -391,10 +400,10 @@ private fun TaskEditor(
         }
         Spacer(Modifier.height(12.dp))
         Panel(padding = 6.dp) {
-            FormRow(Glyphs.text) { InlineField(notes, { notes = it }, "Add notes", singleLine = false, minLines = 3) }
+            FormRow(Glyphs.text) { InlineField(notes, { notes = it }, str(R.string.add_notes), singleLine = false, minLines = 3) }
         }
         if (!isNew && initial.parentId == null) {
-            SectionLabel("Subtasks", Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp))
+            SectionLabel(str(R.string.subtasks), Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp))
             Panel(padding = 6.dp) {
                 subtasks.forEach { s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -407,19 +416,19 @@ private fun TaskEditor(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
                     Icon(Glyphs.plus, null, tint = c.textFaint, modifier = Modifier.size(18.dp))
-                    InlineField(newSubtask, { newSubtask = it }, "Add a subtask", Modifier.weight(1f).padding(start = 14.dp))
-                    if (newSubtask.isNotBlank()) TextAction("Add", { onAddSubtask(newSubtask.trim()); newSubtask = "" })
+                    InlineField(newSubtask, { newSubtask = it }, str(R.string.add_subtask), Modifier.weight(1f).padding(start = 14.dp))
+                    if (newSubtask.isNotBlank()) TextAction(str(R.string.add), { onAddSubtask(newSubtask.trim()); newSubtask = "" })
                 }
             }
         }
         if (!isNew) {
-            GhostButton("Delete task", onDelete, Modifier.padding(top = 24.dp).fillMaxWidth(), icon = Glyphs.trash, danger = true)
+            GhostButton(str(R.string.delete_task), onDelete, Modifier.padding(top = 24.dp).fillMaxWidth(), icon = Glyphs.trash, danger = true)
         }
     }
     when (picking) {
         "date" -> PickDate(dueDate ?: LocalDate.now(formats.zone), { picking = null }) { dueDate = it }
         "time" -> PickTime(
-            dueTime ?: LocalTime.of(9, 0), formats.is24h, { picking = null }, dismissLabel = "Any time",
+            dueTime ?: LocalTime.of(9, 0), formats.is24h, { picking = null }, dismissLabel = str(R.string.without_time),
             onDismissAction = { dueTime = null; picking = null },
         ) { dueTime = it }
     }

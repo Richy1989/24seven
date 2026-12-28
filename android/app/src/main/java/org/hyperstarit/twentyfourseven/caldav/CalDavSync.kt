@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
@@ -33,6 +34,7 @@ import org.hyperstarit.twentyfourseven.data.db.OverrideEntity
 import org.hyperstarit.twentyfourseven.data.db.Reminder
 import org.hyperstarit.twentyfourseven.data.db.TaskData
 import org.hyperstarit.twentyfourseven.data.db.TaskEntity
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.CalendarItSync
 import org.hyperstarit.twentyfourseven.sync.EntityKind
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
@@ -65,7 +67,7 @@ class CalDavSync(
 
     suspend fun sync(account: AccountEntity) {
         val client = clients(account)
-        val dav = db.dav().account(account.id) ?: throw IOException("This account isn't set up. Remove it and add it again.")
+        val dav = db.dav().account(account.id) ?: throw IOException(str(R.string.account_not_set_up))
         readAgain(account, dav)
         push(account, client, dav)
         pull(account, client, dav)
@@ -165,11 +167,11 @@ class CalDavSync(
             } catch (e: DavAuthException) {
                 throw e
             } catch (_: DavPreconditionException) {
-                Outcome.Refused("conflict", "It was changed elsewhere first; that version was kept.", retry = true)
+                Outcome.Refused("conflict", str(R.string.kept_other_version), retry = true)
             } catch (e: DavHttpException) {
                 when (e.code) {
-                    404, 410 -> Outcome.Refused("gone", "It was deleted elsewhere.", retry = false)
-                    400, 403, 409, 415, 422, 507 -> Outcome.Refused("rejected", e.message ?: "The server didn't accept this change.", retry = false)
+                    404, 410 -> Outcome.Refused("gone", str(R.string.deleted_elsewhere), retry = false)
+                    400, 403, 409, 415, 422, 507 -> Outcome.Refused("rejected", e.message ?: str(R.string.change_refused), retry = false)
                     else -> { // the server's trouble with this one; the others may go through
                         backoff(ops, e.message)
                         waiting += id
@@ -255,7 +257,7 @@ class CalDavSync(
         event: EventData, overrides: List<OverrideData>, base: String?,
     ) {
         val a = account.id
-        val target = calendarHref(a, event.calendarId) ?: throw DavHttpException(404, "Its calendar is gone.")
+        val target = calendarHref(a, event.calendarId) ?: throw DavHttpException(404, str(R.string.calendar_gone))
         val ctx = context(account, dav, event.calendarId)
         val uid = res?.uid ?: event.id
         val ics = DavMapping.writeSeries(res?.ics, uid, event, overrides, ctx, clock.millis())
@@ -277,7 +279,7 @@ class CalDavSync(
             val href = res.href.toHttpUrl()
             return href to client.put(href, ics, ifMatch = base ?: res.etag, create = false)
         }
-        val href = target.resolve(resourceName(uid)) ?: throw IOException("Bad calendar address.")
+        val href = target.resolve(resourceName(uid)) ?: throw IOException(str(R.string.bad_calendar_address))
         val etag = client.put(href, ics, ifMatch = null, create = true)
         if (res != null) runCatching { client.delete(res.href.toHttpUrl(), base ?: res.etag) } // moved: the old copy goes
         return href to etag
@@ -316,7 +318,7 @@ class CalDavSync(
 
     private suspend fun writeTask(account: AccountEntity, client: DavClient, dav: DavAccountEntity, res: DavResourceEntity?, task: TaskData, base: String?) {
         val a = account.id
-        val target = calendarHref(a, task.calendarId) ?: throw DavHttpException(404, "Its list is gone.")
+        val target = calendarHref(a, task.calendarId) ?: throw DavHttpException(404, str(R.string.list_gone))
         val ctx = context(account, dav, task.calendarId)
         val uid = res?.uid ?: task.id
         val parentUid = task.parentId?.let { db.dav().resource(a, EntityKind.TASK, it)?.uid ?: it }
@@ -346,7 +348,7 @@ class CalDavSync(
         val stored = db.dav().calendars(a).associateBy { it.calendarId }
         val rows = infos.sortedWith(compareBy({ it.order ?: Int.MAX_VALUE }, { it.name.orEmpty().lowercase() })).mapIndexed { i, c ->
             CalendarEntity(
-                id = c.url.encodedPath, accountId = a, name = c.name ?: c.url.pathSegments.lastOrNull { it.isNotEmpty() } ?: "Calendar",
+                id = c.url.encodedPath, accountId = a, name = c.name ?: c.url.pathSegments.lastOrNull { it.isNotEmpty() } ?: str(R.string.calendar),
                 color = c.color, timeZone = c.timeZone, defaultCategoryId = null, defaultReminders = emptyList(),
                 readOnly = c.readOnly, sortOrder = i, version = c.ctag.orEmpty(), allowsEvents = c.events, allowsTasks = c.tasks,
             )

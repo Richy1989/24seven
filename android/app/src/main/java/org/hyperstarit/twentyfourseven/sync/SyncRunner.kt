@@ -3,12 +3,14 @@ package org.hyperstarit.twentyfourseven.sync
 import java.io.IOException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.auth.SessionEndedException
 import org.hyperstarit.twentyfourseven.data.db.AccountKind
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.net.isCertificateChange
 import org.hyperstarit.twentyfourseven.net.isCertificateRefusal
+import org.hyperstarit.twentyfourseven.str
 
 /**
  * Syncs every account, one sync at a time. An account that needs the user — signed out by its
@@ -44,19 +46,19 @@ class SyncRunner(
                 // Accounts marked it as needing sign-in.
             } catch (_: org.hyperstarit.twentyfourseven.caldav.DavAuthException) {
                 // Asking again with the same password could only walk the account into the server's lockout.
-                accounts.markSignedOut(account.id, "The server refused the password. Sign in again.")
+                accounts.markSignedOut(account.id, str(R.string.password_refused))
             } catch (e: ProtocolException) {
                 db.accounts().setError(account.id, e.message)
             } catch (e: IOException) {
                 when {
                     e.isCertificateChange() ->
-                        db.accounts().setCertificateChanged(account.id, "The server's certificate has changed. Check it before syncing again.")
+                        db.accounts().setCertificateChanged(account.id, str(R.string.certificate_changed_check))
                     e.isCertificateRefusal() -> {
-                        db.accounts().setError(account.id, "The server's certificate isn't trusted.")
+                        db.accounts().setError(account.id, str(R.string.certificate_untrusted))
                         allDone = false
                     }
                     else -> {
-                        db.accounts().setError(account.id, e.message?.takeIf { it.isNotBlank() } ?: "Couldn't reach the server.")
+                        db.accounts().setError(account.id, e.message?.takeIf { it.isNotBlank() } ?: str(R.string.no_server))
                         allDone = false
                     }
                 }

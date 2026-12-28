@@ -18,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /** What the user is shown before trusting a certificate no authority vouches for. */
 data class CertificateInfo(
@@ -35,7 +37,7 @@ data class CertificateInfo(
 
 /** The server showed a certificate other than the one the user trusted for this account. */
 class CertificateChangedException(val presented: String) :
-    CertificateException("The server's certificate has changed.")
+    CertificateException(str(R.string.certificate_changed))
 
 object Certificates {
     fun sha256(cert: X509Certificate): String =
@@ -121,6 +123,6 @@ object Certificates {
         } catch (_: javax.net.ssl.SSLException) {
             // Expected: the certificate was refused on purpose once read.
         }
-        info(captured[0] ?: throw CertificateException("The server presented no certificate."))
+        info(captured[0] ?: throw CertificateException(str(R.string.certificate_missing)))
     }
 }

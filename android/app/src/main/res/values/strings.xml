@@ -1,6 +1,512 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app's texts. Translating: docs/translating.md -->
 <resources>
-    <string name="app_name">24seven</string>
+    <string name="app_name" translatable="false">24seven</string>
+
+    <!-- Common -->
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved</string>
+    <string name="close">Close</string>
+    <string name="back">Back</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="undo">Undo</string>
+    <string name="add">Add</string>
+    <string name="remove">Remove</string>
+    <string name="done">Done</string>
+    <string name="none">None</string>
+    <string name="calendar">Calendar</string>
+    <string name="calendars">Calendars</string>
+    <string name="tasks">Tasks</string>
+    <string name="settings">Settings</string>
+    <string name="accounts">Accounts</string>
+    <string name="contacts">Contacts</string>
+    <string name="email">Email</string>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="all_day">All day</string>
+    <string name="coming_up">Coming up</string>
+    <string name="sync_now">Sync now</string>
+    <string name="add_notes">Add notes</string>
+    <string name="no_title">(no title)</string>
+
+    <!-- Calendar -->
+    <string name="new_appointment">New appointment</string>
+    <string name="close_sidebar">Close sidebar</string>
+    <string name="open_sidebar">Open calendar sidebar</string>
+    <string name="subscriptions">Subscriptions</string>
+    <string name="my_calendars">My calendars</string>
+    <string name="manage_calendars">Manage or subscribe…</string>
+    <string name="categories">Categories</string>
+    <string name="uncategorized">Uncategorized</string>
+    <string name="manage_categories">Manage categories…</string>
+    <string name="manage_accounts">Manage accounts</string>
+    <string name="sync_needs_attention">Sync needs attention</string>
+    <string name="choose_account">Choose an account</string>
+    <string name="no_browser">No browser could open the server settings.</string>
+    <string name="collapse">Collapse</string>
+    <string name="expand">Expand</string>
+    <string name="only">Only</string>
+    <string name="show_only">Show only %1$s</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="view_month">Month</string>
+    <string name="view_week">Week</string>
+    <string name="view_day">Day</string>
+    <string name="view_agenda">Agenda</string>
+    <string name="account_not_syncing">An account isn\'t syncing.</string>
+    <string name="fix">Fix</string>
+    <string name="event_deleted">“%1$s” deleted</string>
+    <string name="edit_repeating">Edit a repeating appointment</string>
+    <string name="delete_repeating">Delete a repeating appointment</string>
+    <string name="which_ones">Which ones should change?</string>
+    <string name="scope_one">Only this one</string>
+    <string name="scope_one_hint">The others stay as they are.</string>
+    <string name="scope_following">This and the following ones</string>
+    <string name="scope_following_hint">Earlier ones stay as they are.</string>
+    <string name="scope_all">All of them</string>
+    <string name="scope_all_hint">The whole series.</string>
+    <string name="nothing_planned">Nothing planned</string>
+    <string name="nothing_from">Nothing from %1$s on. Tap + to add an appointment.</string>
+    <string name="today_date">Today · %1$s</string>
+    <string name="tomorrow_date">Tomorrow · %1$s</string>
+    <string name="repeats">Repeats</string>
+    <string name="invited_by">Invited by %1$s</string>
+    <string name="going_question">Going?</string>
+    <string name="rsvp_yes">Yes</string>
+    <string name="rsvp_maybe">Maybe</string>
+    <string name="rsvp_no">No</string>
+    <string name="read_only_calendar">This calendar is read-only.</string>
+    <string name="status_going">going</string>
+    <string name="status_not_going">not going</string>
+    <string name="status_maybe">maybe</string>
+    <string name="status_no_answer">hasn\'t answered</string>
+
+    <!-- Reminders and repeats -->
+    <string name="at_midnight">At midnight</string>
+    <string name="at_the_start">At the start</string>
+    <string name="one_week_before">1 week before</string>
+
+    <!-- Editor -->
+    <string name="error_title">Give it a title.</string>
+    <string name="error_calendar">Pick a calendar.</string>
+    <string name="error_ends_before">It can\'t end before it starts.</string>
+    <string name="edit_occurrence">Edit this occurrence</string>
+    <string name="edit_following">Edit this and following</string>
+    <string name="edit_appointment">Edit appointment</string>
+    <string name="add_title">Add title</string>
+    <string name="start_date">Start date</string>
+    <string name="start_time">Start time</string>
+    <string name="end_date">End date</string>
+    <string name="end_time">End time</string>
+    <string name="add_category">Add category</string>
+    <string name="category">Category</string>
+    <string name="add_location">Add location</string>
+    <string name="fewer_options">Fewer options</string>
+    <string name="more_options">More options</string>
+    <string name="repeat_never">Doesn\'t repeat</string>
+    <string name="repeat_daily">Every day</string>
+    <string name="repeat_weekly_on">Every week on %1$s</string>
+    <string name="repeat_weekdays">Every weekday (Mon–Fri)</string>
+    <string name="repeat_monthly_on">Every month on day %1$s</string>
+    <string name="repeat_yearly">Every year</string>
+    <string name="repeat_every">Every</string>
+    <string name="repeat_ends">Ends</string>
+    <string name="ends_on">On %1$s</string>
+    <string name="ends_never">Never</string>
+    <string name="ends_after_count">After a number of times</string>
+    <string name="ends_on_date">On a date</string>
+    <string name="repeat_times">Times</string>
+    <string name="notification">Notification</string>
+    <string name="remove_reminder">Remove reminder</string>
+    <string name="add_reminder">Add reminder</string>
+
+    <!-- Tasks -->
+    <string name="all_done">All done</string>
+    <string name="new_task">New task</string>
+    <string name="new_subtask">New subtask</string>
+    <string name="edit_task">Edit task</string>
+    <string name="nothing_to_do">Nothing to do</string>
+    <string name="tasks_empty">Tap + to add a task. Tasks sync with your calendars, on the web and on your phone.</string>
+    <string name="overdue">Overdue</string>
+    <string name="someday">Someday</string>
+    <string name="done_count">Done · %1$s</string>
+    <string name="hide_done">Hide done</string>
+    <string name="show_done">Show done</string>
+    <string name="what_needs_doing">What needs doing?</string>
+    <string name="due">Due</string>
+    <string name="no_date">No date</string>
+    <string name="any_time">Any time</string>
+    <string name="without_time">Any time</string>
+    <string name="no_due_date">No due date</string>
+    <string name="priority_low">Low</string>
+    <string name="priority_normal">Normal</string>
+    <string name="priority_high">High</string>
+    <string name="keep_reminding">Keep reminding me</string>
+    <string name="keep_reminding_hint">From the due day until done, on this phone. Swiped away, it comes back after 30 minutes.</string>
+    <string name="subtasks">Subtasks</string>
+    <string name="add_subtask">Add a subtask</string>
+    <string name="delete_task">Delete task</string>
+
+    <!-- Notifications -->
+    <string name="reminders">Reminders</string>
+    <string name="channel_reminders_hint">Reminders for your appointments and tasks</string>
+    <string name="channel_important">Important tasks</string>
+    <string name="channel_important_hint">Tasks marked “Keep reminding me”, until they are done</string>
+    <string name="due_today">Due today</string>
+    <string name="due_when">Due %1$s</string>
+    <string name="snooze">Snooze %1$s min</string>
+
+    <!-- Briefing -->
+    <string name="briefing">Today\'s briefing</string>
+    <string name="briefing_empty">Nothing planned today.</string>
+    <string name="appointments">Appointments</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="open_calendar">Open calendar</string>
+    <string name="overdue_since">Overdue since %1$s</string>
+    <string name="due_at">Due %1$s</string>
+    <string name="channel_briefing_hint">The day\'s appointments and tasks on the lock screen, once a day</string>
+
+    <!-- Settings -->
+    <string name="accounts_attention">An account needs your attention — it isn\'t syncing.</string>
+    <string name="accounts_hint">Servers, calendars and sync status</string>
+    <string name="appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="theme_hint">The same looks as the web app.</string>
+    <string name="theme_match_phone">Match phone</string>
+    <string name="reminders_here">Reminders on this phone</string>
+    <string name="notifications_off">Notifications are off for 24seven — tap to turn them on.</string>
+    <string name="reminders_here_hint">Notification reminders ring here; email reminders come from the server.</string>
+    <string name="briefing_off_hint">The day\'s appointments and tasks on the lock screen, once a day.</string>
+    <string name="briefing_plain">Shown as a plain notification: full-screen isn\'t allowed — tap to allow it.</string>
+    <string name="briefing_on_hint">Every day at %1$s, waiting on the lock screen. Tap to change the time.</string>
+    <string name="this_phone">This phone</string>
+    <string name="phone_calendar">Show in phone\'s calendar</string>
+    <string name="phone_calendar_hint">Other calendar apps show your appointments and can change them.</string>
+    <string name="phone_contacts">Show in phone\'s contacts</string>
+    <string name="phone_contacts_hint">Your accounts\' contacts (24seven, or a CalDAV server\'s address books) appear in the Contacts app, dialer and messengers, and can be changed there.</string>
+    <string name="instant_updates">Instant updates</string>
+    <string name="instant_on_hint">On, through %1$s. Changes made elsewhere show up within seconds.</string>
+    <string name="instant_off_hint">Off: changes made elsewhere arrive within 15 minutes. Tap to set up.</string>
+    <string name="on">On</string>
+    <string name="import_file">Import a calendar file</string>
+    <string name="import_file_hint">Add the appointments and tasks of an .ics file. Opening or sharing one with 24seven does the same.</string>
+    <string name="widgets">Widgets</string>
+    <string name="widgets_hint">Home-screen widgets and how they look.</string>
+    <string name="version">Version %1$s</string>
+
+    <!-- Widgets -->
+    <string name="widget_month_title">Month widget</string>
+    <string name="widget_month_hint">The whole month on your home screen.</string>
+    <string name="add_to_home">Add to home screen</string>
+    <string name="add_widget">Add widget</string>
+    <string name="background">Background</string>
+    <string name="lines_between_days">Lines between days</string>
+    <string name="reset_to_default">Reset to default</string>
+    <string name="solid">Solid</string>
+    <string name="transparent">Transparent</string>
+    <string name="not_drawn">Not drawn.</string>
+
+    <!-- Instant updates -->
+    <string name="push_not_arrived">The server sent it, but it didn\'t arrive. Open your UnifiedPush app and check that it is connected, and that battery saving doesn\'t restrict it or 24seven.</string>
+    <string name="push_intro">When something changes on the web or another device, your server sends this phone a tiny “sync now” signal — no calendar content — and 24seven syncs within seconds.</string>
+    <string name="push_intro_app">The signal goes through a UnifiedPush app such as ntfy, which keeps one connection open for all apps that use it (no Google services needed). Without it, changes arrive within 15 minutes or when you open 24seven.</string>
+    <string name="push_set_up">Set up</string>
+    <string name="push_install">Install a UnifiedPush app</string>
+    <string name="push_installed">Installed: %1$s.</string>
+    <string name="push_ntfy_hint">ntfy is free and works out of the box (it uses ntfy.sh unless you change it).</string>
+    <string name="push_get_ntfy">Get ntfy</string>
+    <string name="push_other_apps">Other UnifiedPush apps</string>
+    <string name="push_turn_on_title">Turn on instant updates</string>
+    <string name="push_after_step_1">After step 1.</string>
+    <string name="push_on_through">On, through %1$s.</string>
+    <string name="push_waiting">Waiting for %1$s to hand out an address. Open it once so it connects, then come back.</string>
+    <string name="push_registers">Registers your 24seven accounts with %1$s.</string>
+    <string name="push_turn_on">Turn on</string>
+    <string name="open_app">Open %1$s</string>
+    <string name="try_again">Try again</string>
+    <string name="push_own_ntfy">Using your own ntfy server? It must be reachable from the internet: 24seven servers only push to public addresses.</string>
+    <string name="push_check">Check that it works</string>
+    <string name="push_only_24seven">Instant updates are for 24seven accounts; CalDAV accounts sync on their schedule.</string>
+    <string name="push_test_hint">Your server sends a test push; it should arrive within a few seconds.</string>
+    <string name="push_turn_off">Turn instant updates off</string>
+    <string name="push_send_again">Send again</string>
+    <string name="push_send_test">Send test push</string>
+    <string name="push_asking">Asking the server…</string>
+    <string name="push_sent">Sent. Waiting for it to arrive…</string>
+
+    <!-- Accounts -->
+    <string name="account_options">Account options</string>
+    <string name="add_another_account">Add another account</string>
+    <string name="remove_account_question">Remove this account?</string>
+    <string name="remove_account_text">%1$s is signed out and its calendars are removed from this phone. Nothing is deleted on the server.</string>
+    <string name="signed_out_by_server">Signed out by the server.</string>
+    <string name="not_synced_yet">Not synced yet</string>
+    <string name="remove_account">Remove account</string>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="review_certificate">Review certificate</string>
+    <string name="profile">Profile</string>
+    <string name="profile_hint">Picture, password and signed-in devices</string>
+    <string name="discard_change">Discard this change</string>
+    <string name="apply_mine">Apply mine anyway</string>
+    <string name="change_not_sent">“%1$s” couldn\'t be sent yet</string>
+    <string name="change_retrying">24seven keeps trying; your other changes are sent as usual.</string>
+    <string name="change_not_saved">“%1$s” wasn\'t saved</string>
+    <string name="account_on_server">%1$s on %2$s</string>
+    <string name="password">Password</string>
+    <string name="forgot_password">Forgot password?</string>
+    <string name="sign_in">Sign in</string>
+    <string name="username">Username</string>
+    <string name="wrong_password">Wrong password.</string>
+    <string name="no_server_detail">Couldn\'t reach the server: %1$s</string>
+    <string name="enter_email_first">Enter your email first, then tap “Forgot password?” again.</string>
+    <string name="enter_username_password">Enter your username and password.</string>
+    <string name="enter_email_password">Enter your email and password.</string>
+    <string name="nothing_sent_untrusted">Nothing was sent: the server\'s certificate wasn\'t trusted.</string>
+    <string name="not_signed_in_untrusted">Not signed in: the server\'s certificate wasn\'t trusted.</string>
+    <string name="wrong_email_password">Wrong email or password.</string>
+    <string name="wrong_username_password">Wrong username or password.</string>
+    <string name="reset_link_sent">If that address has an account here, a reset link is on its way. Open it in a browser, set a new password, then sign in here with it.</string>
+    <string name="intro_24seven">Use the address of your 24seven server and the account you use on the web.</string>
+    <string name="intro_caldav">The address of your CalDAV server (or of one of its calendars) and your login. For iCloud use caldav.icloud.com and an app-specific password; Nextcloud works best with an app password too.</string>
+    <string name="welcome">Welcome to 24seven</string>
+    <string name="add_account">Add an account</string>
+    <string name="welcome_text">Your calendar and tasks, on your own server — and on this phone, even offline.</string>
+    <string name="where_calendars">Where are your calendars?</string>
+    <string name="server_24seven">24seven server</string>
+    <string name="server_24seven_hint">Your own 24seven server, at home or anywhere. Works offline, syncs in the background, with categories, invitations and instant updates.</string>
+    <string name="server_caldav">CalDAV server</string>
+    <string name="server_caldav_hint">Nextcloud, Radicale, Baïkal, iCloud and others. Events, tasks and reminders; syncs every 15 minutes and after each change.</string>
+    <string name="server_address">Server address</string>
+    <string name="password_only_to_server">Your password is only sent to your server.</string>
+
+    <!-- Certificates -->
+    <string name="certificate_changed_title">Certificate changed</string>
+    <string name="certificate_untrusted_title">Untrusted certificate</string>
+    <string name="certificate_changed_text">This server now shows a different certificate than the one you trusted. If you didn\'t replace it yourself, someone may be listening in — don\'t trust it.</string>
+    <string name="fingerprint">Fingerprint (SHA-256)</string>
+    <string name="issued_to">Issued to: %1$s</string>
+    <string name="issued_by">Issued by: %1$s</string>
+    <string name="valid_range">Valid %1$s – %2$s</string>
+    <string name="trust_certificate">Trust this certificate</string>
+
+    <!-- Profile -->
+    <string name="image_unreadable">That image couldn\'t be read.</string>
+    <string name="picture_saved">Picture saved.</string>
+    <string name="picture_removed">Picture removed.</string>
+    <string name="password_changed_others">Password changed. Your other devices and browsers were signed out.</string>
+    <string name="no_other_sessions">No other sessions were signed in.</string>
+    <string name="reload">Reload</string>
+    <string name="retry">Retry</string>
+    <string name="administrator">Administrator</string>
+    <string name="add_picture">Add picture</string>
+    <string name="change_picture">Change picture</string>
+    <string name="security">Security</string>
+    <string name="change_password">Change password</string>
+    <string name="change_password_hint">Signs out your other devices and browsers.</string>
+    <string name="signed_in">Signed in</string>
+    <string name="sign_out_others">Sign out all others</string>
+    <string name="sign_out_others_question">Sign out everywhere else?</string>
+    <string name="sign_out_others_text">Every other device and browser has to sign in again. This phone stays signed in.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="profile_picture">Profile picture</string>
+    <string name="active_when">Active %1$s</string>
+    <string name="current_password">Current password</string>
+    <string name="new_password">New password</string>
+    <string name="repeat_password">Repeat new password</string>
+    <string name="change_password_note">Other devices and browsers are signed out; this phone stays signed in.</string>
+    <string name="change">Change</string>
+    <string name="enter_current_password">Enter your current password.</string>
+    <string name="password_too_short">The new password needs at least 8 characters.</string>
+    <string name="passwords_differ">The new passwords don\'t match.</string>
+    <string name="unknown_device">Unknown device</string>
+    <string name="app_on">24seven on %1$s</string>
+    <string name="browser_on">%1$s on %2$s</string>
+
+    <!-- Import -->
+    <string name="file_too_large">The file is too large (over 5 MB).</string>
+    <string name="file_unreadable">The file couldn\'t be read.</string>
+    <string name="add_to_calendar">Add to calendar</string>
+    <string name="reading">Reading…</string>
+    <string name="import_no_calendar">None of your calendars can take these — add an account with a calendar you can write to.</string>
+    <string name="import_failed">These couldn\'t be added. Nothing was changed.</string>
+    <string name="import_too_many">This file holds more than %1$s entries: only the first %2$s are added.</string>
+    <string name="import_only_tasks">This calendar takes no appointments: only the tasks are added.</string>
+    <string name="import_only_events">This calendar takes no tasks: only the appointments are added.</string>
+    <string name="due_on">Due %1$s</string>
+    <string name="and_more">and %1$s more</string>
+    <string name="import_no_guests">Guests aren\'t copied: nobody is invited or told.</string>
+    <string name="add_count">Add %1$s</string>
+    <string name="not_calendar_file">This isn\'t a calendar file.</string>
+    <string name="import_cancellation">This is a cancellation — there\'s nothing to add.</string>
+    <string name="import_reply">This is an answer to an invitation — there\'s nothing to add.</string>
+    <string name="import_empty">There are no appointments or tasks in this file.</string>
+
+    <!-- Errors -->
+    <string name="no_server">Couldn\'t reach the server.</string>
+    <string name="certificate_changed">The server\'s certificate has changed.</string>
+    <string name="certificate_changed_check">The server\'s certificate has changed. Check it before syncing again.</string>
+    <string name="certificate_untrusted">The server\'s certificate isn\'t trusted.</string>
+    <string name="certificate_missing">The server presented no certificate.</string>
+    <string name="password_refused">The server refused the password. Sign in again.</string>
+    <string name="password_missing">The password is missing. Sign in again.</string>
+    <string name="password_was_changed">Your password was changed. Sign in again.</string>
+    <string name="signed_out_sign_in">Signed out by the server. Sign in again.</string>
+    <string name="duplicate_account">This account is already added.</string>
+    <string name="not_signed_in">Not signed in.</string>
+    <string name="not_24seven_server">That doesn\'t look like a 24seven server.</string>
+    <string name="server_answered">The server answered %1$s.</string>
+    <string name="address_empty">Enter your server\'s address.</string>
+    <string name="address_invalid">That isn\'t a web address.</string>
+    <string name="address_https">The server must use https.</string>
+    <string name="address_login">Leave your login out of the address.</string>
+    <string name="address_query">Use the server\'s address without anything after ? or #.</string>
+    <string name="kept_other_version">It was changed elsewhere first; that version was kept.</string>
+    <string name="deleted_elsewhere">It was deleted elsewhere.</string>
+    <string name="change_refused">The server didn\'t accept this change.</string>
+    <string name="protocol_newer">This server speaks sync protocol %1$s; update 24seven to sync with it.</string>
+    <string name="an_item">An item</string>
+    <string name="account_not_set_up">This account isn\'t set up. Remove it and add it again.</string>
+    <string name="calendar_gone">Its calendar is gone.</string>
+    <string name="list_gone">Its list is gone.</string>
+    <string name="address_book_gone">Its address book is gone.</string>
+    <string name="contact_unreadable">The contact couldn\'t be read.</string>
+    <string name="bad_calendar_address">Bad calendar address.</string>
+    <string name="bad_address_book_address">Bad address book address.</string>
+    <string name="login_refused">The server refused the username or password.</string>
+    <string name="redirects_elsewhere">The server redirects to %1$s. Check the address, or enter that one instead.</string>
+    <string name="changed_elsewhere">It was changed elsewhere first.</string>
+    <string name="no_calendars_found">No calendars found at this address.</string>
+    <string name="answer_too_large">The server\'s answer is too large.</string>
+    <string name="not_allowed">The server doesn\'t allow this.</string>
+    <string name="not_found">Not found on the server.</string>
+    <string name="server_full">The server is out of space (or over your quota).</string>
+    <string name="server_problem">The server had a problem (%1$s).</string>
+    <string name="not_webdav">The server\'s answer isn\'t WebDAV.</string>
+    <string name="list_refused">The server refused to list the collection.</string>
+
+    <!-- Texts put together from parts: the order can change, the %1$s has to stay -->
+    <string name="date_short_day">EEE d MMM</string>
+    <string name="read_only_suffix">%1$s · read-only</string>
+    <string name="via_email">%1$s · email</string>
+    <string name="week_number">Week %1$d</string>
+    <string name="rule_on">%1$s on %2$s</string>
+    <string name="rule_until">%1$s, until %2$s</string>
+    <string name="rule_nth">the %1$s %2$s</string>
+    <string name="rule_nth_of">the %1$s of %2$s</string>
+    <string name="nth_1">first</string>
+    <string name="nth_2">second</string>
+    <string name="nth_3">third</string>
+    <string name="nth_4">fourth</string>
+    <string name="nth_5">fifth</string>
+    <string name="nth_last">last</string>
+    <string name="nth_second_last">second to last</string>
+    <string name="nth_other">%1$dth</string>
+    <string name="nth_other_last">%1$dth to last</string>
+    <string name="priority_is">Priority: %1$s</string>
+    <string name="due_today_at">Due today · %1$s</string>
+    <string name="synced_when">Synced %1$s</string>
+    <string name="own_certificate">%1$s · own certificate</string>
+    <string name="push_arrived">Arrived after %1$.1f s. Instant updates work.</string>
+    <string name="push_last">Last push: %1$s.</string>
+    <string name="certificate_untrusted_text">No certificate authority vouches for this server. Trust it only if the fingerprint matches the one your server shows.</string>
+    <string name="certificate_self_signed_text">No certificate authority vouches for this server (the certificate is self-signed). Trust it only if the fingerprint matches the one your server shows.</string>
+    <string name="language">Language</string>
+    <string name="language_phone">Same as the phone</string>
     <string name="widget_month">24seven month</string>
     <string name="widget_month_description">The whole month with your appointments</string>
+
+    <!-- Singular and plural -->
+    <plurals name="rule_days">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="rule_weeks">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="rule_months">
+        <item quantity="one">Every month</item>
+        <item quantity="other">Every %1$d months</item>
+    </plurals>
+    <plurals name="rule_years">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %1$d years</item>
+    </plurals>
+    <plurals name="rule_times">
+        <item quantity="one">%2$s, %1$d time</item>
+        <item quantity="other">%2$s, %1$d times</item>
+    </plurals>
+    <plurals name="unit_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <plurals name="unit_weeks">
+        <item quantity="one">week</item>
+        <item quantity="other">weeks</item>
+    </plurals>
+    <plurals name="unit_months">
+        <item quantity="one">month</item>
+        <item quantity="other">months</item>
+    </plurals>
+    <plurals name="unit_years">
+        <item quantity="one">year</item>
+        <item quantity="other">years</item>
+    </plurals>
+    <plurals name="minutes_before">
+        <item quantity="one">%1$d minute before</item>
+        <item quantity="other">%1$d minutes before</item>
+    </plurals>
+    <plurals name="hours_before">
+        <item quantity="one">%1$d hour before</item>
+        <item quantity="other">%1$d hours before</item>
+    </plurals>
+    <plurals name="days_before">
+        <item quantity="one">%1$d day before</item>
+        <item quantity="other">%1$d days before</item>
+    </plurals>
+    <plurals name="ends_after">
+        <item quantity="one">After %1$d time</item>
+        <item quantity="other">After %1$d times</item>
+    </plurals>
+    <plurals name="open_tasks">
+        <item quantity="one">%1$d open</item>
+        <item quantity="other">%1$d open</item>
+    </plurals>
+    <plurals name="appointments_count">
+        <item quantity="one">%1$d appointment</item>
+        <item quantity="other">%1$d appointments</item>
+    </plurals>
+    <plurals name="tasks_count">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+    <plurals name="events_count">
+        <item quantity="one">%1$d event</item>
+        <item quantity="other">%1$d events</item>
+    </plurals>
+    <plurals name="accounts_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <plurals name="items_added">
+        <item quantity="one">Added %1$d item.</item>
+        <item quantity="other">Added %1$d items.</item>
+    </plurals>
+    <plurals name="changes_waiting">
+        <item quantity="one">%1$d change waiting to be sent</item>
+        <item quantity="other">%1$d changes waiting to be sent</item>
+    </plurals>
+    <plurals name="changes_lost">
+        <item quantity="one">%1$d change made here hasn\'t been sent yet and will be lost.</item>
+        <item quantity="other">%1$d changes made here haven\'t been sent yet and will be lost.</item>
+    </plurals>
+    <plurals name="sessions_ended">
+        <item quantity="one">Signed out %1$d other session.</item>
+        <item quantity="other">Signed out %1$d other sessions.</item>
+    </plurals>
 </resources>

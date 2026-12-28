@@ -12,16 +12,18 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /** The server answered, but not with what was asked for. */
 open class ApiException(val status: Int, message: String) : IOException(message)
 
 /** 401: wrong login, or a token the server no longer accepts. */
 class UnauthorizedException(val errors: List<String>) :
-    ApiException(401, errors.firstOrNull() ?: "Not signed in.")
+    ApiException(401, errors.firstOrNull() ?: str(R.string.not_signed_in))
 
 /** The address answers, but it isn't a CalendarIT server (or not one this app can talk to). */
-class NotOurServerException : IOException("That doesn't look like a 24seven server.")
+class NotOurServerException : IOException(str(R.string.not_24seven_server))
 
 /**
  * The CalendarIT HTTP API. Stateless: every call names the server, and authorized calls take the
@@ -111,7 +113,7 @@ class ApiClient(private val http: OkHttpClient, private val json: Json) {
                 val text = response.body.string()
                 when {
                     response.code == 401 -> throw UnauthorizedException(errors(text))
-                    !response.isSuccessful -> throw ApiException(response.code, problem(text) ?: errors(text).firstOrNull() ?: "The server answered ${response.code}.")
+                    !response.isSuccessful -> throw ApiException(response.code, problem(text) ?: errors(text).firstOrNull() ?: str(R.string.server_answered, response.code))
                     serializer == null -> @Suppress("UNCHECKED_CAST") (Unit as T)
                     else -> try {
                         json.decodeFromString(serializer, text)

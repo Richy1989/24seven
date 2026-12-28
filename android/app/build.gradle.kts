@@ -87,6 +87,16 @@ android {
         resValues = true
     }
 
+    androidResources {
+        // The languages Android offers for the app, from the values-* folders (English: res/resources.properties).
+        generateLocaleConfig = true
+    }
+
+    lint {
+        // An unfinished translation shows English for the rest; TranslationsTest holds the finished ones to it.
+        warning += "MissingTranslation"
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

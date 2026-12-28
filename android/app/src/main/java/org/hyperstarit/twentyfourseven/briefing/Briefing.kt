@@ -7,6 +7,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.DateRange
 import org.hyperstarit.twentyfourseven.calendar.Occurrence
 import org.hyperstarit.twentyfourseven.calendar.Occurrences
@@ -14,6 +15,7 @@ import org.hyperstarit.twentyfourseven.calendar.Recurrence
 import org.hyperstarit.twentyfourseven.calendar.byKey
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.TaskData
+import org.hyperstarit.twentyfourseven.plural
 
 /** What "Today's briefing" shows for [date]: the day's all-day and timed appointments, and the tasks due by then. */
 data class Briefing(
@@ -28,8 +30,8 @@ data class Briefing(
     /** "Anna's birthday · 3 appointments · 2 tasks": the notification's one line. */
     fun summary(): String = buildList {
         allDay.firstOrNull()?.let { add(if (allDay.size > 1) "${it.title} +${allDay.size - 1}" else it.title) }
-        if (appointments.isNotEmpty()) add(if (appointments.size == 1) "1 appointment" else "${appointments.size} appointments")
-        if (tasks.isNotEmpty()) add(if (tasks.size == 1) "1 task" else "${tasks.size} tasks")
+        if (appointments.isNotEmpty()) add(plural(R.plurals.appointments_count, appointments.size))
+        if (tasks.isNotEmpty()) add(plural(R.plurals.tasks_count, tasks.size))
     }.joinToString(" · ")
 }
 

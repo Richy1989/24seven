@@ -15,21 +15,23 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
 /** The server refused the username or password. */
-class DavAuthException : IOException("The server refused the username or password.")
+class DavAuthException : IOException(str(R.string.login_refused))
 
 /** The server answered [code] where something else was expected. */
 open class DavHttpException(val code: Int, message: String) : IOException(message)
 
 /** The server sends the client on to [location]. */
 class DavRedirectException(code: Int, val location: HttpUrl) :
-    DavHttpException(code, "The server redirects to ${location.host}. Check the address, or enter that one instead.")
+    DavHttpException(code, str(R.string.redirects_elsewhere, location.host))
 
 /** If-Match failed: the resource changed on the server since it was read. */
-class DavPreconditionException : DavHttpException(412, "It was changed elsewhere first.")
+class DavPreconditionException : DavHttpException(412, str(R.string.changed_elsewhere))
 
 /** The sync token is no longer valid: list the collection again. */
 class DavInvalidSyncTokenException : IOException("The sync token expired.")
@@ -145,7 +147,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
                 else -> null
             }
         }
-        return Discovery(principal, home ?: throw unanswered ?: DavHttpException(404, "No calendars found at this address."), addresses.distinct())
+        return Discovery(principal, home ?: throw unanswered ?: DavHttpException(404, str(R.string.no_calendars_found)), addresses.distinct())
     }
 
     /**
@@ -332,7 +334,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         return call(request) { r ->
             if (r.code != 207) throw failure(r)
             val text = r.body.source().let { src ->
-                if (src.request(MAX_RESPONSE + 1)) throw IOException("The server's answer is too large.")
+                if (src.request(MAX_RESPONSE + 1)) throw IOException(str(R.string.answer_too_large))
                 src.buffer.readUtf8()
             }
             parseMultistatus(r.request.url, text)
@@ -353,11 +355,11 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         return DavHttpException(
             r.code,
             when (r.code) {
-                403 -> "The server doesn't allow this."
-                404, 410 -> "Not found on the server."
-                507 -> "The server is out of space (or over your quota)."
-                in 500..599 -> "The server had a problem (${r.code})."
-                else -> "The server answered ${r.code}."
+                403 -> str(R.string.not_allowed)
+                404, 410 -> str(R.string.not_found)
+                507 -> str(R.string.server_full)
+                in 500..599 -> str(R.string.server_problem, r.code)
+                else -> str(R.string.server_answered, r.code)
             },
         )
     }
@@ -400,7 +402,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
             ICal.parse(text)?.children("VTIMEZONE")?.firstOrNull()?.prop("TZID")?.value?.let(ICalTime::zoneOf)
 
         internal fun parseMultistatus(base: HttpUrl, text: String): Multistatus {
-            val root = parseXml(text) ?: throw IOException("The server's answer isn't WebDAV.")
+            val root = parseXml(text) ?: throw IOException(str(R.string.not_webdav))
             val responses = root.all(DAV, "response").mapNotNull { resp ->
                 val href = resp.child(DAV, "href")?.text ?: return@mapNotNull null
                 val url = base.resolve(href) ?: return@mapNotNull null

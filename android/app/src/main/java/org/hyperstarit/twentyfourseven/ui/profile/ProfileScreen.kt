@@ -45,7 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import java.time.OffsetDateTime
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.net.SessionDto
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.theme.Banner
 import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.GhostButton
@@ -78,10 +80,10 @@ fun ProfileScreen(accountId: String, onBack: () -> Unit, viewModel: ProfileViewM
         topBar = {
             Column {
                 TopBar(
-                    "Profile",
+                    str(R.string.profile),
                     subtitle = viewModel.account?.server,
-                    navigation = { RoundIconButton(Glyphs.back, "Back", onBack) },
-                    actions = { RoundIconButton(Glyphs.sync, "Reload", viewModel::reload) },
+                    navigation = { RoundIconButton(Glyphs.back, str(R.string.back), onBack) },
+                    actions = { RoundIconButton(Glyphs.sync, str(R.string.reload), viewModel::reload) },
                 )
                 if (viewModel.loading || viewModel.busy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.highlight, trackColor = Color.Transparent)
@@ -93,7 +95,7 @@ fun ProfileScreen(accountId: String, onBack: () -> Unit, viewModel: ProfileViewM
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            viewModel.error?.let { Banner(it, action = "Retry", onClick = viewModel::reload) }
+            viewModel.error?.let { Banner(it, action = str(R.string.retry), onClick = viewModel::reload) }
             viewModel.message?.let { Banner(it, warning = false) }
 
             Panel {
@@ -104,34 +106,34 @@ fun ProfileScreen(accountId: String, onBack: () -> Unit, viewModel: ProfileViewM
                             profile?.email ?: viewModel.account?.username.orEmpty(),
                             style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        if (profile?.isAdmin == true) Text("Administrator", style = MaterialTheme.typography.bodySmall, color = c.highlight)
+                        if (profile?.isAdmin == true) Text(str(R.string.administrator), style = MaterialTheme.typography.bodySmall, color = c.highlight)
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton(
-                        if (viewModel.avatar == null) "Add picture" else "Change picture",
+                        if (viewModel.avatar == null) str(R.string.add_picture) else str(R.string.change_picture),
                         { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         Modifier.weight(1f), icon = Glyphs.edit, enabled = profile != null && !viewModel.busy,
                     )
                     if (viewModel.avatar != null) {
-                        GhostButton("Remove", viewModel::removeAvatar, Modifier.weight(1f), icon = Glyphs.trash, danger = true, enabled = !viewModel.busy)
+                        GhostButton(str(R.string.remove), viewModel::removeAvatar, Modifier.weight(1f), icon = Glyphs.trash, danger = true, enabled = !viewModel.busy)
                     }
                 }
             }
 
-            SectionLabel("Security", Modifier.padding(start = 4.dp, top = 14.dp))
+            SectionLabel(str(R.string.security), Modifier.padding(start = 4.dp, top = 14.dp))
             Panel(padding = 0.dp) {
                 SettingRow(
-                    Glyphs.shield, "Change password",
-                    subtitle = "Signs out your other devices and browsers.",
+                    Glyphs.shield, str(R.string.change_password),
+                    subtitle = str(R.string.change_password_hint),
                     onClick = { if (profile != null) changingPassword = true },
                     trailing = { Icon(Glyphs.chevronRight, null, tint = c.textFaint, modifier = Modifier.size(20.dp)) },
                 )
             }
 
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Signed in", Modifier.weight(1f))
-                if (viewModel.sessions.size > 1) TextAction("Sign out all others", { confirmOthers = true }, color = c.dangerInk, enabled = !viewModel.busy)
+                SectionLabel(str(R.string.signed_in), Modifier.weight(1f))
+                if (viewModel.sessions.size > 1) TextAction(str(R.string.sign_out_others), { confirmOthers = true }, color = c.dangerInk, enabled = !viewModel.busy)
             }
             if (viewModel.sessions.isNotEmpty()) {
                 Panel(padding = 0.dp) {
@@ -150,10 +152,10 @@ fun ProfileScreen(accountId: String, onBack: () -> Unit, viewModel: ProfileViewM
     if (confirmOthers) {
         AlertDialog(
             onDismissRequest = { confirmOthers = false },
-            title = { Text("Sign out everywhere else?") },
-            text = { Text("Every other device and browser has to sign in again. This phone stays signed in.", color = c.textDim) },
-            confirmButton = { TextAction("Sign out", { viewModel.signOutOthers(); confirmOthers = false }, color = c.dangerInk) },
-            dismissButton = { TextAction("Cancel", { confirmOthers = false }, color = c.textDim) },
+            title = { Text(str(R.string.sign_out_others_question)) },
+            text = { Text(str(R.string.sign_out_others_text), color = c.textDim) },
+            confirmButton = { TextAction(str(R.string.sign_out), { viewModel.signOutOthers(); confirmOthers = false }, color = c.dangerInk) },
+            dismissButton = { TextAction(str(R.string.cancel), { confirmOthers = false }, color = c.textDim) },
         )
     }
 }
@@ -164,7 +166,7 @@ private fun Avatar(image: androidx.compose.ui.graphics.ImageBitmap?, name: Strin
     val shape = CircleShape
     Box(Modifier.size(64.dp).clip(shape).background(c.gradSoft).border(1.dp, c.hairline, shape), contentAlignment = Alignment.Center) {
         if (image != null) {
-            Image(image, "Profile picture", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(image, str(R.string.profile_picture), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Text(name.firstOrNull()?.uppercase() ?: "?", style = MaterialTheme.typography.headlineSmall, color = c.link)
         }
@@ -180,12 +182,12 @@ private fun SessionRow(session: SessionDto, enabled: Boolean, onSignOut: () -> U
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(described.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val details = listOfNotNull(
-                if (session.current) "This phone" else "Active ${relative(session.lastActiveAt)}",
+                if (session.current) str(R.string.this_phone) else str(R.string.active_when, relative(session.lastActiveAt)),
                 session.ipAddress,
             ).joinToString(" · ")
             Text(details, style = MaterialTheme.typography.bodySmall, color = if (session.current) c.highlight else c.textDim)
         }
-        if (!session.current) TextAction("Sign out", onSignOut, color = c.dangerInk, enabled = enabled)
+        if (!session.current) TextAction(str(R.string.sign_out), onSignOut, color = c.dangerInk, enabled = enabled)
     }
 }
 
@@ -197,23 +199,23 @@ private fun ChangePasswordDialog(viewModel: ProfileViewModel, onDone: () -> Unit
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!viewModel.busy) onDone() },
-        title = { Text("Change password") },
+        title = { Text(str(R.string.change_password)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedSecureTextField(state = current, label = { Text("Current password") }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
-                OutlinedSecureTextField(state = new, label = { Text("New password") }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
-                OutlinedSecureTextField(state = repeat, label = { Text("Repeat new password") }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
-                Text("Other devices and browsers are signed out; this phone stays signed in.", style = MaterialTheme.typography.bodySmall, color = Brand.colors.textDim)
+                OutlinedSecureTextField(state = current, label = { Text(str(R.string.current_password)) }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
+                OutlinedSecureTextField(state = new, label = { Text(str(R.string.new_password)) }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
+                OutlinedSecureTextField(state = repeat, label = { Text(str(R.string.repeat_password)) }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
+                Text(str(R.string.change_password_note), style = MaterialTheme.typography.bodySmall, color = Brand.colors.textDim)
                 error?.let { Text(it, color = Brand.colors.dangerInk) }
             }
         },
         confirmButton = {
-            TextAction("Change", enabled = !viewModel.busy, onClick = {
+            TextAction(str(R.string.change), enabled = !viewModel.busy, onClick = {
                 val n = new.text.toString()
                 error = when {
-                    current.text.isEmpty() -> "Enter your current password."
-                    n.length < 8 -> "The new password needs at least 8 characters."
-                    n != repeat.text.toString() -> "The new passwords don't match."
+                    current.text.isEmpty() -> str(R.string.enter_current_password)
+                    n.length < 8 -> str(R.string.password_too_short)
+                    n != repeat.text.toString() -> str(R.string.passwords_differ)
                     else -> null
                 }
                 if (error == null) {
@@ -223,7 +225,7 @@ private fun ChangePasswordDialog(viewModel: ProfileViewModel, onDone: () -> Unit
                 }
             })
         },
-        dismissButton = { TextAction("Cancel", onDone, color = Brand.colors.textDim, enabled = !viewModel.busy) },
+        dismissButton = { TextAction(str(R.string.cancel), onDone, color = Brand.colors.textDim, enabled = !viewModel.busy) },
     )
 }
 
@@ -231,9 +233,9 @@ private fun ChangePasswordDialog(viewModel: ProfileViewModel, onDone: () -> Unit
 internal data class AgentName(val name: String, val phone: Boolean)
 
 internal fun describeAgent(agent: String?): AgentName {
-    if (agent.isNullOrBlank()) return AgentName("Unknown device", phone = false)
+    if (agent.isNullOrBlank()) return AgentName(str(R.string.unknown_device), phone = false)
     Regex("""^24seven/\S+ \(Android [^;]*; ([^)]+)\)""").find(agent)?.let {
-        return AgentName("24seven on ${it.groupValues[1].trim()}", phone = true)
+        return AgentName(str(R.string.app_on, it.groupValues[1].trim()), phone = true)
     }
     val browser = when {
         "Edg/" in agent -> "Edge"
@@ -253,7 +255,7 @@ internal fun describeAgent(agent: String?): AgentName {
     }
     val phone = os == "Android" || os == "iOS"
     return when {
-        browser != null && os != null -> AgentName("$browser on $os", phone)
+        browser != null && os != null -> AgentName(str(R.string.browser_on, browser, os), phone)
         browser != null -> AgentName(browser, phone)
         else -> AgentName(agent.take(60), phone)
     }

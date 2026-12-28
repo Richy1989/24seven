@@ -16,8 +16,10 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Occurrence
 import org.hyperstarit.twentyfourseven.calendar.Recurrence
+import org.hyperstarit.twentyfourseven.str
 
 /** Times, dates and week starts as this device's settings want them. */
 class Formats(context: Context, val zone: ZoneId = ZoneId.systemDefault(), val locale: Locale = Locale.getDefault()) {
@@ -26,7 +28,7 @@ class Formats(context: Context, val zone: ZoneId = ZoneId.systemDefault(), val l
     private val time = DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm a", locale)
     private val longDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
     private val month = DateTimeFormatter.ofPattern("LLLL yyyy", locale)
-    private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", locale)
+    private val shortDay = DateTimeFormatter.ofPattern(str(R.string.date_short_day), locale)
 
     fun time(millis: Long): String = time.format(Instant.ofEpochMilli(millis).atZone(zone))
     fun timeOf(t: java.time.LocalTime): String = time.format(t)
@@ -34,13 +36,13 @@ class Formats(context: Context, val zone: ZoneId = ZoneId.systemDefault(), val l
     fun longDate(date: LocalDate): String = longDate.format(date)
     fun monthTitle(date: LocalDate): String = month.format(date).replaceFirstChar { it.titlecase(locale) }
     fun shortDay(date: LocalDate): String = shortDay.format(date)
-    fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.SHORT, locale)
+    fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
     fun fullDayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
 
     /** "09:00 – 10:30", "All day", or for an all-day span "Mon 1 Dec – Wed 3 Dec". */
     fun span(o: Occurrence): String = when {
         o.allDay && o.end > o.start -> "${shortDay(Recurrence.dateOf(o.start))} – ${shortDay(Recurrence.dateOf(o.end))}"
-        o.allDay -> "All day"
+        o.allDay -> str(R.string.all_day)
         else -> {
             val startDate = Instant.ofEpochMilli(o.start).atZone(zone).toLocalDate()
             val endDate = Instant.ofEpochMilli(maxOf(o.start, o.end - 1)).atZone(zone).toLocalDate()

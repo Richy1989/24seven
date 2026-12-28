@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -47,23 +48,25 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.hyperstarit.twentyfourseven.BuildConfig
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.briefing.BriefingNotification
 import org.hyperstarit.twentyfourseven.push.PushRegistrar
 import org.hyperstarit.twentyfourseven.reminders.ReminderPrefs
-import org.hyperstarit.twentyfourseven.briefing.BriefingNotification
-import org.hyperstarit.twentyfourseven.ui.calendar.rememberFormats
-import org.hyperstarit.twentyfourseven.ui.editor.PickTime
-import androidx.core.net.toUri
 import org.hyperstarit.twentyfourseven.reminders.ReminderScheduler
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.system.SystemCalendar
 import org.hyperstarit.twentyfourseven.system.SystemContacts
+import org.hyperstarit.twentyfourseven.ui.calendar.rememberFormats
+import org.hyperstarit.twentyfourseven.ui.editor.ChoiceChip
+import org.hyperstarit.twentyfourseven.ui.editor.PickTime
 import org.hyperstarit.twentyfourseven.ui.theme.AppearancePrefs
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.BrandMark
+import org.hyperstarit.twentyfourseven.ui.theme.BrandSwitch
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
 import org.hyperstarit.twentyfourseven.ui.theme.Hairline
 import org.hyperstarit.twentyfourseven.ui.theme.Palette
 import org.hyperstarit.twentyfourseven.ui.theme.Panel
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
-import org.hyperstarit.twentyfourseven.ui.theme.BrandSwitch
 import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
 import org.hyperstarit.twentyfourseven.ui.theme.SettingRow
 import org.hyperstarit.twentyfourseven.ui.theme.ThemeChoice
@@ -185,26 +188,26 @@ fun SettingsScreen(
         if (granted.values.all { it }) viewModel.showInSystemContacts(true)
     }
 
-    Scaffold(containerColor = Color.Transparent, bottomBar = bottomBar, topBar = { TopBar("Settings") }) { padding ->
+    Scaffold(containerColor = Color.Transparent, bottomBar = bottomBar, topBar = { TopBar(str(R.string.settings)) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SectionLabel("Accounts", Modifier.padding(start = 4.dp, top = 8.dp))
+            SectionLabel(str(R.string.accounts), Modifier.padding(start = 4.dp, top = 8.dp))
             Panel(padding = 0.dp, border = if (attention) c.danger.copy(alpha = 0.4f) else c.hairline) {
                 SettingRow(
-                    Glyphs.user, "Accounts",
-                    subtitle = if (attention) "An account needs your attention — it isn't syncing." else "Servers, calendars and sync status",
+                    Glyphs.user, str(R.string.accounts),
+                    subtitle = if (attention) str(R.string.accounts_attention) else str(R.string.accounts_hint),
                     subtitleColor = if (attention) c.dangerInk else c.textDim,
                     onClick = onAccounts,
                     trailing = { Icon(Glyphs.chevronRight, null, tint = c.textFaint, modifier = Modifier.size(20.dp)) },
                 )
             }
 
-            SectionLabel("Appearance", Modifier.padding(start = 4.dp, top = 14.dp))
+            SectionLabel(str(R.string.appearance), Modifier.padding(start = 4.dp, top = 14.dp))
             Panel {
-                Text("Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = c.text)
-                Text("The same looks as the web app.", style = MaterialTheme.typography.bodySmall, color = c.textDim)
+                Text(str(R.string.theme), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = c.text)
+                Text(str(R.string.theme_hint), style = MaterialTheme.typography.bodySmall, color = c.textDim)
                 Spacer(Modifier.height(12.dp))
                 val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -219,12 +222,14 @@ fun SettingsScreen(
                 }
             }
 
-            SectionLabel("Reminders", Modifier.padding(start = 4.dp, top = 14.dp))
+            LanguagePanel()
+
+            SectionLabel(str(R.string.reminders), Modifier.padding(start = 4.dp, top = 14.dp))
             Panel(padding = 0.dp) {
                 SettingRow(
-                    Glyphs.bell, "Reminders on this phone",
-                    subtitle = if (viewModel.remindersOn && !notificationsAllowed) "Notifications are off for 24seven — tap to turn them on."
-                    else "Notification reminders ring here; email reminders come from the server.",
+                    Glyphs.bell, str(R.string.reminders_here),
+                    subtitle = if (viewModel.remindersOn && !notificationsAllowed) str(R.string.notifications_off)
+                    else str(R.string.reminders_here_hint),
                     subtitleColor = if (viewModel.remindersOn && !notificationsAllowed) c.dangerInk else c.textDim,
                     onClick = if (viewModel.remindersOn && !notificationsAllowed) {
                         {
@@ -236,12 +241,12 @@ fun SettingsScreen(
                 Hairline(Modifier.padding(start = 66.dp))
                 val briefingBlocked = viewModel.briefingOn && (!notificationsAllowed || !fullScreenAllowed)
                 SettingRow(
-                    Glyphs.calendar, "Today's briefing",
+                    Glyphs.calendar, str(R.string.briefing),
                     subtitle = when {
-                        !viewModel.briefingOn -> "The day's appointments and tasks on the lock screen, once a day."
-                        !notificationsAllowed -> "Notifications are off for 24seven — tap to turn them on."
-                        !fullScreenAllowed -> "Shown as a plain notification: full-screen isn't allowed — tap to allow it."
-                        else -> "Every day at ${formats.timeOf(viewModel.briefingTime)}, waiting on the lock screen. Tap to change the time."
+                        !viewModel.briefingOn -> str(R.string.briefing_off_hint)
+                        !notificationsAllowed -> str(R.string.notifications_off)
+                        !fullScreenAllowed -> str(R.string.briefing_plain)
+                        else -> str(R.string.briefing_on_hint, formats.timeOf(viewModel.briefingTime))
                     },
                     subtitleColor = if (briefingBlocked) c.dangerInk else c.textDim,
                     onClick = when {
@@ -263,11 +268,11 @@ fun SettingsScreen(
                 PickTime(viewModel.briefingTime, formats.is24h, { pickingBriefingTime = false }) { viewModel.changeBriefingTime(it) }
             }
 
-            SectionLabel("This phone", Modifier.padding(start = 4.dp, top = 14.dp))
+            SectionLabel(str(R.string.this_phone), Modifier.padding(start = 4.dp, top = 14.dp))
             Panel(padding = 0.dp) {
                 SettingRow(
-                    Glyphs.phone, "Show in phone's calendar",
-                    subtitle = "Other calendar apps show your appointments and can change them.",
+                    Glyphs.phone, str(R.string.phone_calendar),
+                    subtitle = str(R.string.phone_calendar_hint),
                     trailing = {
                         BrandSwitch(viewModel.inSystemCalendar, { on ->
                             if (on) askCalendar.launch(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR))
@@ -277,8 +282,8 @@ fun SettingsScreen(
                 )
                 Hairline(Modifier.padding(start = 66.dp))
                 SettingRow(
-                    Glyphs.users, "Show in phone's contacts",
-                    subtitle = "Your accounts' contacts (24seven, or a CalDAV server's address books) appear in the Contacts app, dialer and messengers, and can be changed there.",
+                    Glyphs.users, str(R.string.phone_contacts),
+                    subtitle = str(R.string.phone_contacts_hint),
                     trailing = {
                         BrandSwitch(viewModel.inSystemContacts, { on ->
                             if (on) askContacts.launch(arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS))
@@ -288,28 +293,28 @@ fun SettingsScreen(
                 )
                 Hairline(Modifier.padding(start = 66.dp))
                 SettingRow(
-                    Glyphs.zap, "Instant updates",
-                    subtitle = viewModel.pushDistributor?.let { "On, through ${appLabel(context, it)}. Changes made elsewhere show up within seconds." }
-                        ?: "Off: changes made elsewhere arrive within 15 minutes. Tap to set up.",
+                    Glyphs.zap, str(R.string.instant_updates),
+                    subtitle = viewModel.pushDistributor?.let { str(R.string.instant_on_hint, appLabel(context, it)) }
+                        ?: str(R.string.instant_off_hint),
                     onClick = onInstantUpdates,
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (viewModel.pushDistributor != null) StatusPill("On")
+                            if (viewModel.pushDistributor != null) StatusPill(str(R.string.on))
                             Icon(Glyphs.chevronRight, null, tint = c.textFaint, modifier = Modifier.size(20.dp))
                         }
                     },
                 )
                 Hairline(Modifier.padding(start = 66.dp))
                 SettingRow(
-                    Glyphs.folder, "Import a calendar file",
-                    subtitle = "Add the appointments and tasks of an .ics file. Opening or sharing one with 24seven does the same.",
+                    Glyphs.folder, str(R.string.import_file),
+                    subtitle = str(R.string.import_file_hint),
                     onClick = { pickIcs.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/ics", "application/octet-stream")) },
                     trailing = { Icon(Glyphs.chevronRight, null, tint = c.textFaint, modifier = Modifier.size(20.dp)) },
                 )
                 Hairline(Modifier.padding(start = 66.dp))
                 SettingRow(
-                    Glyphs.widget, "Widgets",
-                    subtitle = "Home-screen widgets and how they look.",
+                    Glyphs.widget, str(R.string.widgets),
+                    subtitle = str(R.string.widgets_hint),
                     onClick = onWidgets,
                     trailing = { Icon(Glyphs.chevronRight, null, tint = c.textFaint, modifier = Modifier.size(20.dp)) },
                 )
@@ -319,13 +324,34 @@ fun SettingsScreen(
                 BrandMark(36.dp)
                 Spacer(Modifier.height(8.dp))
                 Text("24seven", style = MaterialTheme.typography.titleLarge, color = c.text)
-                SectionLabel("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 2.dp))
+                SectionLabel(str(R.string.version, BuildConfig.VERSION_NAME), Modifier.padding(top = 2.dp))
             }
         }
     }
 }
 
 /** A miniature of a theme: its canvas, a surface card, and the spectrum. */
+/** The app's language; hidden while there is nothing to choose between. */
+@Composable
+private fun LanguagePanel() {
+    val c = Brand.colors
+    val context = LocalContext.current
+    val offered = remember(context) { AppLanguage.offered(context) }
+    if (offered.size < 2) return
+    val picked = remember(context) { AppLanguage.picked(context, offered) }
+    Panel(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyphs.globe, null, tint = c.textDim, modifier = Modifier.size(20.dp))
+            Text(str(R.string.language), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = c.text, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+            ChoiceChip(
+                picked?.let(AppLanguage::nameOf) ?: str(R.string.language_phone),
+                listOf<Pair<java.util.Locale?, String>>(null to str(R.string.language_phone)) + offered.map { it to AppLanguage.nameOf(it) },
+                { AppLanguage.pick(context, it) }, // Android restarts the activity in it
+            )
+        }
+    }
+}
+
 @Composable
 private fun ThemeSwatch(choice: ThemeChoice, palette: Palette, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Brand.colors

@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import org.hyperstarit.twentyfourseven.MainActivity
 import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.data.db.TaskData
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.calendar.Formats
 import org.hyperstarit.twentyfourseven.ui.calendar.parseColor
 import org.hyperstarit.twentyfourseven.ui.calendar.rememberFormats
@@ -151,26 +152,26 @@ private fun BriefingScreen(b: Briefing, onDismiss: () -> Unit, onOpen: () -> Uni
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandMark(28.dp)
                 Spacer(Modifier.width(10.dp))
-                SectionLabel("Today's briefing")
+                SectionLabel(str(R.string.briefing))
             }
             Text(formats.longDate(b.date), style = MaterialTheme.typography.headlineMedium, color = c.text, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-            if (b.isEmpty) Text("Nothing planned today.", color = c.textDim)
+            if (b.isEmpty) Text(str(R.string.briefing_empty), color = c.textDim)
             if (b.allDay.isNotEmpty()) {
-                SectionLabel("All day", Modifier.padding(start = 4.dp, top = 6.dp))
+                SectionLabel(str(R.string.all_day), Modifier.padding(start = 4.dp, top = 6.dp))
                 Panel(padding = 12.dp) { b.allDay.forEach { Line(parseColor(it.color) ?: c.accent, it.title, null, it.location) } }
             }
             if (b.appointments.isNotEmpty()) {
-                SectionLabel("Appointments", Modifier.padding(start = 4.dp, top = 6.dp))
+                SectionLabel(str(R.string.appointments), Modifier.padding(start = 4.dp, top = 6.dp))
                 Panel(padding = 12.dp) { b.appointments.forEach { Line(parseColor(it.color) ?: c.accent, it.title, formats.time(it.start), it.location) } }
             }
             if (b.tasks.isNotEmpty()) {
-                SectionLabel("Tasks", Modifier.padding(start = 4.dp, top = 6.dp))
+                SectionLabel(str(R.string.tasks), Modifier.padding(start = 4.dp, top = 6.dp))
                 Panel(padding = 12.dp) { b.tasks.forEach { t -> TaskLine(t, b.date, formats) } }
             }
         }
         Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Dismiss", onDismiss, Modifier.fillMaxWidth())
-            GhostButton("Open calendar", onOpen, Modifier.fillMaxWidth())
+            PrimaryButton(str(R.string.dismiss), onDismiss, Modifier.fillMaxWidth())
+            GhostButton(str(R.string.open_calendar), onOpen, Modifier.fillMaxWidth())
         }
     }
 }
@@ -196,9 +197,9 @@ private fun TaskLine(t: TaskData, today: LocalDate, formats: Formats) {
     val c = Brand.colors
     val due = BriefingPlanner.dueDate(t, formats.zone)!!
     val text = when {
-        due.isBefore(today) -> "Overdue since ${formats.shortDay(due)}"
-        t.dueAllDay -> "Due today"
-        else -> "Due ${formats.time(t.due!!)}"
+        due.isBefore(today) -> str(R.string.overdue_since, formats.shortDay(due))
+        t.dueAllDay -> str(R.string.due_today)
+        else -> str(R.string.due_at, formats.time(t.due!!))
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(if (t.priority == "high") c.danger else c.textFaint))
@@ -216,8 +217,8 @@ object BriefingNotification {
     private const val ID = 0x24B1
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Today's briefing", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "The day's appointments and tasks on the lock screen, once a day"
+        val channel = NotificationChannel(CHANNEL, str(R.string.briefing), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = str(R.string.channel_briefing_hint)
             // It waits on the lock screen; it never makes a sound (it may fire at midnight).
             setSound(null, null as AudioAttributes?)
             enableVibration(false)
@@ -236,7 +237,7 @@ object BriefingNotification {
         (b.allDay.map { it.title } + b.appointments.map { it.title } + b.tasks.map { it.title }).take(6).forEach { lines.addLine(it) }
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Today's briefing")
+            .setContentTitle(str(R.string.briefing))
             .setContentText(b.summary())
             .setStyle(lines)
             .setCategory(NotificationCompat.CATEGORY_EVENT)

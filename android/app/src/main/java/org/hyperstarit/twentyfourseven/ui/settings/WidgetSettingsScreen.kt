@@ -49,6 +49,8 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
 import org.hyperstarit.twentyfourseven.ui.theme.Hairline
@@ -108,11 +110,11 @@ fun WidgetSettingsScreen(onBack: () -> Unit, viewModel: WidgetSettingsViewModel 
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = { TopBar("Widgets", navigation = { RoundIconButton(Glyphs.back, "Back", onBack) }) },
+        topBar = { TopBar(str(R.string.widgets), navigation = { RoundIconButton(Glyphs.back, str(R.string.back), onBack) }) },
         bottomBar = {
             Box(Modifier.fillMaxWidth().background(c.surface.copy(alpha = 0.96f)).navigationBarsPadding().padding(16.dp)) {
                 PrimaryButton(
-                    if (viewModel.justSaved && !viewModel.dirty) "Saved" else "Save",
+                    if (viewModel.justSaved && !viewModel.dirty) str(R.string.saved) else str(R.string.save),
                     onClick = { viewModel.save(context.applicationContext) },
                     enabled = viewModel.dirty,
                     icon = if (viewModel.justSaved && !viewModel.dirty) Glyphs.check else null,
@@ -130,21 +132,21 @@ fun WidgetSettingsScreen(onBack: () -> Unit, viewModel: WidgetSettingsViewModel 
                 SectionLabel(kind.title, Modifier.padding(start = 4.dp, top = 8.dp))
                 Panel(padding = 0.dp) {
                     SettingRow(
-                        Glyphs.widget, "Add to home screen",
+                        Glyphs.widget, str(R.string.add_to_home),
                         subtitle = kind.description,
                         onClick = { scope.launch { pinWidget(context, kind) } },
-                        trailing = { Icon(Glyphs.plus, "Add widget", tint = c.textFaint, modifier = Modifier.size(20.dp)) },
+                        trailing = { Icon(Glyphs.plus, str(R.string.add_widget), tint = c.textFaint, modifier = Modifier.size(20.dp)) },
                     )
                     Hairline()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         when (kind) {
                             WidgetKind.MONTH -> MonthPreview(look)
                         }
-                        PercentSlider("Background", look.background, solidAt100 = true) { viewModel.change(kind, look.copy(background = it)) }
-                        ColorSetting("Lines between days", look.border, themeColor = c.text) { viewModel.change(kind, look.copy(border = it)) }
-                        ColorSetting("Today", look.today, themeColor = c.accent) { viewModel.change(kind, look.copy(today = it)) }
+                        PercentSlider(str(R.string.background), look.background, solidAt100 = true) { viewModel.change(kind, look.copy(background = it)) }
+                        ColorSetting(str(R.string.lines_between_days), look.border, themeColor = c.text) { viewModel.change(kind, look.copy(border = it)) }
+                        ColorSetting(str(R.string.today), look.today, themeColor = c.accent) { viewModel.change(kind, look.copy(today = it)) }
                         Text(
-                            "Reset to default", style = MaterialTheme.typography.labelLarge, color = c.link,
+                            str(R.string.reset_to_default), style = MaterialTheme.typography.labelLarge, color = c.link,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { viewModel.reset(kind) }.padding(vertical = 4.dp),
                         )
                     }
@@ -163,8 +165,8 @@ private fun PercentSlider(label: String, value: Int, solidAt100: Boolean = false
             Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
             Text(
                 when {
-                    solidAt100 && value >= 100 -> "Solid"
-                    value <= 0 -> "Transparent"
+                    solidAt100 && value >= 100 -> str(R.string.solid)
+                    value <= 0 -> str(R.string.transparent)
                     else -> "$value %"
                 },
                 style = Brand.data, color = c.textFaint,
@@ -181,12 +183,12 @@ private fun ColorSetting(label: String, value: WidgetColor, themeColor: Color, o
     Column {
         PercentSlider(label, value.alpha) { onChange(value.copy(alpha = it)) }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Swatch(themeColor, "Theme", selected = value.rgb == null) { onChange(value.copy(rgb = null, alpha = value.alpha.coerceAtLeast(5))) }
+            Swatch(themeColor, str(R.string.theme), selected = value.rgb == null) { onChange(value.copy(rgb = null, alpha = value.alpha.coerceAtLeast(5))) }
             SWATCHES.forEach { rgb ->
                 Swatch(Color(0xFF000000.toInt() or rgb), null, selected = value.rgb == rgb) { onChange(value.copy(rgb = rgb, alpha = value.alpha.coerceAtLeast(5))) }
             }
         }
-        if (value.alpha <= 0) Text("Not drawn.", style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
+        if (value.alpha <= 0) Text(str(R.string.not_drawn), style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

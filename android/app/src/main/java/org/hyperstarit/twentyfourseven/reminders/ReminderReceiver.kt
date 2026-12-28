@@ -21,6 +21,7 @@ import org.hyperstarit.twentyfourseven.MainActivity
 import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.briefing.BriefingNotification
 import org.hyperstarit.twentyfourseven.briefing.Briefings
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 import org.hyperstarit.twentyfourseven.widget.MonthWidget
 
@@ -112,7 +113,7 @@ class ReminderReceiver : BroadcastReceiver() {
         } else {
             DateUtils.formatDateTime(context, begins, DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY)
         }
-        val text = (if (task) "Due $whenText" else whenText) + (intent.getStringExtra(EXTRA_LOCATION)?.let { " · $it" } ?: "")
+        val text = (if (task) str(R.string.due_when, whenText) else whenText) + (intent.getStringExtra(EXTRA_LOCATION)?.let { " · $it" } ?: "")
         val open = PendingIntent.getActivity(
             context, id, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -125,8 +126,8 @@ class ReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .addAction(0, "Snooze $SNOOZE_MINUTES min", action(context, intent, ACTION_SNOOZE, id))
-        if (task) builder.addAction(0, "Done", action(context, intent, ACTION_DONE, id))
+            .addAction(0, str(R.string.snooze, SNOOZE_MINUTES), action(context, intent, ACTION_SNOOZE, id))
+        if (task) builder.addAction(0, str(R.string.done), action(context, intent, ACTION_DONE, id))
         try {
             manager.notify(id, builder.build())
         } catch (_: SecurityException) {
@@ -189,8 +190,8 @@ class ReminderReceiver : BroadcastReceiver() {
         )
 
         fun createChannel(context: Context) {
-            val channel = NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders for your appointments and tasks"
+            val channel = NotificationChannel(CHANNEL, str(R.string.reminders), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = str(R.string.channel_reminders_hint)
             }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
             KeptTaskNotifications.createChannel(context)

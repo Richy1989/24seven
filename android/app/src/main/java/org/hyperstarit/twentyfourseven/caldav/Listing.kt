@@ -2,6 +2,8 @@ package org.hyperstarit.twentyfourseven.caldav
 
 import java.io.IOException
 import okhttp3.HttpUrl
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /** What a collection holds or changed: [full] = [listed] is everything (what isn't listed is gone). */
 internal class Listing(val full: Boolean, val listed: Map<HttpUrl, String?>, val deleted: List<HttpUrl>, val token: String?)
@@ -22,7 +24,7 @@ internal suspend fun DavClient.changes(collection: HttpUrl, tokens: Boolean, sto
         val ms = try {
             syncCollection(collection, since)
         } catch (_: DavInvalidSyncTokenException) {
-            if (since == null) throw IOException("The server refused to list the collection.")
+            if (since == null) throw IOException(str(R.string.list_refused))
             since = null
             full = true
             listed.clear()

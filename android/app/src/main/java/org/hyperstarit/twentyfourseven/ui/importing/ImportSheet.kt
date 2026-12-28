@@ -37,11 +37,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Recurrence
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.scopedKey
 import org.hyperstarit.twentyfourseven.importing.IcsImport
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 import org.hyperstarit.twentyfourseven.ui.calendar.Formats
 import org.hyperstarit.twentyfourseven.ui.calendar.describeRule
@@ -86,8 +88,8 @@ class ImportViewModel @Inject constructor(
         reading?.cancel()
         reading = viewModelScope.launch {
             val p = withContext(Dispatchers.IO) {
-                runCatching { read(source)?.let { IcsImport.parse(it) } ?: IcsImport.Parsed(emptyList(), emptyList(), "The file is too large (over 5 MB).") }
-                    .getOrElse { IcsImport.Parsed(emptyList(), emptyList(), "The file couldn't be read.") }
+                runCatching { read(source)?.let { IcsImport.parse(it) } ?: IcsImport.Parsed(emptyList(), emptyList(), str(R.string.file_too_large)) }
+                    .getOrElse { IcsImport.Parsed(emptyList(), emptyList(), str(R.string.file_unreadable)) }
             }
             // Followed, not read once: right after signing in, the first sync is still bringing the calendars.
             db.calendars().observeAll().collect { all ->
@@ -153,31 +155,31 @@ fun ImportSheet(source: ImportSource, onClose: () -> Unit, onImported: (Int, Loc
         dragHandle = null,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Add to calendar", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text)
-            RoundIconButton(Glyphs.close, "Cancel", onClose)
+            Text(str(R.string.add_to_calendar), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text)
+            RoundIconButton(Glyphs.close, str(R.string.cancel), onClose)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             when {
-                p == null -> Text("Reading…", color = c.textDim, modifier = Modifier.padding(12.dp))
+                p == null -> Text(str(R.string.reading), color = c.textDim, modifier = Modifier.padding(12.dp))
                 p.problem != null -> Banner(p.problem, Modifier.padding(4.dp))
-                viewModel.calendars.isEmpty() -> Banner("None of your calendars can take these — add an account with a calendar you can write to.", Modifier.padding(4.dp))
+                viewModel.calendars.isEmpty() -> Banner(str(R.string.import_no_calendar), Modifier.padding(4.dp))
                 else -> {
                     val calendar = viewModel.selected
                     FormRow(Glyphs.calendar) {
                         ChoiceChip(
-                            calendar?.name ?: "Calendar", viewModel.calendars.map { scopedKey(it.accountId, it.id) to it.name },
+                            calendar?.name ?: str(R.string.calendar), viewModel.calendars.map { scopedKey(it.accountId, it.id) to it.name },
                             { key -> viewModel.selected = viewModel.calendars.firstOrNull { scopedKey(it.accountId, it.id) == key } },
                             dots = viewModel.calendars.associate { scopedKey(it.accountId, it.id) to (parseColor(it.color) ?: c.accent) },
                             selected = calendar?.let { scopedKey(it.accountId, it.id) },
                         )
                     }
-                    if (viewModel.failed) Banner("These couldn't be added. Nothing was changed.", Modifier.padding(4.dp))
-                    if (p.more) Banner("This file holds more than ${IcsImport.MAX_ITEMS} entries: only the first ${IcsImport.MAX_ITEMS} are added.", Modifier.padding(4.dp))
+                    if (viewModel.failed) Banner(str(R.string.import_failed), Modifier.padding(4.dp))
+                    if (p.more) Banner(str(R.string.import_too_many, IcsImport.MAX_ITEMS, IcsImport.MAX_ITEMS), Modifier.padding(4.dp))
                     if (calendar != null && p.events.isNotEmpty() && !calendar.allowsEvents) {
-                        Banner("This calendar takes no appointments: only the tasks are added.", Modifier.padding(4.dp))
+                        Banner(str(R.string.import_only_tasks), Modifier.padding(4.dp))
                     }
                     if (calendar != null && p.tasks.isNotEmpty() && !calendar.allowsTasks) {
-                        Banner("This calendar takes no tasks: only the appointments are added.", Modifier.padding(4.dp))
+                        Banner(str(R.string.import_only_events), Modifier.padding(4.dp))
                     }
                     Hairline()
                     val shown = 50
@@ -185,15 +187,15 @@ fun ImportSheet(source: ImportSource, onClose: () -> Unit, onImported: (Int, Loc
                     p.tasks.take((shown - p.events.size).coerceAtLeast(0)).forEach { t ->
                         FormRow(Glyphs.tasks) {
                             Column(Modifier.weight(1f)) {
-                                Text(t.task.title.ifBlank { "(no title)" }, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                t.task.due?.let { Text("Due ${formats.shortDay(dateOf(it, t.task.dueAllDay))}", style = MaterialTheme.typography.bodySmall, color = c.textDim) }
+                                Text(t.task.title.ifBlank { str(R.string.no_title) }, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                t.task.due?.let { Text(str(R.string.due_on, formats.shortDay(dateOf(it, t.task.dueAllDay))), style = MaterialTheme.typography.bodySmall, color = c.textDim) }
                             }
                         }
                     }
                     val more = p.events.size + p.tasks.size - shown
-                    if (more > 0) Text("and $more more", color = c.textDim, modifier = Modifier.padding(12.dp))
+                    if (more > 0) Text(str(R.string.and_more, more), color = c.textDim, modifier = Modifier.padding(12.dp))
                     Text(
-                        "Guests aren't copied: nobody is invited or told.", style = MaterialTheme.typography.bodySmall,
+                        str(R.string.import_no_guests), style = MaterialTheme.typography.bodySmall,
                         color = c.textFaint, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
@@ -204,7 +206,7 @@ fun ImportSheet(source: ImportSource, onClose: () -> Unit, onImported: (Int, Loc
             val count = p?.let { (if (viewModel.selected?.allowsEvents != false) it.events.size else 0) + (if (viewModel.selected?.allowsTasks != false) it.tasks.size else 0) } ?: 0
             Spacer(Modifier.weight(1f))
             PrimaryButton(
-                if (count == 1) "Add" else "Add $count", { viewModel.import(onImported) },
+                if (count == 1) str(R.string.add) else str(R.string.add_count, count), { viewModel.import(onImported) },
                 enabled = p?.problem == null && viewModel.selected != null && count > 0, loading = viewModel.busy,
             )
         }
@@ -227,7 +229,7 @@ private fun EventLine(e: org.hyperstarit.twentyfourseven.data.db.EventData, form
     }
     FormRow(Glyphs.calendar) {
         Column(Modifier.weight(1f)) {
-            Text(e.title.ifBlank { "(no title)" }, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.title.ifBlank { str(R.string.no_title) }, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(`when`, style = MaterialTheme.typography.bodySmall, color = c.textDim)
             e.recurrence?.let { Text(describeRule(it), style = MaterialTheme.typography.bodySmall, color = c.textDim) }
             e.location?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis) }

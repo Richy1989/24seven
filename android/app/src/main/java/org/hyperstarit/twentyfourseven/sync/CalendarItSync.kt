@@ -4,20 +4,22 @@ import androidx.room.withTransaction
 import java.io.IOException
 import java.time.Clock
 import kotlinx.serialization.json.Json
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AddressBookEntity
+import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.ContactData
 import org.hyperstarit.twentyfourseven.data.db.ContactEntity
 import org.hyperstarit.twentyfourseven.data.db.EventEntity
 import org.hyperstarit.twentyfourseven.data.db.OutboxEntity
 import org.hyperstarit.twentyfourseven.data.db.OverrideEntity
-import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.TaskEntity
 import org.hyperstarit.twentyfourseven.net.OpStatus
 import org.hyperstarit.twentyfourseven.net.SyncOp
 import org.hyperstarit.twentyfourseven.net.SyncOpResult
 import org.hyperstarit.twentyfourseven.net.SyncPullResponse
+import org.hyperstarit.twentyfourseven.str
 
 /** The server speaks a sync protocol this app doesn't. */
 class ProtocolException(message: String) : IOException(message)
@@ -91,18 +93,18 @@ class CalendarItSync(
                 OpStatus.CONFLICT -> if (op.op in Ops.creates) {
                     db.outbox().delete(listOf(op.seq))
                 } else {
-                    abandon(account, op, "conflict", "It was changed elsewhere first; that version was kept.", keepForRetry = true)
+                    abandon(account, op, "conflict", str(R.string.kept_other_version), keepForRetry = true)
                     dropped += op.entityId
                 }
                 OpStatus.NOT_FOUND -> {
                     db.outbox().delete(listOf(op.seq))
                     if (op.op !in Ops.deletes) {
-                        abandon(account, op, "gone", "It was deleted elsewhere.", keepForRetry = false)
+                        abandon(account, op, "gone", str(R.string.deleted_elsewhere), keepForRetry = false)
                         dropped += op.entityId
                     }
                 }
                 OpStatus.INVALID, OpStatus.FORBIDDEN -> {
-                    abandon(account, op, "rejected", result.error ?: "The server didn't accept this change.", keepForRetry = false)
+                    abandon(account, op, "rejected", result.error ?: str(R.string.change_refused), keepForRetry = false)
                     dropped += op.entityId
                 }
                 else -> {
@@ -149,7 +151,7 @@ class CalendarItSync(
             val sent = cursor
             val page = auth.authorized { server, token -> api.pull(server, token, sent, PAGE, withContacts) }
             if (page.protocol != PROTOCOL) {
-                throw ProtocolException("This server speaks sync protocol ${page.protocol}; update 24seven to sync with it.")
+                throw ProtocolException(str(R.string.protocol_newer, page.protocol))
             }
             if (page.reset) {
                 full = true

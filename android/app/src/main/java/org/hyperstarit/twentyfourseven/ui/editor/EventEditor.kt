@@ -1,56 +1,44 @@
 package org.hyperstarit.twentyfourseven.ui.editor
 
-import org.hyperstarit.twentyfourseven.data.db.scopedKey
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
-import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
-import org.hyperstarit.twentyfourseven.ui.theme.TextAction
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import org.hyperstarit.twentyfourseven.ui.calendar.parseColor
-import org.hyperstarit.twentyfourseven.ui.theme.Banner
-import org.hyperstarit.twentyfourseven.ui.theme.FormRow
-import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
-import org.hyperstarit.twentyfourseven.ui.theme.Hairline
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
-import org.hyperstarit.twentyfourseven.ui.theme.BrandSwitch
-import org.hyperstarit.twentyfourseven.ui.theme.ValueChip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -63,16 +51,31 @@ import java.time.format.TextStyle
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.RepeatRule
+import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.CategoryEntity
 import org.hyperstarit.twentyfourseven.data.db.EventData
-import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.Reminder
+import org.hyperstarit.twentyfourseven.data.db.scopedKey
+import org.hyperstarit.twentyfourseven.plural
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 import org.hyperstarit.twentyfourseven.ui.calendar.Formats
 import org.hyperstarit.twentyfourseven.ui.calendar.describeRule
+import org.hyperstarit.twentyfourseven.ui.calendar.parseColor
 import org.hyperstarit.twentyfourseven.ui.calendar.reminderText
+import org.hyperstarit.twentyfourseven.ui.theme.Banner
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
+import org.hyperstarit.twentyfourseven.ui.theme.BrandSwitch
+import org.hyperstarit.twentyfourseven.ui.theme.FormRow
+import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
+import org.hyperstarit.twentyfourseven.ui.theme.Hairline
+import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
+import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
+import org.hyperstarit.twentyfourseven.ui.theme.TextAction
+import org.hyperstarit.twentyfourseven.ui.theme.ValueChip
 
 @HiltViewModel
 class EventEditorViewModel @Inject constructor(
@@ -186,10 +189,10 @@ fun EventEditor(target: EditTarget, formats: Formats, onClose: () -> Unit, viewM
     val c = Brand.colors
     var picking by remember { mutableStateOf<String?>(null) } // "startDate", "startTime", "endDate", "endTime", "until"
     val kind = when {
-        target is EditTarget.New -> "New appointment"
-        (target as EditTarget.Existing).scope == Scope.ONE -> "Edit this occurrence"
-        target.scope == Scope.FOLLOWING -> "Edit this and following"
-        else -> "Edit appointment"
+        target is EditTarget.New -> str(R.string.new_appointment)
+        (target as EditTarget.Existing).scope == Scope.ONE -> str(R.string.edit_occurrence)
+        target.scope == Scope.FOLLOWING -> str(R.string.edit_following)
+        else -> str(R.string.edit_appointment)
     }
     ModalBottomSheet(
         onDismissRequest = onClose,
@@ -199,7 +202,7 @@ fun EventEditor(target: EditTarget, formats: Formats, onClose: () -> Unit, viewM
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(kind, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text)
-            RoundIconButton(Glyphs.close, "Cancel", onClose)
+            RoundIconButton(Glyphs.close, str(R.string.cancel), onClose)
         }
         var optionsOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
         val showOptions = optionsOverride ?: (target is EditTarget.Existing && (f.notes.isNotBlank() || f.reminders.isNotEmpty()))
@@ -208,38 +211,38 @@ fun EventEditor(target: EditTarget, formats: Formats, onClose: () -> Unit, viewM
             val categories = viewModel.categories.filter { it.accountId == calendar?.accountId }
             val category = categories.firstOrNull { it.id == f.categoryId }
             FormRow(Glyphs.text) {
-                InlineField(f.title, { f.title = it }, "Add title", style = MaterialTheme.typography.titleLarge)
+                InlineField(f.title, { f.title = it }, str(R.string.add_title), style = MaterialTheme.typography.titleLarge)
             }
             Hairline()
             FormRow(Glyphs.clock) {
-                ValueChip(formats.shortDay(f.startDate), { picking = "startDate" }, Modifier.weight(1.3f).semantics { contentDescription = "Start date" })
+                ValueChip(formats.shortDay(f.startDate), { picking = "startDate" }, Modifier.weight(1.3f).semantics { contentDescription = str(R.string.start_date) })
                 if (!f.allDay) {
                     Gap()
-                    ValueChip(formats.timeOf(f.startTime), { picking = "startTime" }, Modifier.weight(1f).semantics { contentDescription = "Start time" }, mono = true)
+                    ValueChip(formats.timeOf(f.startTime), { picking = "startTime" }, Modifier.weight(1f).semantics { contentDescription = str(R.string.start_time) }, mono = true)
                 }
             }
             FormRow(null) {
-                ValueChip(formats.shortDay(f.endDate), { picking = "endDate" }, Modifier.weight(1.3f).semantics { contentDescription = "End date" })
+                ValueChip(formats.shortDay(f.endDate), { picking = "endDate" }, Modifier.weight(1.3f).semantics { contentDescription = str(R.string.end_date) })
                 if (!f.allDay) {
                     Gap()
-                    ValueChip(formats.timeOf(f.endTime), { picking = "endTime" }, Modifier.weight(1f).semantics { contentDescription = "End time" }, mono = true)
+                    ValueChip(formats.timeOf(f.endTime), { picking = "endTime" }, Modifier.weight(1f).semantics { contentDescription = str(R.string.end_time) }, mono = true)
                 }
             }
             FormRow(null) {
-                LabeledLine("All day") { BrandSwitch(f.allDay, { f.allDay = it }) }
+                LabeledLine(str(R.string.all_day)) { BrandSwitch(f.allDay, { f.allDay = it }) }
             }
             if (!viewModel.isSeriesPart) RepeatField(f, formats, onPickUntil = { picking = "until" })
             Hairline()
             if (target !is EditTarget.Existing || target.scope != Scope.ONE) {
                 FormRow(Glyphs.calendar) {
                     ChoiceChip(
-                        calendar?.name ?: "Calendar", viewModel.calendars.map { scopedKey(it.accountId, it.id) to it.name },
+                        calendar?.name ?: str(R.string.calendar), viewModel.calendars.map { scopedKey(it.accountId, it.id) to it.name },
                         { key -> viewModel.calendars.firstOrNull { scopedKey(it.accountId, it.id) == key }?.let {
                             if (f.accountId != it.accountId) f.categoryId = null
                             f.accountId = it.accountId
                             f.calendarId = it.id
                         } },
-                        modifier = Modifier.semantics { contentDescription = "Calendar" },
+                        modifier = Modifier.semantics { contentDescription = str(R.string.calendar) },
                         dots = viewModel.calendars.associate { scopedKey(it.accountId, it.id) to (parseColor(it.color) ?: c.accent) },
                         selected = calendar?.let { scopedKey(it.accountId, it.id) },
                     )
@@ -248,24 +251,24 @@ fun EventEditor(target: EditTarget, formats: Formats, onClose: () -> Unit, viewM
             if (categories.isNotEmpty()) {
                 FormRow(Glyphs.tag) {
                     ChoiceChip(
-                        category?.name ?: "Add category", listOf<Pair<String?, String>>(null to "None") + categories.map { it.id to it.name },
-                        { f.categoryId = it }, modifier = Modifier.semantics { contentDescription = "Category" },
+                        category?.name ?: str(R.string.add_category), listOf<Pair<String?, String>>(null to str(R.string.none)) + categories.map { it.id to it.name },
+                        { f.categoryId = it }, modifier = Modifier.semantics { contentDescription = str(R.string.category) },
                         dots = categories.associate { it.id to (parseColor(it.color) ?: c.accent) }, selected = category?.id,
                     )
                 }
             }
-            FormRow(Glyphs.pin) { InlineField(f.location, { f.location = it }, "Add location") }
+            FormRow(Glyphs.pin) { InlineField(f.location, { f.location = it }, str(R.string.add_location)) }
             if (showOptions) {
-                FormRow(Glyphs.text) { InlineField(f.notes, { f.notes = it }, "Add notes", singleLine = false) }
+                FormRow(Glyphs.text) { InlineField(f.notes, { f.notes = it }, str(R.string.add_notes), singleLine = false) }
                 RemindersField(f)
             }
             viewModel.error?.let { Banner(it) }
         }
         Hairline()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextAction(if (showOptions) "Fewer options" else "More options", { optionsOverride = !showOptions })
+            TextAction(if (showOptions) str(R.string.fewer_options) else str(R.string.more_options), { optionsOverride = !showOptions })
             Spacer(Modifier.weight(1f))
-            PrimaryButton("Save", { viewModel.save(onClose) }, enabled = viewModel.ready)
+            PrimaryButton(str(R.string.save), { viewModel.save(onClose) }, enabled = viewModel.ready)
         }
     }
     when (picking) {
@@ -282,16 +285,16 @@ private fun RepeatField(f: EventForm, formats: Formats, onPickUntil: () -> Unit)
     val c = Brand.colors
     val weekday = f.startDate.dayOfWeek
     val presets: List<Pair<RepeatRule?, String>> = listOf(
-        null to "Doesn't repeat",
-        RepeatRule(RepeatRule.Freq.DAILY) to "Every day",
-        RepeatRule(RepeatRule.Freq.WEEKLY, days = setOf(weekday)) to "Every week on ${formats.dayName(weekday)}",
-        RepeatRule(RepeatRule.Freq.WEEKLY, days = DayOfWeek.entries.take(5).toSet()) to "Every weekday (Mon–Fri)",
-        RepeatRule(RepeatRule.Freq.MONTHLY) to "Every month on day ${f.startDate.dayOfMonth}",
-        RepeatRule(RepeatRule.Freq.YEARLY) to "Every year",
+        null to str(R.string.repeat_never),
+        RepeatRule(RepeatRule.Freq.DAILY) to str(R.string.repeat_daily),
+        RepeatRule(RepeatRule.Freq.WEEKLY, days = setOf(weekday)) to str(R.string.repeat_weekly_on, formats.dayName(weekday)),
+        RepeatRule(RepeatRule.Freq.WEEKLY, days = DayOfWeek.entries.take(5).toSet()) to str(R.string.repeat_weekdays),
+        RepeatRule(RepeatRule.Freq.MONTHLY) to str(R.string.repeat_monthly_on, f.startDate.dayOfMonth),
+        RepeatRule(RepeatRule.Freq.YEARLY) to str(R.string.repeat_yearly),
     )
     val shown = when {
         f.keptRule != null -> describeRule(f.keptRule!!)
-        f.repeat == null -> "Doesn't repeat"
+        f.repeat == null -> str(R.string.repeat_never)
         else -> describeRule(f.repeat!!.format(f.allDay, ZoneOffset.UTC).substringBefore(";UNTIL"))
     }
     FormRow(Glyphs.repeat) {
@@ -299,16 +302,16 @@ private fun RepeatField(f: EventForm, formats: Formats, onPickUntil: () -> Unit)
     }
     val r = f.repeat ?: return
     FormRow(null) {
-        LabeledLine("Every") {
+        LabeledLine(str(R.string.repeat_every)) {
             Stepper(r.interval, 1..99) { f.repeat = r.copy(interval = it) }
             Text(
                 when (r.freq) {
-                    RepeatRule.Freq.DAILY -> if (r.interval == 1) "day" else "days"
-                    RepeatRule.Freq.WEEKLY -> if (r.interval == 1) "week" else "weeks"
-                    RepeatRule.Freq.MONTHLY -> if (r.interval == 1) "month" else "months"
-                    RepeatRule.Freq.YEARLY -> if (r.interval == 1) "year" else "years"
+                    RepeatRule.Freq.DAILY -> plural(R.plurals.unit_days, r.interval)
+                    RepeatRule.Freq.WEEKLY -> plural(R.plurals.unit_weeks, r.interval)
+                    RepeatRule.Freq.MONTHLY -> plural(R.plurals.unit_months, r.interval)
+                    RepeatRule.Freq.YEARLY -> plural(R.plurals.unit_years, r.interval)
                 },
-                color = c.textDim, modifier = Modifier.padding(start = 10.dp).width(56.dp),
+                color = c.textDim, maxLines = 1, modifier = Modifier.padding(start = 10.dp).widthIn(min = 56.dp),
             )
         }
     }
@@ -332,9 +335,9 @@ private fun RepeatField(f: EventForm, formats: Formats, onPickUntil: () -> Unit)
         }
     }
     FormRow(null) {
-        LabeledLine("Ends") {
-            val ends = when { r.count != null -> "After ${r.count} times"; r.until != null -> "On ${formats.shortDay(r.until)}"; else -> "Never" }
-            ChoiceChip(ends, listOf("never" to "Never", "count" to "After a number of times", "until" to "On a date"), {
+        LabeledLine(str(R.string.repeat_ends)) {
+            val ends = when { r.count != null -> plural(R.plurals.ends_after, r.count); r.until != null -> str(R.string.ends_on, formats.shortDay(r.until)); else -> str(R.string.ends_never) }
+            ChoiceChip(ends, listOf("never" to str(R.string.ends_never), "count" to str(R.string.ends_after_count), "until" to str(R.string.ends_on_date)), {
                 when (it) {
                     "never" -> f.repeat = r.copy(count = null, until = null)
                     "count" -> f.repeat = r.copy(count = r.count ?: 10, until = null)
@@ -344,7 +347,7 @@ private fun RepeatField(f: EventForm, formats: Formats, onPickUntil: () -> Unit)
         }
     }
     if (r.count != null) {
-        FormRow(null) { LabeledLine("Times") { Stepper(r.count, 1..999) { f.repeat = r.copy(count = it) } } }
+        FormRow(null) { LabeledLine(str(R.string.repeat_times)) { Stepper(r.count, 1..999) { f.repeat = r.copy(count = it) } } }
     }
 }
 
@@ -370,19 +373,19 @@ private fun RemindersField(f: EventForm) {
         FormRow(if (i == 0) Glyphs.bell else null) {
             Text(reminderText(r.minutesBefore, f.allDay), modifier = Modifier.weight(1f), color = c.text)
             ChoiceChip(
-                if (r.channel == "Email") "Email" else "Notification",
-                listOf("WebPush" to "Notification", "Email" to "Email"),
+                if (r.channel == "Email") str(R.string.email) else str(R.string.notification),
+                listOf("WebPush" to str(R.string.notification), str(R.string.email) to str(R.string.email)),
                 { ch -> f.reminders = f.reminders.toMutableList().also { it[i] = r.copy(channel = ch) } },
             )
             Box(
                 Modifier.padding(start = 4.dp).size(36.dp).clip(CircleShape).clickable { f.reminders = f.reminders.filterIndexed { j, _ -> j != i } },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Glyphs.close, "Remove reminder", tint = c.textFaint, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Glyphs.close, str(R.string.remove_reminder), tint = c.textFaint, modifier = Modifier.size(18.dp)) }
         }
     }
     FormRow(if (f.reminders.isEmpty()) Glyphs.bell else null) {
         Box {
-            AddLink("Add reminder") { adding = true }
+            AddLink(str(R.string.add_reminder)) { adding = true }
             DropdownMenu(expanded = adding, onDismissRequest = { adding = false }, containerColor = c.surface2, shape = RoundedCornerShape(14.dp)) {
                 REMINDER_CHOICES.forEach { m ->
                     DropdownMenuItem(text = { Text(reminderText(m, f.allDay), color = c.text) }, onClick = {

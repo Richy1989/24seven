@@ -1,37 +1,22 @@
 package org.hyperstarit.twentyfourseven.ui.home
 
-import org.hyperstarit.twentyfourseven.data.db.scopedKey
 import android.text.format.DateUtils
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import org.hyperstarit.twentyfourseven.ui.theme.Banner
-import org.hyperstarit.twentyfourseven.ui.theme.ColorDot
-import org.hyperstarit.twentyfourseven.ui.theme.GhostButton
-import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
-import org.hyperstarit.twentyfourseven.ui.theme.Hairline
-import org.hyperstarit.twentyfourseven.ui.theme.IconTile
-import org.hyperstarit.twentyfourseven.ui.theme.Panel
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
-import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
-import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
-import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
-import org.hyperstarit.twentyfourseven.ui.theme.TextAction
-import org.hyperstarit.twentyfourseven.ui.theme.TopBar
-import org.hyperstarit.twentyfourseven.ui.theme.fieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.AlertDialog
@@ -60,26 +45,44 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.accounts.UntrustedCertificateException
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AccountKind
-import org.hyperstarit.twentyfourseven.ui.theme.SettingRow
+import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.CalendarEntity
 import org.hyperstarit.twentyfourseven.data.db.NoticeEntity
-import org.hyperstarit.twentyfourseven.data.db.AppDatabase
+import org.hyperstarit.twentyfourseven.data.db.scopedKey
 import org.hyperstarit.twentyfourseven.net.CertificateInfo
 import org.hyperstarit.twentyfourseven.net.UnauthorizedException
+import org.hyperstarit.twentyfourseven.plural
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.LocalChanges
 import org.hyperstarit.twentyfourseven.sync.PendingChanges
 import org.hyperstarit.twentyfourseven.sync.SyncRunner
 import org.hyperstarit.twentyfourseven.ui.accounts.CertificateDialog
+import org.hyperstarit.twentyfourseven.ui.theme.Banner
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
+import org.hyperstarit.twentyfourseven.ui.theme.ColorDot
+import org.hyperstarit.twentyfourseven.ui.theme.GhostButton
+import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
+import org.hyperstarit.twentyfourseven.ui.theme.Hairline
+import org.hyperstarit.twentyfourseven.ui.theme.IconTile
+import org.hyperstarit.twentyfourseven.ui.theme.Panel
+import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
+import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
+import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
+import org.hyperstarit.twentyfourseven.ui.theme.SettingRow
+import org.hyperstarit.twentyfourseven.ui.theme.TextAction
+import org.hyperstarit.twentyfourseven.ui.theme.TopBar
+import org.hyperstarit.twentyfourseven.ui.theme.fieldColors
 
 data class AccountSection(val account: AccountEntity, val calendars: List<Pair<CalendarEntity, Int>>)
 
@@ -134,12 +137,12 @@ class HomeViewModel @Inject constructor(
                 syncNow()
                 null
             } catch (e: UnauthorizedException) {
-                e.errors.firstOrNull() ?: "Wrong password."
+                e.errors.firstOrNull() ?: str(R.string.wrong_password)
             } catch (e: UntrustedCertificateException) {
                 certificateReview = account.id to e.certificate
-                "The server's certificate has changed."
+                str(R.string.certificate_changed)
             } catch (e: IOException) {
-                e.message ?: "Couldn't reach the server."
+                e.message ?: str(R.string.no_server)
             }
             done(error)
         }
@@ -154,9 +157,9 @@ class HomeViewModel @Inject constructor(
                     org.hyperstarit.twentyfourseven.ui.accounts.RESET_SENT
                 } catch (e: UntrustedCertificateException) {
                     certificateReview = account.id to e.certificate
-                    "The server's certificate has changed."
+                    str(R.string.certificate_changed)
                 } catch (e: IOException) {
-                    e.message ?: "Couldn't reach the server."
+                    e.message ?: str(R.string.no_server)
                 },
             )
         }
@@ -167,7 +170,7 @@ class HomeViewModel @Inject constructor(
             try {
                 certificateReview = account.id to (accounts.presentedCertificate(account.id) ?: return@launch)
             } catch (e: IOException) {
-                message = "Couldn't reach the server: ${e.message}"
+                message = str(R.string.no_server_detail, e.message)
             }
         }
     }
@@ -219,9 +222,9 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, onProfile: (Acc
         topBar = {
             Column {
                 TopBar(
-                    "Accounts",
-                    navigation = { RoundIconButton(Glyphs.back, "Back", onBack) },
-                    actions = { RoundIconButton(Glyphs.sync, "Sync now", viewModel::syncNow) },
+                    str(R.string.accounts),
+                    navigation = { RoundIconButton(Glyphs.back, str(R.string.back), onBack) },
+                    actions = { RoundIconButton(Glyphs.sync, str(R.string.sync_now), viewModel::syncNow) },
                 )
                 if (viewModel.syncing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.highlight, trackColor = Color.Transparent)
             }
@@ -234,7 +237,7 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, onProfile: (Acc
         ) {
             val pending = state.pending.values.sum()
             if (pending > 0) {
-                item { Banner(if (pending == 1) "1 change waiting to be sent" else "$pending changes waiting to be sent", warning = false) }
+                item { Banner(plural(R.plurals.changes_waiting, pending), warning = false) }
             }
             items(state.stuck, key = { "s${it.accountId}/${it.entityId}" }) { change ->
                 StuckCard(change, onDiscard = { viewModel.discard(change) })
@@ -253,7 +256,7 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, onProfile: (Acc
                 )
             }
             item {
-                GhostButton("Add another account", onAddAccount, Modifier.fillMaxWidth().padding(top = 6.dp), icon = Glyphs.plus)
+                GhostButton(str(R.string.add_another_account), onAddAccount, Modifier.fillMaxWidth().padding(top = 6.dp), icon = Glyphs.plus)
             }
         }
     }
@@ -265,21 +268,21 @@ fun AccountsScreen(onBack: () -> Unit, onAddAccount: () -> Unit, onProfile: (Acc
         AlertDialog(
             onDismissRequest = { removing = null },
             icon = { Icon(Glyphs.alert, null, tint = c.dangerInk) },
-            title = { Text("Remove this account?") },
+            title = { Text(str(R.string.remove_account_question)) },
             text = {
                 val unsent = state.pending[account.id] ?: 0
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (unsent > 0) {
                         Text(
-                            if (unsent == 1) "1 change made here hasn't been sent yet and will be lost." else "$unsent changes made here haven't been sent yet and will be lost.",
+                            plural(R.plurals.changes_lost, unsent),
                             color = c.dangerInk,
                         )
                     }
-                    Text("${account.username} is signed out and its calendars are removed from this phone. Nothing is deleted on the server.", color = c.textDim)
+                    Text(str(R.string.remove_account_text, account.username), color = c.textDim)
                 }
             },
-            confirmButton = { TextAction("Remove", { viewModel.remove(account); removing = null }, color = c.dangerInk) },
-            dismissButton = { TextAction("Cancel", { removing = null }, color = c.textDim) },
+            confirmButton = { TextAction(str(R.string.remove), { viewModel.remove(account); removing = null }, color = c.dangerInk) },
+            dismissButton = { TextAction(str(R.string.cancel), { removing = null }, color = c.textDim) },
         )
     }
     viewModel.certificateReview?.let { (_, info) ->
@@ -293,11 +296,11 @@ private fun AccountCard(section: AccountSection, onSignIn: () -> Unit, onReviewC
     val account = section.account
     var menu by remember { mutableStateOf(false) }
     val status = when {
-        account.certificateChanged -> "The server's certificate has changed."
-        account.needsSignIn -> "Signed out by the server."
+        account.certificateChanged -> str(R.string.certificate_changed)
+        account.needsSignIn -> str(R.string.signed_out_by_server)
         account.lastError != null -> account.lastError
-        account.lastSyncAt != null -> "Synced " + DateUtils.getRelativeTimeSpanString(account.lastSyncAt)
-        else -> "Not synced yet"
+        account.lastSyncAt != null -> str(R.string.synced_when, DateUtils.getRelativeTimeSpanString(account.lastSyncAt))
+        else -> str(R.string.not_synced_yet)
     }
     val problem = account.certificateChanged || account.needsSignIn || account.lastError != null
     Panel(padding = 0.dp, border = if (problem) c.danger.copy(alpha = 0.4f) else c.hairline) {
@@ -306,15 +309,15 @@ private fun AccountCard(section: AccountSection, onSignIn: () -> Unit, onReviewC
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(account.username, style = MaterialTheme.typography.titleMedium, color = c.text)
                 Text(
-                    account.server + if (account.certificatePin != null) " · own certificate" else "",
+                    if (account.certificatePin != null) str(R.string.own_certificate, account.server) else account.server,
                     style = MaterialTheme.typography.bodySmall, color = c.textDim,
                 )
             }
             Box {
-                RoundIconButton(Glyphs.more, "Account options", { menu = true }, filled = false)
+                RoundIconButton(Glyphs.more, str(R.string.account_options), { menu = true }, filled = false)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface2, shape = RoundedCornerShape(14.dp)) {
                     DropdownMenuItem(
-                        text = { Text("Remove account", color = c.dangerInk) },
+                        text = { Text(str(R.string.remove_account), color = c.dangerInk) },
                         leadingIcon = { Icon(Glyphs.trash, null, tint = c.dangerInk, modifier = Modifier.size(18.dp)) },
                         onClick = { menu = false; onRemove() },
                     )
@@ -325,26 +328,26 @@ private fun AccountCard(section: AccountSection, onSignIn: () -> Unit, onReviewC
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (problem) c.danger else c.highlight))
             Text(status, style = MaterialTheme.typography.bodySmall, color = if (problem) c.dangerInk else c.textDim, modifier = Modifier.padding(start = 8.dp))
         }
-        if (account.needsSignIn) PrimaryButton("Sign in again", onSignIn, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp))
-        if (account.certificateChanged) GhostButton("Review certificate", onReviewCertificate, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp), icon = Glyphs.shield)
+        if (account.needsSignIn) PrimaryButton(str(R.string.sign_in_again), onSignIn, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp))
+        if (account.certificateChanged) GhostButton(str(R.string.review_certificate), onReviewCertificate, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp), icon = Glyphs.shield)
         if (account.kind == AccountKind.CALENDARIT && !account.needsSignIn && !account.certificateChanged) {
             Hairline()
             SettingRow(
-                Glyphs.user, "Profile",
-                subtitle = "Picture, password and signed-in devices",
+                Glyphs.user, str(R.string.profile),
+                subtitle = str(R.string.profile_hint),
                 onClick = onProfile,
                 trailing = { Icon(Glyphs.chevronRight, null, tint = c.textFaint, modifier = Modifier.size(20.dp)) },
             )
         }
         if (section.calendars.isNotEmpty()) {
             Hairline()
-            SectionLabel("Calendars", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+            SectionLabel(str(R.string.calendars), Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
             section.calendars.forEach { (calendar, count) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ColorDot(calendar.color?.let(::parseColor) ?: c.accent, size = 12.dp)
                     Text(calendar.name, style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
                     Text(
-                        (if (count == 1) "1 event" else "$count events") + if (calendar.readOnly) " · read-only" else "",
+                        plural(R.plurals.events_count, count).let { if (calendar.readOnly) str(R.string.read_only_suffix, it) else it },
                         style = MaterialTheme.typography.bodySmall, color = c.textFaint,
                     )
                 }
@@ -359,13 +362,13 @@ private fun AccountCard(section: AccountSection, onSignIn: () -> Unit, onReviewC
 private fun StuckCard(change: StuckChange, onDiscard: () -> Unit) {
     val c = Brand.colors
     Panel {
-        Text("“${change.title}” couldn't be sent yet", style = MaterialTheme.typography.titleSmall, color = c.text)
+        Text(str(R.string.change_not_sent, change.title), style = MaterialTheme.typography.titleSmall, color = c.text)
         Text(
-            (change.reason?.trimEnd('.')?.plus(". ") ?: "") + "24seven keeps trying; your other changes are sent as usual.",
+            (change.reason?.trimEnd('.')?.plus(". ") ?: "") + str(R.string.change_retrying),
             style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 6.dp),
         )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
-            TextAction("Discard this change", onDiscard, color = c.dangerInk)
+            TextAction(str(R.string.discard_change), onDiscard, color = c.dangerInk)
         }
     }
 }
@@ -376,11 +379,11 @@ private fun NoticeCard(notice: NoticeEntity, onReapply: () -> Unit, onDismiss: (
     Panel(border = c.danger.copy(alpha = 0.35f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Glyphs.alert, null, tint = c.dangerInk, modifier = Modifier.size(18.dp))
-            Text("“${notice.title}” wasn't saved", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(start = 10.dp))
+            Text(str(R.string.change_not_saved, notice.title), style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(start = 10.dp))
         }
         Text(notice.message, style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
-            if (notice.op != null) TextAction("Apply mine anyway", onReapply)
+            if (notice.op != null) TextAction(str(R.string.apply_mine), onReapply)
             TextAction("OK", onDismiss, color = c.textDim)
         }
     }
@@ -394,15 +397,15 @@ private fun SignInAgainDialog(account: AccountEntity, onDone: () -> Unit, viewMo
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Sign in again") },
+        title = { Text(str(R.string.sign_in_again)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${account.username} on ${account.server}", color = Brand.colors.textDim)
-                OutlinedSecureTextField(state = password, label = { Text("Password") }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
+                Text(str(R.string.account_on_server, account.username, account.server), color = Brand.colors.textDim)
+                OutlinedSecureTextField(state = password, label = { Text(str(R.string.password)) }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
                 error?.let { Text(it, color = Brand.colors.dangerInk) }
                 info?.let { Text(it, color = Brand.colors.textDim) }
                 if (account.kind == AccountKind.CALENDARIT) {
-                    TextAction("Forgot password?", enabled = !busy, onClick = {
+                    TextAction(str(R.string.forgot_password), enabled = !busy, onClick = {
                         busy = true
                         error = null
                         viewModel.forgotPassword(account) { busy = false; info = it }
@@ -411,7 +414,7 @@ private fun SignInAgainDialog(account: AccountEntity, onDone: () -> Unit, viewMo
             }
         },
         confirmButton = {
-            TextAction("Sign in", enabled = !busy, onClick = {
+            TextAction(str(R.string.sign_in), enabled = !busy, onClick = {
                 busy = true
                 viewModel.signInAgain(account, password.text.toString()) { e ->
                     busy = false
@@ -419,7 +422,7 @@ private fun SignInAgainDialog(account: AccountEntity, onDone: () -> Unit, viewMo
                 }
             })
         },
-        dismissButton = { TextAction("Cancel", onDone, color = Brand.colors.textDim) },
+        dismissButton = { TextAction(str(R.string.cancel), onDone, color = Brand.colors.textDim) },
     )
 }
 

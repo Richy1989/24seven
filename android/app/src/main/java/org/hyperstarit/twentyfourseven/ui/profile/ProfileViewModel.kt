@@ -23,12 +23,15 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.data.db.AccountEntity
 import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.net.ApiClient
 import org.hyperstarit.twentyfourseven.net.ProfileDto
 import org.hyperstarit.twentyfourseven.net.SessionDto
+import org.hyperstarit.twentyfourseven.plural
+import org.hyperstarit.twentyfourseven.str
 
 /**
  * One 24seven account's profile as the server keeps it: picture, address, password and the
@@ -85,16 +88,16 @@ class ProfileViewModel @Inject constructor(
 
     /** Shrinks the picked image to at most [AVATAR_SIZE] px and uploads it as JPEG. */
     fun uploadAvatar(uri: Uri) = action { a ->
-        val bytes = withContext(Dispatchers.IO) { shrink(uri) } ?: throw IOException("That image couldn't be read.")
+        val bytes = withContext(Dispatchers.IO) { shrink(uri) } ?: throw IOException(str(R.string.image_unreadable))
         call(a) { api, server, token -> show(api.uploadAvatar(server, token, bytes, "image/jpeg")) }
-        message = "Picture saved."
+        message = str(R.string.picture_saved)
     }
 
     fun removeAvatar() = action { a ->
         call(a) { api, server, token -> api.removeAvatar(server, token) }
         profile = profile?.copy(avatarDataUrl = null)
         avatar = null
-        message = "Picture removed."
+        message = str(R.string.picture_removed)
     }
 
     /** [done] gets null when the password was changed, else what went wrong. */
@@ -111,7 +114,7 @@ class ProfileViewModel @Inject constructor(
             busy = false
             done(failure)
             if (failure == null) {
-                message = "Password changed. Your other devices and browsers were signed out."
+                message = str(R.string.password_changed_others)
                 reload()
             }
         }
@@ -129,9 +132,8 @@ class ProfileViewModel @Inject constructor(
             val n = api.revokeOtherSessions(server, token)
             sessions = api.sessions(server, token)
             message = when (n) {
-                0 -> "No other sessions were signed in."
-                1 -> "Signed out 1 other session."
-                else -> "Signed out $n other sessions."
+                0 -> str(R.string.no_other_sessions)
+                                else -> plural(R.plurals.sessions_ended, n)
             }
         }
     }
@@ -182,7 +184,7 @@ class ProfileViewModel @Inject constructor(
     companion object {
         const val AVATAR_SIZE = 512
 
-        fun describe(e: IOException): String = e.message?.takeIf { it.isNotBlank() } ?: "Couldn't reach the server."
+        fun describe(e: IOException): String = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.no_server)
 
         fun decodeDataUrl(url: String): ImageBitmap? = runCatching {
             val bytes = Base64.decode(url.substringAfter("base64,", ""), Base64.DEFAULT)

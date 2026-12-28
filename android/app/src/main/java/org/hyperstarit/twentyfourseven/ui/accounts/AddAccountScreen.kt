@@ -2,37 +2,19 @@ package org.hyperstarit.twentyfourseven.ui.accounts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
-import org.hyperstarit.twentyfourseven.ui.theme.Banner
-import org.hyperstarit.twentyfourseven.ui.theme.BrandMark
-import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
-import org.hyperstarit.twentyfourseven.ui.theme.IconTile
-import org.hyperstarit.twentyfourseven.ui.theme.Panel
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
-import org.hyperstarit.twentyfourseven.ui.theme.BrandTextField
-import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
-import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
-import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
-import org.hyperstarit.twentyfourseven.ui.theme.TextAction
-import org.hyperstarit.twentyfourseven.ui.theme.TopBar
-import org.hyperstarit.twentyfourseven.ui.theme.fieldColors
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -46,13 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,12 +49,27 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import org.hyperstarit.twentyfourseven.BuildConfig
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.accounts.UntrustedCertificateException
 import org.hyperstarit.twentyfourseven.net.CertificateInfo
 import org.hyperstarit.twentyfourseven.net.ServerUrl
 import org.hyperstarit.twentyfourseven.net.UnauthorizedException
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.sync.SyncScheduler
+import org.hyperstarit.twentyfourseven.ui.theme.Banner
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
+import org.hyperstarit.twentyfourseven.ui.theme.BrandMark
+import org.hyperstarit.twentyfourseven.ui.theme.BrandTextField
+import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
+import org.hyperstarit.twentyfourseven.ui.theme.IconTile
+import org.hyperstarit.twentyfourseven.ui.theme.Panel
+import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
+import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
+import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
+import org.hyperstarit.twentyfourseven.ui.theme.TextAction
+import org.hyperstarit.twentyfourseven.ui.theme.TopBar
+import org.hyperstarit.twentyfourseven.ui.theme.fieldColors
 
 enum class AddStep { CHOOSE, CALENDARIT, CALDAV }
 
@@ -103,7 +105,7 @@ class AddAccountViewModel @Inject constructor(
             is ServerUrl.Result.Ok -> parsed.url
         }
         if (email.isBlank()) {
-            error = "Enter your email first, then tap “Forgot password?” again."
+            error = str(R.string.enter_email_first)
             return
         }
         requestReset(url, pin = null)
@@ -122,7 +124,7 @@ class AddAccountViewModel @Inject constructor(
                 pendingReset = true
                 certificate = e.certificate
             } catch (e: IOException) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "Couldn't reach the server."
+                error = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.no_server)
             } finally {
                 busy = false
             }
@@ -136,7 +138,7 @@ class AddAccountViewModel @Inject constructor(
             is ServerUrl.Result.Ok -> parsed.url
         }
         if (email.isBlank() || password.text.isEmpty()) {
-            error = if (step == AddStep.CALDAV) "Enter your username and password." else "Enter your email and password."
+            error = if (step == AddStep.CALDAV) str(R.string.enter_username_password) else str(R.string.enter_email_password)
             return
         }
         signIn(url, pin = null, onAdded)
@@ -156,7 +158,7 @@ class AddAccountViewModel @Inject constructor(
 
     fun rejectCertificate() {
         certificate = null
-        error = if (pendingReset) "Nothing was sent: the server's certificate wasn't trusted." else "Not signed in: the server's certificate wasn't trusted."
+        error = if (pendingReset) str(R.string.nothing_sent_untrusted) else str(R.string.not_signed_in_untrusted)
         pendingReset = false
     }
 
@@ -179,11 +181,11 @@ class AddAccountViewModel @Inject constructor(
                 pendingUrl = url
                 certificate = e.certificate
             } catch (e: UnauthorizedException) {
-                error = e.errors.firstOrNull() ?: "Wrong email or password."
+                error = e.errors.firstOrNull() ?: str(R.string.wrong_email_password)
             } catch (_: org.hyperstarit.twentyfourseven.caldav.DavAuthException) {
-                error = "Wrong username or password."
+                error = str(R.string.wrong_username_password)
             } catch (e: IOException) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "Couldn't reach the server."
+                error = e.message?.takeIf { it.isNotBlank() } ?: str(R.string.no_server)
             } finally {
                 busy = false
             }
@@ -192,8 +194,7 @@ class AddAccountViewModel @Inject constructor(
 }
 
 /** What a reset request answers: the server never says whether the address has an account. */
-internal const val RESET_SENT =
-    "If that address has an account here, a reset link is on its way. Open it in a browser, set a new password, then sign in here with it."
+internal val RESET_SENT get() = str(R.string.reset_link_sent)
 
 /** Adding an account: first which kind, then its sign-in. [onCancel] is null for the first account. */
 @Composable
@@ -208,7 +209,7 @@ fun AddAccountScreen(onAdded: () -> Unit, onCancel: (() -> Unit)?, viewModel: Ad
         topBar = {
             TopBar(
                 "",
-                navigation = if (back != null) { { RoundIconButton(Glyphs.back, "Back", back) } } else null,
+                navigation = if (back != null) { { RoundIconButton(Glyphs.back, str(R.string.back), back) } } else null,
             )
         },
     ) { padding ->
@@ -228,14 +229,13 @@ fun AddAccountScreen(onAdded: () -> Unit, onCancel: (() -> Unit)?, viewModel: Ad
                     onCalDav = { viewModel.step = AddStep.CALDAV },
                 )
                 AddStep.CALENDARIT -> SignInForm(
-                    viewModel, onAdded, "Use the address of your 24seven server and the account you use on the web.",
-                    placeholder = "calendar.example.com", userLabel = "Email", email = true,
+                    viewModel, onAdded, str(R.string.intro_24seven),
+                    placeholder = "calendar.example.com", userLabel = str(R.string.email), email = true,
                 )
                 AddStep.CALDAV -> SignInForm(
                     viewModel, onAdded,
-                    "The address of your CalDAV server (or of one of its calendars) and your login. " +
-                        "For iCloud use caldav.icloud.com and an app-specific password; Nextcloud works best with an app password too.",
-                    placeholder = "cloud.example.com/remote.php/dav", userLabel = "Username", email = false,
+                    str(R.string.intro_caldav),
+                    placeholder = "cloud.example.com/remote.php/dav", userLabel = str(R.string.username), email = false,
                 )
             }
         }
@@ -264,17 +264,17 @@ private fun Hero(title: String, body: String) {
 private fun ChooseKind(first: Boolean, onCalendarIt: () -> Unit, onCalDav: () -> Unit) {
     val c = Brand.colors
     Hero(
-        if (first) "Welcome to 24seven" else "Add an account",
-        "Your calendar and tasks, on your own server — and on this phone, even offline.",
+        if (first) str(R.string.welcome) else str(R.string.add_account),
+        str(R.string.welcome_text),
     )
-    SectionLabel("Where are your calendars?", Modifier.padding(start = 4.dp, top = 8.dp))
+    SectionLabel(str(R.string.where_calendars), Modifier.padding(start = 4.dp, top = 8.dp))
     Panel(onClick = onCalendarIt, border = c.violet.copy(alpha = 0.45f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(Glyphs.server, background = c.accent.copy(alpha = 0.14f))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("24seven server", style = MaterialTheme.typography.titleMedium, color = c.text)
+                Text(str(R.string.server_24seven), style = MaterialTheme.typography.titleMedium, color = c.text)
                 Text(
-                    "Your own 24seven server, at home or anywhere. Works offline, syncs in the background, with categories, invitations and instant updates.",
+                    str(R.string.server_24seven_hint),
                     style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -285,9 +285,9 @@ private fun ChooseKind(first: Boolean, onCalendarIt: () -> Unit, onCalDav: () ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(Glyphs.globe, background = c.accent.copy(alpha = 0.14f))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("CalDAV server", style = MaterialTheme.typography.titleMedium, color = c.text)
+                Text(str(R.string.server_caldav), style = MaterialTheme.typography.titleMedium, color = c.text)
                 Text(
-                    "Nextcloud, Radicale, Baïkal, iCloud and others. Events, tasks and reminders; syncs every 15 minutes and after each change.",
+                    str(R.string.server_caldav_hint),
                     style = MaterialTheme.typography.bodySmall, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -301,9 +301,9 @@ private fun SignInForm(
     viewModel: AddAccountViewModel, onAdded: () -> Unit, intro: String, placeholder: String, userLabel: String, email: Boolean,
 ) {
     val c = Brand.colors
-    Hero("Sign in", intro)
+    Hero(str(R.string.sign_in), intro)
     BrandTextField(
-        viewModel.server, { viewModel.server = it }, "Server address", placeholder = placeholder,
+        viewModel.server, { viewModel.server = it }, str(R.string.server_address), placeholder = placeholder,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
     )
     BrandTextField(
@@ -313,7 +313,7 @@ private fun SignInForm(
     )
     OutlinedSecureTextField(
         state = viewModel.password,
-        label = { Text("Password") },
+        label = { Text(str(R.string.password)) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         onKeyboardAction = { viewModel.submit(onAdded) },
         shape = RoundedCornerShape(12.dp),
@@ -322,16 +322,16 @@ private fun SignInForm(
     )
     viewModel.error?.let { Banner(it) }
     viewModel.resetSent?.let { Banner(it, warning = false) }
-    PrimaryButton("Sign in", { viewModel.submit(onAdded) }, Modifier.fillMaxWidth().padding(top = 6.dp), loading = viewModel.busy)
+    PrimaryButton(str(R.string.sign_in), { viewModel.submit(onAdded) }, Modifier.fillMaxWidth().padding(top = 6.dp), loading = viewModel.busy)
     if (email) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            TextAction("Forgot password?", viewModel::forgotPassword, enabled = !viewModel.busy)
+            TextAction(str(R.string.forgot_password), viewModel::forgotPassword, enabled = !viewModel.busy)
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Icon(Glyphs.shield, null, tint = c.textFaint, modifier = Modifier.size(14.dp))
         Text(
-            "Your password is only sent to your server.", style = MaterialTheme.typography.bodySmall, color = c.textFaint,
+            str(R.string.password_only_to_server), style = MaterialTheme.typography.bodySmall, color = c.textFaint,
             modifier = Modifier.padding(start = 6.dp),
         )
     }

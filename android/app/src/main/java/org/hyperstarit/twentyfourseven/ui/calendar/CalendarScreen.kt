@@ -50,14 +50,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import java.time.temporal.WeekFields
 import kotlinx.coroutines.launch
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Occurrence
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.editor.EditTarget
 import org.hyperstarit.twentyfourseven.ui.editor.EventEditor
 import org.hyperstarit.twentyfourseven.ui.editor.Scope
 import org.hyperstarit.twentyfourseven.ui.theme.Banner
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
 import org.hyperstarit.twentyfourseven.ui.theme.Hairline
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
 import org.hyperstarit.twentyfourseven.ui.theme.Segmented
 import org.hyperstarit.twentyfourseven.ui.theme.TextAction
@@ -109,7 +111,7 @@ fun CalendarScreen(
 
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val sidebarButton: @Composable () -> Unit = {
-        RoundIconButton(Glyphs.menu, "Open calendar sidebar", { scope.launch { drawer.open() } })
+        RoundIconButton(Glyphs.menu, str(R.string.open_sidebar), { scope.launch { drawer.open() } })
     }
     CalendarDrawer(
         state = drawer,
@@ -139,7 +141,7 @@ fun CalendarScreen(
                             .clip(RoundedCornerShape(18.dp)).background(c.grad)
                             .clickable(role = Role.Button) { editing = EditTarget.New(visibleDate, nextHour(visibleDate, formats)) },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Glyphs.plus, "New appointment", tint = c.onAccent, modifier = Modifier.size(26.dp)) }
+                    ) { Icon(Glyphs.plus, str(R.string.new_appointment), tint = c.onAccent, modifier = Modifier.size(26.dp)) }
                 }
             },
             topBar = {
@@ -147,30 +149,30 @@ fun CalendarScreen(
                     TopBar(
                         title = if (viewModel.mode == ViewMode.DAY) formats.shortDay(visibleDate) else formats.monthTitle(visibleDate),
                         subtitle = when (viewModel.mode) {
-                            ViewMode.WEEK -> "Week ${visibleDate.get(WeekFields.of(formats.locale).weekOfWeekBasedYear())}"
+                            ViewMode.WEEK -> str(R.string.week_number, visibleDate.get(WeekFields.of(formats.locale).weekOfWeekBasedYear()))
                             ViewMode.DAY -> when (visibleDate) {
-                                today -> "Today"
-                                today.plusDays(1) -> "Tomorrow"
-                                today.minusDays(1) -> "Yesterday"
+                                today -> str(R.string.today)
+                                today.plusDays(1) -> str(R.string.tomorrow)
+                                today.minusDays(1) -> str(R.string.yesterday)
                                 else -> visibleDate.year.toString()
                             }
-                            ViewMode.AGENDA -> "Coming up"
+                            ViewMode.AGENDA -> str(R.string.coming_up)
                             ViewMode.MONTH -> null
                         },
                         navigation = if (isRtl) null else sidebarButton,
                         actions = {
                             TodayButton(today.dayOfMonth, onClick = viewModel::today)
-                            RoundIconButton(Glyphs.sync, "Sync now", viewModel::syncNow)
+                            RoundIconButton(Glyphs.sync, str(R.string.sync_now), viewModel::syncNow)
                             if (isRtl) sidebarButton()
                         },
                     )
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoundIconButton(Glyphs.chevronLeft, "Previous", { viewModel.step(false) }, filled = false)
+                        RoundIconButton(Glyphs.chevronLeft, str(R.string.previous), { viewModel.step(false) }, filled = false)
                         Segmented(
-                            listOf(ViewMode.MONTH to "Month", ViewMode.WEEK to "Week", ViewMode.DAY to "Day", ViewMode.AGENDA to "Agenda"),
+                            listOf(ViewMode.MONTH to str(R.string.view_month), ViewMode.WEEK to str(R.string.view_week), ViewMode.DAY to str(R.string.view_day), ViewMode.AGENDA to str(R.string.view_agenda)),
                             viewModel.mode, viewModel::show, Modifier.weight(1f).padding(horizontal = 4.dp),
                         )
-                        RoundIconButton(Glyphs.chevronRight, "Next", { viewModel.step(true) }, filled = false)
+                        RoundIconButton(Glyphs.chevronRight, str(R.string.next), { viewModel.step(true) }, filled = false)
                     }
                     if (viewModel.syncing) {
                         LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.highlight, trackColor = Color.Transparent)
@@ -179,7 +181,7 @@ fun CalendarScreen(
                     }
                     AnimatedVisibility(attention) {
                         Banner(
-                            "An account isn't syncing.", action = "Fix", onClick = onAccounts,
+                            str(R.string.account_not_syncing), action = str(R.string.fix), onClick = onAccounts,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
@@ -220,7 +222,7 @@ fun CalendarScreen(
     // The undo offer for a delete; when it runs out, the delete goes through.
     LaunchedEffect(pending) {
         val p = pending ?: return@LaunchedEffect
-        val result = snackbar.showSnackbar("“${p.occurrence.title}” deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+        val result = snackbar.showSnackbar(str(R.string.event_deleted, p.occurrence.title), actionLabel = str(R.string.undo), duration = SnackbarDuration.Long)
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.commitPendingDelete()
     }
 }
@@ -239,7 +241,7 @@ private fun TodayButton(day: Int, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { Text(day.toString(), style = Brand.data, fontWeight = FontWeight.SemiBold, color = c.text, fontSize = 12.sp) }
         Spacer(Modifier.width(6.dp))
-        Text("Today", style = MaterialTheme.typography.labelLarge, color = c.text)
+        Text(str(R.string.today), style = MaterialTheme.typography.labelLarge, color = c.text)
     }
 }
 
@@ -250,14 +252,14 @@ private fun ScopeDialog(edit: Boolean, onDismiss: () -> Unit, onPick: (Scope) ->
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Glyphs.repeat, null, tint = c.link) },
-        title = { Text(if (edit) "Edit a repeating appointment" else "Delete a repeating appointment", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(if (edit) str(R.string.edit_repeating) else str(R.string.delete_repeating), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Which ones should change?", color = c.textDim, style = MaterialTheme.typography.bodyMedium)
+                Text(str(R.string.which_ones), color = c.textDim, style = MaterialTheme.typography.bodyMedium)
                 listOf(
-                    Triple(Scope.ONE, "Only this one", "The others stay as they are."),
-                    Triple(Scope.FOLLOWING, "This and the following ones", "Earlier ones stay as they are."),
-                    Triple(Scope.ALL, "All of them", "The whole series."),
+                    Triple(Scope.ONE, str(R.string.scope_one), str(R.string.scope_one_hint)),
+                    Triple(Scope.FOLLOWING, str(R.string.scope_following), str(R.string.scope_following_hint)),
+                    Triple(Scope.ALL, str(R.string.scope_all), str(R.string.scope_all_hint)),
                 ).forEach { (scope, label, hint) ->
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)
@@ -271,7 +273,7 @@ private fun ScopeDialog(edit: Boolean, onDismiss: () -> Unit, onPick: (Scope) ->
             }
         },
         confirmButton = {},
-        dismissButton = { TextAction("Cancel", onDismiss) },
+        dismissButton = { TextAction(str(R.string.cancel), onDismiss) },
     )
 }
 

@@ -41,7 +41,7 @@ data class RepeatRule(
             DayOfWeek.MONDAY to "MO", DayOfWeek.TUESDAY to "TU", DayOfWeek.WEDNESDAY to "WE", DayOfWeek.THURSDAY to "TH",
             DayOfWeek.FRIDAY to "FR", DayOfWeek.SATURDAY to "SA", DayOfWeek.SUNDAY to "SU",
         )
-        private val DAYS = CODES.entries.associate { (k, v) -> v to k }
+        val DAYS = CODES.entries.associate { (k, v) -> v to k }
 
         /** [zone]: the series' own, to read a timed UNTIL (a UTC instant) back as the date it ends on. */
         fun parse(rule: String?, zone: ZoneId = ZoneOffset.UTC): RepeatRule? {

@@ -49,10 +49,12 @@ import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.theme.AmbientBackground
+import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.ColorDot
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
-import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.PrimaryButton
 import org.hyperstarit.twentyfourseven.ui.theme.RoundIconButton
 import org.hyperstarit.twentyfourseven.ui.theme.SectionLabel
@@ -69,9 +71,9 @@ fun EditorScaffold(kind: String, onClose: () -> Unit, onSave: () -> Unit, saveEn
         AmbientBackground {
             Column(Modifier.fillMaxSize().imePadding()) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RoundIconButton(Glyphs.close, "Cancel", onClose)
+                    RoundIconButton(Glyphs.close, str(R.string.cancel), onClose)
                     SectionLabel(kind, Modifier.weight(1f).padding(horizontal = 14.dp))
-                    PrimaryButton("Save", onSave, enabled = saveEnabled, icon = Glyphs.check)
+                    PrimaryButton(str(R.string.save), onSave, enabled = saveEnabled, icon = Glyphs.check)
                 }
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 32.dp),
@@ -163,13 +165,13 @@ fun PickDate(initial: LocalDate, onDone: () -> Unit, onPick: (LocalDate) -> Unit
                 onDone()
             })
         },
-        dismissButton = { TextAction("Cancel", onDone, color = c.textDim) },
+        dismissButton = { TextAction(str(R.string.cancel), onDone, color = c.textDim) },
     ) { DatePicker(state, colors = colors) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PickTime(initial: LocalTime, is24h: Boolean, onDone: () -> Unit, dismissLabel: String = "Cancel", onDismissAction: () -> Unit = onDone, onPick: (LocalTime) -> Unit) {
+fun PickTime(initial: LocalTime, is24h: Boolean, onDone: () -> Unit, dismissLabel: String = str(R.string.cancel), onDismissAction: () -> Unit = onDone, onPick: (LocalTime) -> Unit) {
     val c = Brand.colors
     val state = rememberTimePickerState(initial.hour, initial.minute, is24h)
     AlertDialog(

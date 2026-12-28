@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /** The web's canvas: the background with a soft violet glow top-left and a cyan one bottom-right. */
 @Composable
@@ -318,7 +320,7 @@ fun CheckCircle(checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Mod
                 .then(if (checked) Modifier.background(c.grad) else Modifier.border(2.dp, ring, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(Glyphs.check, "Done", tint = c.onAccent, modifier = Modifier.size(size * 0.62f))
+            if (checked) Icon(Glyphs.check, str(R.string.done), tint = c.onAccent, modifier = Modifier.size(size * 0.62f))
         }
     }
 }

@@ -7,15 +7,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /** The app's look: the web's four themes, or the phone's light/dark setting picking between two. */
-enum class ThemeChoice(val label: String) {
+enum class ThemeChoice(private val fixedName: String?) {
     CORNER_STORE("Corner Store"),
-    AUTO("Match phone"),
+    AUTO(null),
     MIDNIGHT("Midnight"),
     DAYLIGHT("Daylight"),
     GRAPHITE("Graphite"),
     ;
+
+    val label: String get() = fixedName ?: str(R.string.theme_match_phone)
 
     fun palette(systemDark: Boolean): Palette = when (this) {
         CORNER_STORE -> Palette.CornerStore

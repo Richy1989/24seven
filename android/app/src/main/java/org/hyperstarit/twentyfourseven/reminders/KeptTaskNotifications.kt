@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import org.hyperstarit.twentyfourseven.MainActivity
 import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.str
 
 /**
  * The notification of a kept task ("Keep reminding me"): on its own channel, ongoing (not cleared
@@ -27,8 +28,8 @@ object KeptTaskNotifications {
     fun id(key: String) = key.hashCode()
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Important tasks", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Tasks marked “Keep reminding me”, until they are done"
+        val channel = NotificationChannel(CHANNEL, str(R.string.channel_important), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = str(R.string.channel_important_hint)
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
@@ -40,9 +41,9 @@ object KeptTaskNotifications {
         val id = id(k.key)
         val today = Instant.ofEpochMilli(now).atZone(k.zone).toLocalDate()
         val text = if (today.isAfter(k.dueDate)) {
-            "Overdue since " + k.dueDate.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+            str(R.string.overdue_since, k.dueDate.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
         } else {
-            "Due today" + if (k.allDay) "" else " · " + DateUtils.formatDateTime(context, k.due, DateUtils.FORMAT_SHOW_TIME)
+            if (k.allDay) str(R.string.due_today) else str(R.string.due_today_at, DateUtils.formatDateTime(context, k.due, DateUtils.FORMAT_SHOW_TIME))
         }
         val base = Intent(context, ReminderReceiver::class.java)
             .putExtra(ReminderReceiver.EXTRA_KEY, k.key)
@@ -64,8 +65,8 @@ object KeptTaskNotifications {
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .setDeleteIntent(later)
-            .addAction(0, "Snooze $AGAIN_MINUTES min", later)
-            .addAction(0, "Done", action(context, base, ReminderReceiver.ACTION_DONE, k.key, id))
+            .addAction(0, str(R.string.snooze, AGAIN_MINUTES), later)
+            .addAction(0, str(R.string.done), action(context, base, ReminderReceiver.ACTION_DONE, k.key, id))
         try {
             manager.notify(id, builder.build())
         } catch (_: SecurityException) {

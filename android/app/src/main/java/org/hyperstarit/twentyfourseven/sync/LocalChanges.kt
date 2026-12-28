@@ -5,6 +5,8 @@ import java.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
+import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.ContactData
 import org.hyperstarit.twentyfourseven.data.db.ContactEdit
 import org.hyperstarit.twentyfourseven.data.db.EventData
@@ -12,9 +14,9 @@ import org.hyperstarit.twentyfourseven.data.db.EventEdit
 import org.hyperstarit.twentyfourseven.data.db.NoticeEntity
 import org.hyperstarit.twentyfourseven.data.db.OutboxEntity
 import org.hyperstarit.twentyfourseven.data.db.OverrideEdit
-import org.hyperstarit.twentyfourseven.data.db.AppDatabase
 import org.hyperstarit.twentyfourseven.data.db.TaskData
 import org.hyperstarit.twentyfourseven.data.db.TaskEdit
+import org.hyperstarit.twentyfourseven.str
 
 object EntityKind {
     const val EVENT = "event"
@@ -406,7 +408,7 @@ class LocalChanges(
             ?.let { org.hyperstarit.twentyfourseven.contacts.VCard.parse(it.vcard) }
             ?.let { org.hyperstarit.twentyfourseven.contacts.ContactCard.read(it).fullName }
         else -> (db.tasks().edit(accountId, entityId)?.data ?: db.tasks().server(accountId, entityId)?.data)?.title
-    } ?: "An item"
+    } ?: str(R.string.an_item)
 
     internal fun notice(
         accountId: String, kind: String, entityKind: String, entityId: String, title: String, message: String,

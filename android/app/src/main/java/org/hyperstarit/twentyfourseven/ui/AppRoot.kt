@@ -46,7 +46,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.accounts.Accounts
+import org.hyperstarit.twentyfourseven.plural
+import org.hyperstarit.twentyfourseven.str
 import org.hyperstarit.twentyfourseven.ui.accounts.AddAccountScreen
 import org.hyperstarit.twentyfourseven.ui.calendar.CalendarScreen
 import org.hyperstarit.twentyfourseven.ui.home.AccountsScreen
@@ -55,8 +58,8 @@ import org.hyperstarit.twentyfourseven.ui.settings.SettingsScreen
 import org.hyperstarit.twentyfourseven.ui.settings.WidgetSettingsScreen
 import org.hyperstarit.twentyfourseven.ui.tasks.TasksScreen
 import org.hyperstarit.twentyfourseven.ui.theme.AmbientBackground
-import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
 import org.hyperstarit.twentyfourseven.ui.theme.Brand
+import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
 
 @HiltViewModel
 class RootViewModel @Inject constructor(accounts: Accounts) : ViewModel() {
@@ -133,7 +136,7 @@ fun AppRoot(viewModel: RootViewModel) {
                         source, onClose = { viewModel.pendingImport = null },
                         onImported = { n, date ->
                             viewModel.pendingImport = null
-                            android.widget.Toast.makeText(context, if (n == 1) "Added 1 item." else "Added $n items.", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, plural(R.plurals.items_added, n), android.widget.Toast.LENGTH_SHORT).show()
                             if (date != null) {
                                 go(Screen.CALENDAR)
                                 viewModel.openDate.value = date
@@ -156,9 +159,9 @@ private fun NavBar(current: Screen, attention: Boolean, onSelect: (Screen) -> Un
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
-            NavItem(Glyphs.calendar, "Calendar", current == Screen.CALENDAR, dot = false) { onSelect(Screen.CALENDAR) }
-            NavItem(Glyphs.tasks, "Tasks", current == Screen.TASKS, dot = false) { onSelect(Screen.TASKS) }
-            NavItem(Glyphs.settings, "Settings", current == Screen.SETTINGS, dot = attention) { onSelect(Screen.SETTINGS) }
+            NavItem(Glyphs.calendar, str(R.string.calendar), current == Screen.CALENDAR, dot = false) { onSelect(Screen.CALENDAR) }
+            NavItem(Glyphs.tasks, str(R.string.tasks), current == Screen.TASKS, dot = false) { onSelect(Screen.TASKS) }
+            NavItem(Glyphs.settings, str(R.string.settings), current == Screen.SETTINGS, dot = attention) { onSelect(Screen.SETTINGS) }
         }
     }
 }
