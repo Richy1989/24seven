@@ -59,15 +59,29 @@ The app keeps your calendar on the phone. Change something on the train, and it 
 
 You need Docker Compose and a reverse proxy that serves HTTPS.
 
-```bash
-curl -O https://raw.githubusercontent.com/Richy1989/24seven/main/docker-compose.image.yml
-echo "PUBLIC_BASE_URL=https://calendar.example.com" > .env   # your address
-docker compose -f docker-compose.image.yml up -d
+Save this as `docker-compose.yml`, with your own address:
+
+```yaml
+services:
+  app:
+    image: richy1989/24seven:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - data:/data
+    environment:
+      PUBLIC_BASE_URL: https://calendar.example.com
+
+volumes:
+  data:
 ```
+
+Then start it with `docker compose up -d`.
 
 Point your proxy at `http://127.0.0.1:8080`, open your address and register straight away: **the first account becomes the admin**.
 
-The [server guide](docs/self-hosting.md) covers PostgreSQL, Unraid, sign-up, email, backups and updates.
+[`docker-compose.image.yml`](docker-compose.image.yml) is the same setup with more options, such as server email and closing sign-up. The [server guide](docs/self-hosting.md) covers PostgreSQL, Unraid, sign-up, email, backups and updates.
 
 ## Development
 
