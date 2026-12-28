@@ -59,10 +59,11 @@ public sealed class CalDavHandler(
     public async Task<IResult> PropfindRoot(HttpContext ctx)
     {
         var requested = await ReadRequestedPropsAsync(ctx);
-        return MultiStatus(BuildResponse("/dav/", requested, new Dictionary<XName, object?>
+        // The homes belong to the principal, but some clients ask only the address the user typed
+        // and give up when it doesn't name them: the root answers for the principal too.
+        return MultiStatus(BuildResponse("/dav/", requested, new Dictionary<XName, object?>(AccountProps(ctx.User))
         {
             [D + "resourcetype"] = new XElement(D + "collection"),
-            [D + "current-user-principal"] = new XElement(D + "href", PrincipalHref),
             [D + "displayname"] = "24seven",
         }));
     }
@@ -70,18 +71,24 @@ public sealed class CalDavHandler(
     public async Task<IResult> PropfindPrincipal(HttpContext ctx)
     {
         var requested = await ReadRequestedPropsAsync(ctx);
-        var name = ctx.User.FindFirstValue(ClaimTypes.Name) ?? "24seven";
-        return MultiStatus(BuildResponse(PrincipalHref, requested, new Dictionary<XName, object?>
+        return MultiStatus(BuildResponse(PrincipalHref, requested, new Dictionary<XName, object?>(AccountProps(ctx.User))
         {
             [D + "resourcetype"] = new object[] { new XElement(D + "collection"), new XElement(D + "principal") },
-            [D + "displayname"] = name,
-            [D + "current-user-principal"] = new XElement(D + "href", PrincipalHref),
-            [C + "calendar-home-set"] = new XElement(D + "href", HomeHref),
-            [C + "calendar-user-address-set"] = new XElement(D + "href", $"mailto:{name}"),
-            [CR + "addressbook-home-set"] = new XElement(D + "href", CardDavHandler.HomeHref),
-            [D + "principal-URL"] = new XElement(D + "href", PrincipalHref),
+            [D + "displayname"] = AccountName(ctx.User),
         }));
     }
+
+    private static string AccountName(ClaimsPrincipal user) => user.FindFirstValue(ClaimTypes.Name) ?? "24seven";
+
+    /// <summary>Who the user is and where their calendars and contacts are.</summary>
+    private static Dictionary<XName, object?> AccountProps(ClaimsPrincipal user) => new()
+    {
+        [D + "current-user-principal"] = new XElement(D + "href", PrincipalHref),
+        [C + "calendar-home-set"] = new XElement(D + "href", HomeHref),
+        [C + "calendar-user-address-set"] = new XElement(D + "href", $"mailto:{AccountName(user)}"),
+        [CR + "addressbook-home-set"] = new XElement(D + "href", CardDavHandler.HomeHref),
+        [D + "principal-URL"] = new XElement(D + "href", PrincipalHref),
+    };
 
     public async Task<IResult> PropfindHome(HttpContext ctx)
     {

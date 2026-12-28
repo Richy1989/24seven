@@ -100,6 +100,23 @@ public sealed class CalDavHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Discovery_RootNamesTheHomes_ForClientsThatAskNothingElse()
+    {
+        var ctx = Context(
+            "<d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:card=\"urn:ietf:params:xml:ns:carddav\"><d:prop>" +
+            "<c:calendar-home-set/><c:calendar-user-address-set/><card:addressbook-home-set/><d:principal-URL/></d:prop></d:propfind>", depth: "0");
+
+        var root = XDocument.Parse(await ExecuteAsync(await _handler.PropfindRoot(ctx), ctx));
+
+        string? Href(XName property) => root.Descendants(property).Single().Element(D + "href")?.Value;
+        Assert.Equal("/dav/calendars/", Href(C + "calendar-home-set"));
+        Assert.Equal("mailto:dav@test", Href(C + "calendar-user-address-set"));
+        Assert.Equal("/dav/addressbooks/", Href(XNamespace.Get("urn:ietf:params:xml:ns:carddav") + "addressbook-home-set"));
+        Assert.Equal("/dav/principal/", Href(D + "principal-URL"));
+        Assert.DoesNotContain("404", root.ToString());
+    }
+
+    [Fact]
     public async Task PropfindHome_FreshUser_CreatesAndListsDefaultCalendar()
     {
         var calId = await DiscoverCalendarIdAsync();
