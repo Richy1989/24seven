@@ -1,8 +1,9 @@
 import i18next from 'i18next'
 import { api } from './client'
 import type { components } from './schema'
-import { ensureAccessToken } from '../auth/session'
+import { authHeaders, ensureAccessToken } from '../auth/session'
 import { DEFAULT_THEME } from '../lib/appearance'
+import { apiFetch } from './http'
 
 export type ProfileDto = components['schemas']['ProfileDto']
 
@@ -14,7 +15,7 @@ export async function getProfile(): Promise<ProfileDto> {
 
 export async function uploadAvatar(file: File): Promise<ProfileDto> {
   const token = await ensureAccessToken()
-  const res = await fetch('/api/profile/avatar', {
+  const res = await apiFetch('/api/profile/avatar', {
     method: 'POST',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -34,7 +35,7 @@ export async function deleteAvatar(): Promise<void> {
 /** Remembers the user's chosen calendar view server-side (persists across devices). */
 export async function saveDefaultView(view: string): Promise<void> {
   const token = await ensureAccessToken()
-  const res = await fetch('/api/profile/view', {
+  const res = await apiFetch('/api/profile/view', {
     method: 'PUT',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -45,10 +46,19 @@ export async function saveDefaultView(view: string): Promise<void> {
   if (!res.ok) throw new Error(i18next.t('error.viewSave'))
 }
 
+/** Tells the server which language is shown here: mails and reminders are written in it. */
+export async function saveLanguage(): Promise<void> {
+  await apiFetch('/api/profile/language', {
+    method: 'PUT',
+    headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ language: i18next.language }),
+  }).catch(() => {}) // offline: the next sign-in tells it
+}
+
 /** Remembers which day the week starts on server-side; null means "follow the browser locale". */
 export async function saveWeekStart(weekStart: 'sunday' | 'monday' | null): Promise<void> {
   const token = await ensureAccessToken()
-  const res = await fetch('/api/profile/week-start', {
+  const res = await apiFetch('/api/profile/week-start', {
     method: 'PUT',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -62,7 +72,7 @@ export async function saveWeekStart(weekStart: 'sunday' | 'monday' | null): Prom
 /** Remembers the user's time-format preference server-side (persists across devices). */
 export async function saveClockFormat(use24Hour: boolean): Promise<void> {
   const token = await ensureAccessToken()
-  const res = await fetch('/api/profile/clock', {
+  const res = await apiFetch('/api/profile/clock', {
     method: 'PUT',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -76,7 +86,7 @@ export async function saveClockFormat(use24Hour: boolean): Promise<void> {
 /** Remembers the app's look server-side: theme and the two main colors (null = theme's own). */
 export async function saveAppearance(a: { theme: string; accent: string | null; highlight: string | null }): Promise<void> {
   const token = await ensureAccessToken()
-  const res = await fetch('/api/profile/appearance', {
+  const res = await apiFetch('/api/profile/appearance', {
     method: 'PUT',
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

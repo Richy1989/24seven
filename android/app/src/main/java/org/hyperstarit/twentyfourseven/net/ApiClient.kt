@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.Texts
 import org.hyperstarit.twentyfourseven.str
 
 /** The server answered, but not with what was asked for. */
@@ -80,6 +81,11 @@ class ApiClient(private val http: OkHttpClient, private val json: Json) {
         send<Unit>(request(server, "api/profile/avatar", token).delete(), null)
     }
 
+    /** The language the server writes this account's mails in. */
+    suspend fun setLanguage(server: HttpUrl, token: String, language: String) {
+        send<Unit>(request(server, "api/profile/language", token).put(body(UpdateLanguageRequest(language))), null)
+    }
+
     /** Changes the password. The server then ends every session of the account, this one included. */
     suspend fun changePassword(server: HttpUrl, token: String, current: String, new: String) {
         send<Unit>(request(server, "api/auth/change-password", token).post(body(ChangePasswordRequest(current, new))), null)
@@ -99,7 +105,7 @@ class ApiClient(private val http: OkHttpClient, private val json: Json) {
         send(request(server, path, token).post(body(body)), serializer())
 
     private fun request(server: HttpUrl, path: String, token: String?): Request.Builder =
-        Request.Builder().url(server.resolve(path)!!).apply {
+        Request.Builder().url(server.resolve(path)!!).header("Accept-Language", Texts.language()).apply {
             if (token != null) header("Authorization", "Bearer $token")
         }
 

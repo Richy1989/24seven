@@ -1,5 +1,6 @@
 import i18next from 'i18next'
 import { authHeaders } from '../auth/session'
+import { apiFetch } from './http'
 
 // These call the API directly rather than through the generated client: the endpoints are new,
 // and regenerating schema.d.ts needs a running backend. Hand-patching the generated file (as has
@@ -28,7 +29,7 @@ async function fail(response: Response, fallback: string): Promise<never> {
  *  hiccup can't make the Register tab vanish on an instance that does allow sign-up. */
 export async function getAuthConfig(): Promise<AuthConfig> {
   try {
-    const response = await fetch('/api/auth/config')
+    const response = await apiFetch('/api/auth/config')
     if (!response.ok) return { registrationEnabled: true }
     return (await response.json()) as AuthConfig
   } catch {
@@ -38,7 +39,7 @@ export async function getAuthConfig(): Promise<AuthConfig> {
 
 /** Confirms the address from the link in the confirmation mail. Works signed in or out. */
 export async function confirmEmail(email: string, token: string): Promise<void> {
-  const response = await fetch('/api/auth/confirm-email', {
+  const response = await apiFetch('/api/auth/confirm-email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, token }),
@@ -51,7 +52,7 @@ export async function confirmEmail(email: string, token: string): Promise<void> 
 /** Mails a new activation link to an account waiting for activation. Nobody is signed in, so it
  *  resolves the same way whether or not the address has such an account. */
 export async function resendActivation(email: string): Promise<void> {
-  const response = await fetch('/api/auth/confirm-email/resend', {
+  const response = await apiFetch('/api/auth/confirm-email/resend', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
@@ -69,7 +70,7 @@ export async function resendActivation(email: string): Promise<void> {
 }
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
-  const response = await fetch('/api/auth/change-password', {
+  const response = await apiFetch('/api/auth/change-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify({ currentPassword, newPassword }),
@@ -81,7 +82,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
 /** Starts recovery. Resolves the same way whether or not the address has an account. */
 export async function requestPasswordReset(email: string): Promise<void> {
-  const response = await fetch('/api/auth/forgot-password', {
+  const response = await apiFetch('/api/auth/forgot-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
@@ -92,7 +93,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 export async function resetPassword(email: string, token: string, newPassword: string): Promise<void> {
-  const response = await fetch('/api/auth/reset-password', {
+  const response = await apiFetch('/api/auth/reset-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, token, newPassword }),

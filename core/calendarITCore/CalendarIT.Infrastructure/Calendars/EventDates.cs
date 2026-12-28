@@ -17,7 +17,7 @@ public static class EventDates
     /// <summary>Exclusive.</summary>
     public static readonly DateTime Max = new(2200, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    public const string OutOfRangeMessage = "Dates have to lie between the years 1600 and 2199.";
+    public static string OutOfRangeMessage => Texts.Get("event.dateRange");
 
     public static bool IsStorable(DateTime value) => value >= Min && value < Max;
 

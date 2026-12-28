@@ -210,6 +210,9 @@ data class ForgotPasswordRequest(val email: String)
 @Serializable
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
+@Serializable
+data class UpdateLanguageRequest(val language: String)
+
 /** One signed-in device or browser (GET /api/auth/sessions), the current one first. */
 @Serializable
 data class SessionDto(

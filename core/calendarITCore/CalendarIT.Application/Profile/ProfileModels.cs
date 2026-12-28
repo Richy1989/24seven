@@ -28,6 +28,9 @@ public sealed record UpdateClockRequest(bool Use24Hour);
 /// </summary>
 public sealed record UpdateWeekStartRequest(string? WeekStart);
 
+/// <summary>The language the app is shown in ("de", "pt-BR"): what the account's mails and notifications are written in.</summary>
+public sealed record UpdateLanguageRequest(string? Language);
+
 /// <summary>
 /// Payload for the app's look: a theme ("corner-store", "midnight", "daylight", "graphite"; null = default) and
 /// the two main colors as "#rrggbb" (null = the theme's own). Saved as a whole.

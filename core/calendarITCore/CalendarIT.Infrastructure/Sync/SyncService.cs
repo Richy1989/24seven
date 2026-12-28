@@ -593,7 +593,7 @@ public sealed class SyncService(
                 }
                 var rsvp = Read<RsvpRequest>(op);
                 var answered = await events.RespondToInvitationAsync(userId, op.Id, rsvp.Status, ct)
-                    ?? throw new InvalidInputException("Only a received invitation can be answered, with Accepted, Declined or Tentative.");
+                    ?? throw new InvalidInputException(Texts.Get("event.onlyInvitation"));
                 // An answer moves the series' version: changes queued after it are made on the same base.
                 batch.Accept(answered.SeriesMasterId ?? answered.Id, op.BaseVersion);
                 return SyncOpStatus.Ok;
@@ -637,7 +637,7 @@ public sealed class SyncService(
                 {
                     DeleteCalendarResult.Deleted => SyncOpStatus.Ok,
                     DeleteCalendarResult.NotFound => SyncOpStatus.NotFound,
-                    _ => throw new InvalidInputException("Every account keeps at least one calendar of its own."),
+                    _ => throw new InvalidInputException(Texts.Get("calendar.keepOne")),
                 };
 
             case SyncOps.CategoryCreate:
@@ -848,7 +848,7 @@ public sealed class SyncService(
     {
         CategorySaveStatus.Saved => SyncOpStatus.Ok,
         CategorySaveStatus.NotFound => SyncOpStatus.NotFound,
-        _ => throw new InvalidInputException("A category with that name already exists."),
+        _ => throw new InvalidInputException(Texts.Get("category.nameTaken")),
     };
 
     private static DateTimeOffset Occurrence(SyncOp op) =>

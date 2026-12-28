@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using System.Net.Sockets;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Net;
@@ -91,13 +92,13 @@ public static class MailConnections
     /// </summary>
     public static string Describe(Exception ex) => ex switch
     {
-        OutboundHostBlockedException => "That server address isn't allowed on this instance.",
-        AuthenticationException => "The server rejected the username or password.",
-        SslHandshakeException => "A secure (TLS) connection couldn't be established. Check the port and the SSL setting.",
-        SocketException or TimeoutException or OperationCanceledException => "The server couldn't be reached.",
-        SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } => "The server refused the recipient address.",
-        SmtpCommandException { ErrorCode: SmtpErrorCode.SenderNotAccepted } => "The server refused the sender address.",
-        SmtpCommandException or ImapCommandException => "The server refused the request.",
-        _ => "The connection to the mail server failed.",
+        OutboundHostBlockedException => Texts.Get("mailAccount.blocked"),
+        AuthenticationException => Texts.Get("mailAccount.login"),
+        SslHandshakeException => Texts.Get("mailAccount.tls"),
+        SocketException or TimeoutException or OperationCanceledException => Texts.Get("mailAccount.unreachable"),
+        SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } => Texts.Get("mailAccount.recipientRefused"),
+        SmtpCommandException { ErrorCode: SmtpErrorCode.SenderNotAccepted } => Texts.Get("mailAccount.senderRefused"),
+        SmtpCommandException or ImapCommandException => Texts.Get("mailAccount.refused"),
+        _ => Texts.Get("mailAccount.failed"),
     };
 }

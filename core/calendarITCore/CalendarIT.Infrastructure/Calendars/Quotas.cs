@@ -68,7 +68,7 @@ public static class Quotas
         if (count + adding > quotas.Events)
         {
             throw new QuotaExceededException(
-                $"Your account is at its limit of {quotas.Events:N0} events. Delete some you no longer need first.");
+                Texts.Get("quota.events", ("count", quotas.Events)));
         }
     }
 
@@ -78,7 +78,7 @@ public static class Quotas
         if (count + adding > quotas.Tasks)
         {
             throw new QuotaExceededException(
-                $"Your account is at its limit of {quotas.Tasks:N0} tasks. Delete some you no longer need first.");
+                Texts.Get("quota.tasks", ("count", quotas.Tasks)));
         }
     }
 
@@ -86,7 +86,7 @@ public static class Quotas
     {
         if (await db.Calendars.CountAsync(c => c.OwnerUserId == userId && c.SourceUrl == null, ct) >= quotas.Calendars)
         {
-            throw new QuotaExceededException($"An account can have up to {quotas.Calendars} calendars.");
+            throw new QuotaExceededException(Texts.Get("quota.calendars", ("count", quotas.Calendars)));
         }
     }
 
@@ -94,7 +94,7 @@ public static class Quotas
     {
         if (await db.Calendars.CountAsync(c => c.OwnerUserId == userId && c.SourceUrl != null, ct) >= quotas.Subscriptions)
         {
-            throw new QuotaExceededException($"An account can subscribe to up to {quotas.Subscriptions} calendars.");
+            throw new QuotaExceededException(Texts.Get("quota.subscriptions", ("count", quotas.Subscriptions)));
         }
     }
 
@@ -105,7 +105,7 @@ public static class Quotas
     {
         if (!await CategoryFitsAsync(db, quotas, userId, 0, ct))
         {
-            throw new QuotaExceededException($"An account can have up to {quotas.Categories} categories.");
+            throw new QuotaExceededException(Texts.Get("quota.categories", ("count", quotas.Categories)));
         }
     }
 
@@ -115,7 +115,7 @@ public static class Quotas
         if (count + adding > quotas.Contacts)
         {
             throw new QuotaExceededException(
-                $"Your account is at its limit of {quotas.Contacts:N0} contacts. Delete some you no longer need first.");
+                Texts.Get("quota.contacts", ("count", quotas.Contacts)));
         }
     }
 
@@ -137,7 +137,7 @@ public static class Quotas
         if (stored + growth > quotas.ContactMegabytes * 1024L * 1024L)
         {
             throw new QuotaExceededException(
-                $"Your contacts are at their limit of {quotas.ContactMegabytes:N0} MB. Remove some pictures or contacts first.");
+                Texts.Get("quota.contactSize", ("size", quotas.ContactMegabytes)));
         }
     }
 
@@ -145,7 +145,7 @@ public static class Quotas
     {
         if (await db.AddressBooks.CountAsync(b => b.OwnerUserId == userId, ct) >= quotas.AddressBooks)
         {
-            throw new QuotaExceededException($"An account can have up to {quotas.AddressBooks} address books.");
+            throw new QuotaExceededException(Texts.Get("quota.addressBooks", ("count", quotas.AddressBooks)));
         }
     }
 }

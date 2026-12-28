@@ -85,6 +85,7 @@ public static class DependencyInjection
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<IdentityRole<Guid>>()
+            .AddErrorDescriber<IdentityErrors>()
             .AddEntityFrameworkStores<AppDbContext>()
             // Password-reset tokens. Registered explicitly rather than via AddDefaultTokenProviders,
             // which lives in the full ASP.NET Core Identity assembly this project doesn't reference.

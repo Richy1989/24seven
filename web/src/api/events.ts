@@ -3,6 +3,7 @@ import { api } from './client'
 import type { components } from './schema'
 import { authHeaders } from '../auth/session'
 import { problemMessage } from './errors'
+import { apiFetch } from './http'
 
 export type EventDto = components['schemas']['EventDto']
 export type SaveEventRequest = components['schemas']['SaveEventRequest']
@@ -11,7 +12,7 @@ export type ImportResult = components['schemas']['ImportResult']
 /** Downloads the user's events as an .ics blob — everything, or only the given calendars. */
 export async function exportIcs(calendarIds?: string[]): Promise<Blob> {
   const query = calendarIds?.length ? `?calendars=${calendarIds.map(encodeURIComponent).join(',')}` : ''
-  const res = await fetch(`/api/events/export.ics${query}`, { headers: await authHeaders() })
+  const res = await apiFetch(`/api/events/export.ics${query}`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(i18next.t('error.export'))
   return res.blob()
 }
@@ -19,7 +20,7 @@ export async function exportIcs(calendarIds?: string[]): Promise<Blob> {
 /** Fetches a single event serialized as a standards-compliant .ics VCALENDAR — used to put
  *  iCalendar text on the *system* clipboard so other calendar apps can paste it. */
 export async function exportEventIcs(id: string): Promise<string> {
-  const res = await fetch(`/api/events/${encodeURIComponent(id)}/export.ics`, { headers: await authHeaders() })
+  const res = await apiFetch(`/api/events/${encodeURIComponent(id)}/export.ics`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(i18next.t('error.export'))
   return res.text()
 }
@@ -38,7 +39,7 @@ export async function importIcs(ics: string, target?: ImportTarget): Promise<Imp
     params.set('calendarId', target.calendarId)
   }
   const qs = params.toString()
-  const res = await fetch(`/api/events/import${qs ? `?${qs}` : ''}`, {
+  const res = await apiFetch(`/api/events/import${qs ? `?${qs}` : ''}`, {
     method: 'POST',
     headers: { ...(await authHeaders()), 'Content-Type': 'text/calendar' },
     body: ics,
@@ -68,7 +69,7 @@ export type EventSearchResult = {
 /** Searches the user's events by title/location; recurring series appear once. */
 export async function searchEvents(q: string, limit = 8): Promise<EventSearchResult[]> {
   const params = new URLSearchParams({ q, limit: String(limit) })
-  const res = await fetch(`/api/events/search?${params.toString()}`, { headers: await authHeaders() })
+  const res = await apiFetch(`/api/events/search?${params.toString()}`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(i18next.t('error.search'))
   return res.json()
 }
@@ -133,7 +134,7 @@ export type RsvpStatus = 'Accepted' | 'Declined' | 'Tentative'
 
 /** Records the user's RSVP to a received invitation and mails a REPLY back to the organizer. */
 export async function respondToInvitation(id: string, status: RsvpStatus): Promise<EventDto> {
-  const res = await fetch(`/api/events/${encodeURIComponent(id)}/rsvp`, {
+  const res = await apiFetch(`/api/events/${encodeURIComponent(id)}/rsvp`, {
     method: 'POST',
     headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
     body: JSON.stringify({ status }),

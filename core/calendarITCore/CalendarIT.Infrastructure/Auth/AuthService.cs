@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Buffers.Text;
@@ -45,10 +46,10 @@ public sealed class AuthService(
     private static readonly TimeSpan ResetCooldown = TimeSpan.FromMinutes(2);
 
     /// <summary>Shown only to someone who got the password right.</summary>
-    public const string DisabledMessage = "This account has been disabled. Ask the server's admin.";
+    public static string DisabledMessage => Texts.Get("auth.disabled");
 
-    public const string NotActivatedMessage =
-        "This account isn't activated yet. Open the link in the activation email, or ask the server's admin to activate it.";
+    public static string NotActivatedMessage =>
+        Texts.Get("auth.notActivated");
 
     public AuthConfig GetConfig() => new(
         RegistrationEnabled: !authOptions.Value.DisableRegistration,
@@ -61,14 +62,14 @@ public sealed class AuthService(
             // A self-hosted instance is reachable by anyone who knows the URL — that's the point
             // of phone sync — so the operator needs a way to stop it being an open sign-up.
             logger.LogInformation("Rejected a registration attempt while registration is disabled");
-            return AuthResult.Failure("Registration is disabled on this server.");
+            return AuthResult.Failure(Texts.Get("auth.registrationDisabled"));
         }
 
         var existing = await userManager.FindByEmailAsync(request.Email);
         if (existing is not null)
         {
             // Don't reveal which emails are registered.
-            return AuthResult.Failure("Registration failed.");
+            return AuthResult.Failure(Texts.Get("auth.registrationFailed"));
         }
 
         var user = new ApplicationUser
@@ -76,6 +77,7 @@ public sealed class AuthService(
             UserName = request.Email,
             Email = request.Email,
             CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime,
+            Language = Texts.Current,
         };
 
         var created = await userManager.CreateAsync(user, request.Password);
@@ -140,7 +142,7 @@ public sealed class AuthService(
             // unknown address from a wrong password. Skipping the hash made an unknown address
             // answer in ~2 ms and a real one in ~40 ms.
             PasswordTiming.Equalize(userManager.PasswordHasher, request.Password);
-            return AuthResult.Failure("Invalid email or password.");
+            return AuthResult.Failure(Texts.Get("auth.invalidLogin"));
         }
 
         // Identity's lockout only engages through SignInManager, which this API doesn't use —
@@ -151,13 +153,13 @@ public sealed class AuthService(
         {
             PasswordTiming.Equalize(userManager.PasswordHasher, request.Password);
             logger.LogWarning("Login attempt for locked-out user {UserId}", user.Id);
-            return AuthResult.Failure("Invalid email or password.");
+            return AuthResult.Failure(Texts.Get("auth.invalidLogin"));
         }
 
         if (!await userManager.CheckPasswordAsync(user, request.Password))
         {
             await lockout.FailedAsync(user, client?.IpAddress);
-            return AuthResult.Failure("Invalid email or password.");
+            return AuthResult.Failure(Texts.Get("auth.invalidLogin"));
         }
 
         await lockout.SucceededAsync(user, client?.IpAddress);
@@ -172,6 +174,7 @@ public sealed class AuthService(
             return AuthResult.NotActivated(NotActivatedMessage);
         }
         var tokens = await StartSessionAsync(user, client, cancellationToken);
+        await UserLanguages.SetAsync(db, user.Id, Texts.Current, onlyIfUnknown: false, cancellationToken);
         return AuthResult.Success(tokens);
     }
 
@@ -237,6 +240,8 @@ public sealed class AuthService(
             user, stored.SessionId, stored.SessionStartedAt, client ?? new AuthClient(stored.UserAgent, stored.IpAddress),
             rawRefresh, refreshExpiresAt, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        // Accounts signed in since before their language was kept.
+        await UserLanguages.SetAsync(db, user.Id, Texts.Current, onlyIfUnknown: true, cancellationToken);
         return AuthResult.Success(tokens);
     }
 
@@ -325,7 +330,7 @@ public sealed class AuthService(
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
-            return PasswordResult.Failure("Account not found.");
+            return PasswordResult.Failure(Texts.Get("auth.accountNotFound"));
         }
 
         var changed = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
@@ -378,7 +383,7 @@ public sealed class AuthService(
         }
 
         var link = await PasswordResetLinks.CreateAsync(userManager, user, linkBase);
-        await resetMailer.SendAsync(user.Id, user.Email, link, cancellationToken);
+        await resetMailer.SendAsync(user.Id, user.Email, link, user.Language, cancellationToken);
     }
 
     public async Task<PasswordResult> ResetPasswordAsync(
@@ -388,7 +393,7 @@ public sealed class AuthService(
         if (user is null)
         {
             // Same wording as a bad token: which of the two failed is not the caller's business.
-            return PasswordResult.Failure("This reset link is no longer valid. Request a new one.");
+            return PasswordResult.Failure(Texts.Get("auth.resetLinkInvalid"));
         }
 
         string token;
@@ -398,7 +403,7 @@ public sealed class AuthService(
         }
         catch (FormatException)
         {
-            return PasswordResult.Failure("This reset link is no longer valid. Request a new one.");
+            return PasswordResult.Failure(Texts.Get("auth.resetLinkInvalid"));
         }
 
         var reset = await userManager.ResetPasswordAsync(user, token, request.NewPassword);
@@ -411,7 +416,7 @@ public sealed class AuthService(
                 .ToArray();
             return PasswordResult.Failure(errors.Length > 0
                 ? errors
-                : ["This reset link is no longer valid. Request a new one."]);
+                : [Texts.Get("auth.resetLinkInvalid")]);
         }
 
         // A reset is the recovery path from a compromised account, so nothing survives it.

@@ -129,7 +129,7 @@ public sealed class CalendarService(AppDbContext db, TimeProvider timeProvider, 
         }
         return await db.Categories.AnyAsync(c => c.Id == id && c.OwnerUserId == userId, cancellationToken)
             ? id
-            : throw new InvalidInputException("That category doesn't exist.");
+            : throw new InvalidInputException(Texts.Get("category.missing"));
     }
 
     internal async Task<CalendarDto> ToDtoAsync(Calendar entity, CancellationToken cancellationToken)

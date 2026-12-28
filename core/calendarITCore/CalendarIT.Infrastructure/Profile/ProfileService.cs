@@ -1,3 +1,5 @@
+using CalendarIT.Infrastructure.Identity;
+using CalendarIT.Application;
 using CalendarIT.Application.Profile;
 using CalendarIT.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -93,6 +95,9 @@ public sealed class ProfileService(AppDbContext db) : IProfileService
         normalized = c.ToLowerInvariant();
         return true;
     }
+
+    public Task SetLanguageAsync(Guid userId, string? language, CancellationToken cancellationToken = default) =>
+        UserLanguages.SetAsync(db, userId, Texts.Match(language) ?? Texts.Default, onlyIfUnknown: false, cancellationToken);
 
     public async Task<bool> SetWeekStartAsync(Guid userId, string? weekStart, CancellationToken cancellationToken = default)
     {

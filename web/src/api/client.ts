@@ -1,14 +1,16 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { paths } from './schema'
 import { ensureAccessToken } from '../auth/session'
+import { languageHeader } from './http'
 
-// Attaches a valid JWT to every request, refreshing it first if it's about to expire.
+// Attaches a valid JWT to every request, refreshing it first if it's about to expire, and the language to answer in.
 const authMiddleware: Middleware = {
   async onRequest({ request }) {
     const token = await ensureAccessToken()
     if (token) {
       request.headers.set('Authorization', `Bearer ${token}`)
     }
+    for (const [name, value] of Object.entries(languageHeader())) request.headers.set(name, value)
     return request
   },
 }

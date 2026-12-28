@@ -4196,6 +4196,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateLanguageRequest"];
+                    "text/json": components["schemas"]["UpdateLanguageRequest"];
+                    "application/*+json": components["schemas"]["UpdateLanguageRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile/week-start": {
         parameters: {
             query?: never;
@@ -5546,6 +5585,9 @@ export interface components {
         };
         UpdateClockRequest: {
             use24Hour: boolean;
+        };
+        UpdateLanguageRequest: {
+            language: null | string;
         };
         UpdateViewRequest: {
             view: string;

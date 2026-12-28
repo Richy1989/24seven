@@ -45,7 +45,7 @@ public sealed class DeviceService(AppDbContext db, TimeProvider timeProvider, IW
         {
             if (await db.Devices.CountAsync(d => d.UserId == userId, cancellationToken) >= MaxDevices)
             {
-                throw new InvalidInputException($"An account can have up to {MaxDevices} devices. Remove one you no longer use first.");
+                throw new InvalidInputException(Texts.Get("quota.devices", ("count", MaxDevices)));
             }
             device = new Device { Id = deviceId, UserId = userId, CreatedAtUtc = now };
             db.Devices.Add(device);
@@ -77,28 +77,27 @@ public sealed class DeviceService(AppDbContext db, TimeProvider timeProvider, IW
         }
         if (device.PushKind != UnifiedPush || device.PushEndpoint is null)
         {
-            return new("noEndpoint", "This device gave the server no push address yet. Set up instant updates on it first.");
+            return new("noEndpoint", Texts.Get("push.noEndpoint"));
         }
         if (!sender.IsConfigured)
         {
-            return new("notConfigured", "The server can't send pushes: it has no push keys (VAPID).");
+            return new("notConfigured", Texts.Get("push.notConfigured"));
         }
         var result = await sender.SendAsync(
             new PushTarget(device.PushEndpoint, device.PushP256dh ?? "", device.PushAuth ?? ""), TestPayload, cancellationToken);
         switch (result)
         {
             case PushSendResult.Sent:
-                return new("sent", "Sent. It should arrive within a few seconds.");
+                return new("sent", Texts.Get("push.sent"));
             case PushSendResult.Expired:
                 device.PushKind = null;
                 device.PushEndpoint = null;
                 device.PushP256dh = null;
                 device.PushAuth = null;
                 await db.SaveChangesAsync(cancellationToken);
-                return new("gone", "The push service no longer knows this device's address. Set up instant updates again.");
+                return new("gone", Texts.Get("push.gone"));
             default:
-                return new("failed", "The push service refused it. Open your UnifiedPush app (e.g. ntfy) once so it connects, then try again. "
-                    + "A push server on your home network can't be used: the server only pushes to public addresses.");
+                return new("failed", Texts.Get("push.failed"));
         }
     }
 

@@ -1,3 +1,5 @@
+using CalendarIT.Infrastructure.Identity;
+using CalendarIT.Application;
 using System.Security.Cryptography;
 using System.Text;
 using CalendarIT.Infrastructure.Persistence;
@@ -19,8 +21,6 @@ namespace CalendarIT.Infrastructure.Calendars;
 /// </summary>
 public static class DefaultCalendar
 {
-    public const string Name = "Personal";
-
     public static async Task<Calendar> GetOrCreateAsync(
         AppDbContext db, TimeProvider timeProvider, Guid userId, CancellationToken cancellationToken = default)
     {
@@ -56,6 +56,7 @@ public static class DefaultCalendar
     private static async Task<Calendar> CreateAsync(
         AppDbContext db, TimeProvider timeProvider, Guid userId, CancellationToken cancellationToken)
     {
+        using var language = Texts.In(await UserLanguages.OfAsync(db, userId, cancellationToken));
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var calendar = new Calendar
         {
@@ -63,7 +64,7 @@ public static class DefaultCalendar
             // through and the other finds that row below.
             Id = IdFor(userId),
             OwnerUserId = userId,
-            Name = Name,
+            Name = Texts.Get("starter.calendar"),
             CreatedAt = now,
             UpdatedAt = now,
         };

@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using System.Buffers.Text;
 using System.Text;
 using CalendarIT.Application.Auth;
@@ -57,22 +58,11 @@ public sealed class EmailConfirmations(
 
         var token = Base64Url.EncodeToString(Encoding.UTF8.GetBytes(await userManager.GenerateEmailConfirmationTokenAsync(user)));
         var link = $"{authOptions.PublicBaseUrl!.TrimEnd('/')}{Path}?email={Uri.EscapeDataString(user.Email)}&token={token}";
+        using var language = Texts.In(user.Language);
         var message = new MimeMessage();
         message.To.Add(MailboxAddress.Parse(user.Email));
-        message.Subject = "Activate your 24seven account";
-        message.Body = new TextPart("plain")
-        {
-            Text = $"""
-                Someone signed up for 24seven with this email address.
-
-                If it was you, open this link to activate your account:
-
-                {link}
-
-                The link works for two hours; the sign-in screen can send a new one. If this
-                wasn't you, ignore this email — the account stays inactive and can't be used.
-                """,
-        };
+        message.Subject = Texts.Get("mail.activate.subject");
+        message.Body = new TextPart("plain") { Text = Texts.Get("mail.activate.body", ("link", link)) };
         return await outbox.QueueSystemAsync(user.Id, message, OutboxKind.EmailConfirmation, cancellationToken);
     }
 

@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Password changes (the phone signs in again with the new one) and reset links. */
+/** Password changes (the phone signs in again with the new one), reset links and the account's language. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ChangePasswordTest {
@@ -91,5 +91,15 @@ class ChangePasswordTest {
 
         assertEquals(listOf("me@test"), fake.resetRequests)
         assertEquals(0, fake.logins.get()) // no account is added, nothing signs in
+    }
+
+    @Test
+    fun aPickedLanguage_IsToldToTheServer_AndRequestsAskForTheShownOne() = runBlocking {
+        accounts.addCalendarIt(fake.url(), "me@test", "pw", pin = null)
+        assertEquals(org.hyperstarit.twentyfourseven.Texts.language(), fake.server.takeRequest().headers["Accept-Language"])
+
+        accounts.tellLanguage("de-AT")
+
+        assertEquals(listOf("de-AT"), fake.languages.toList())
     }
 }

@@ -7,6 +7,9 @@ import androidx.annotation.StringRes
 /** Where [str] gets its texts from: the app's resources, which follow the language picked for the app. */
 object Texts {
     lateinit var resources: () -> Resources
+
+    /** The language [str] speaks ("de-AT"): servers are asked to answer in it. */
+    fun language(): String = resources().configuration.locales[0].toLanguageTag()
 }
 
 /**

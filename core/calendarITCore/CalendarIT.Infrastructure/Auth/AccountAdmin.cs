@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Application.Auth;
 using CalendarIT.Infrastructure.Identity;
 using CalendarIT.Infrastructure.Persistence;
@@ -68,7 +69,7 @@ public sealed class AccountAdmin(
         }
         if (disabled && userId == adminId)
         {
-            return AccountAdminOutcome.Refused("You can't disable your own account.");
+            return AccountAdminOutcome.Refused(Texts.Get("admin.disableSelf"));
         }
         DateTime? value = disabled ? time.GetUtcNow().UtcDateTime : null;
         // A plain UPDATE: Identity's UpdateAsync would also rotate the concurrency stamp under a
@@ -92,7 +93,7 @@ public sealed class AccountAdmin(
         }
         if (userId == adminId)
         {
-            return AccountAdminOutcome.Refused("You can't delete your own account.");
+            return AccountAdminOutcome.Refused(Texts.Get("admin.deleteSelf"));
         }
         await SignOutEverywhereAsync(userId, cancellationToken);
         // Everything the account owns goes with it (cascades: calendars and their events and
@@ -117,7 +118,7 @@ public sealed class AccountAdmin(
         {
             if (!user.EmailConfirmed || user.DisabledAtUtc is not null)
             {
-                return AccountAdminOutcome.Refused("Only an active, enabled account can be made an admin.");
+                return AccountAdminOutcome.Refused(Texts.Get("admin.onlyActive"));
             }
             await AdminRole.GrantAsync(db, userId);
         }
@@ -125,7 +126,7 @@ public sealed class AccountAdmin(
         {
             if (userId == adminId)
             {
-                return AccountAdminOutcome.Refused("You can't remove your own admin rights. Another admin can.");
+                return AccountAdminOutcome.Refused(Texts.Get("admin.demoteSelf"));
             }
             await AdminRole.RevokeAsync(db, userId);
         }
@@ -142,7 +143,7 @@ public sealed class AccountAdmin(
         }
         if (user.Email is null)
         {
-            return AccountAdminOutcome.Refused("This account has no email address.");
+            return AccountAdminOutcome.Refused(Texts.Get("admin.noEmail"));
         }
         // The link itself is never logged: it is a working credential.
         var link = await PasswordResetLinks.CreateAsync(users, user, authOptions?.Value.PublicBaseUrl);

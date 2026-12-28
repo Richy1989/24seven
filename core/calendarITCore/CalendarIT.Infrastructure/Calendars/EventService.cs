@@ -360,7 +360,7 @@ public sealed class EventService(
         }
         if (request.End is { } requestedEnd && requestedEnd < request.Start)
         {
-            throw new InvalidInputException("The end can't be before the start.");
+            throw new InvalidInputException(Texts.Get("event.endBeforeStart"));
         }
         EventDates.Ensure(request.Start.UtcDateTime, request.End?.UtcDateTime);
         EnsureCurrent(master, request);
@@ -703,7 +703,7 @@ public sealed class EventService(
             .SingleOrDefaultAsync(cancellationToken);
         if (master?.InvitationStatus is not null)
         {
-            throw new InvalidInputException("This is an invitation — only its organizer can split the series.");
+            throw new InvalidInputException(Texts.Get("event.splitInvitation"));
         }
         if (master is not null)
         {
@@ -867,7 +867,7 @@ public sealed class EventService(
         if (await db.Events.AnyAsync(e => e.CalendarId == calendarId && e.Uid == uid && e.SeriesMasterId == null, cancellationToken)
             || await db.Tasks.AnyAsync(t => t.CalendarId == calendarId && t.Uid == uid, cancellationToken))
         {
-            throw new InvalidInputException("That calendar already has a copy of this appointment.");
+            throw new InvalidInputException(Texts.Get("event.copyExists"));
         }
     }
 
@@ -925,7 +925,7 @@ public sealed class EventService(
         }
         if (request.End is { } requestedEnd && requestedEnd < request.Start)
         {
-            throw new InvalidInputException("The end can't be before the start.");
+            throw new InvalidInputException(Texts.Get("event.endBeforeStart"));
         }
         EventDates.Ensure(request.Start.UtcDateTime, request.End?.UtcDateTime);
         // The zone belongs to the event, not to whoever edits it: a save that names none keeps

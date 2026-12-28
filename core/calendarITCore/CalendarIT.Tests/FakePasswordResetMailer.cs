@@ -9,7 +9,7 @@ public sealed class FakePasswordResetMailer : IPasswordResetMailer
 
     public string? LastLink => Sent.Count == 0 ? null : Sent[^1].Link;
 
-    public Task SendAsync(Guid userId, string toAddress, string resetLink, CancellationToken cancellationToken = default)
+    public Task SendAsync(Guid userId, string toAddress, string resetLink, string? language = null, CancellationToken cancellationToken = default)
     {
         Sent.Add((userId, toAddress, resetLink));
         return Task.CompletedTask;

@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using System.Globalization;
 using CalendarIT.Application.Notifications;
 using CalendarIT.Domain;
@@ -217,7 +218,7 @@ public sealed class ReminderDispatchJob(
         var ownerIds = due.Select(d => d.Reminder.Event!.Calendar!.OwnerUserId).Distinct().ToList();
         var owners = await db.Users
             .Where(u => ownerIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => new Owner(u.Email, u.Use24HourClock != false), cancellationToken);
+            .ToDictionaryAsync(u => u.Id, u => new Owner(u.Email, u.Use24HourClock != false, u.Language), cancellationToken);
 
         // Browser push targets, grouped by owner: one owner may have several (one per browser).
         var subsByOwner = (await db.PushSubscriptions
@@ -237,7 +238,7 @@ public sealed class ReminderDispatchJob(
             try
             {
                 await QueueMailAsync(
-                    reminder, ev, occStart, ownerUserId, owners.GetValueOrDefault(ownerUserId) ?? new Owner(null, true),
+                    reminder, ev, occStart, ownerUserId, owners.GetValueOrDefault(ownerUserId) ?? Owner.Unknown,
                     IsLate(reminder, ev, occStart, now), mail, cancellationToken);
                 db.NotificationLogs.Add(LogOf(reminder.Id, occStart, now));
                 await db.SaveChangesAsync(cancellationToken);
@@ -263,7 +264,7 @@ public sealed class ReminderDispatchJob(
             {
                 var ownerUserId = d.Reminder.Event!.Calendar!.OwnerUserId;
                 return PushAsync(
-                    d.Reminder, d.Reminder.Event!, d.OccurrenceStartUtc, owners.GetValueOrDefault(ownerUserId) ?? new Owner(null, true),
+                    d.Reminder, d.Reminder.Event!, d.OccurrenceStartUtc, owners.GetValueOrDefault(ownerUserId) ?? Owner.Unknown,
                     subsByOwner.GetValueOrDefault(ownerUserId), push, snoozes, snoozed: false,
                     IsLate(d.Reminder, d.Reminder.Event!, d.OccurrenceStartUtc, now), cancellationToken);
             }));
@@ -378,9 +379,9 @@ public sealed class ReminderDispatchJob(
             .ToDictionaryAsync(r => r.Id, cancellationToken);
         var ownerIds = reminders.Values.Select(r => r.Event!.Calendar!.OwnerUserId)
             .Concat(taskReminders.Values.Select(r => r.Task!.Calendar!.OwnerUserId)).Distinct().ToList();
-        var clocks = await db.Users
+        var owners = await db.Users
             .Where(u => ownerIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Use24HourClock != false, cancellationToken);
+            .ToDictionaryAsync(u => u.Id, u => new Owner(null, u.Use24HourClock != false, u.Language), cancellationToken);
         var subsByOwner = (await db.PushSubscriptions.Where(s => ownerIds.Contains(s.UserId)).ToListAsync(cancellationToken))
             .GroupBy(s => s.UserId)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -396,7 +397,9 @@ public sealed class ReminderDispatchJob(
                     {
                         return new PushOutcome(false, []);
                     }
-                    var text = TaskReminders.PushFor(ofTask, log.OccurrenceStartUtc, clocks.GetValueOrDefault(taskOwner, true));
+                    var owner = owners.GetValueOrDefault(taskOwner) ?? Owner.Unknown;
+                    using var language = Texts.In(owner.Language);
+                    var text = TaskReminders.PushFor(ofTask, log.OccurrenceStartUtc, owner.Use24Hour);
                     return (await SendToAllAsync(push, subs, text, cancellationToken)).Outcome;
                 }
                 if (!reminders.TryGetValue(log.ReminderId, out var reminder) || log.RetryUntilUtc < now)
@@ -405,7 +408,7 @@ public sealed class ReminderDispatchJob(
                 }
                 var ownerUserId = reminder.Event!.Calendar!.OwnerUserId;
                 return await PushAsync(
-                    reminder, reminder.Event!, log.OccurrenceStartUtc, new Owner(null, clocks.GetValueOrDefault(ownerUserId, true)),
+                    reminder, reminder.Event!, log.OccurrenceStartUtc, owners.GetValueOrDefault(ownerUserId) ?? Owner.Unknown,
                     subsByOwner.GetValueOrDefault(ownerUserId), push, snoozes, snoozed: false, late: false, cancellationToken);
             }));
             foreach (var (log, result) in group.Zip(results))
@@ -432,10 +435,12 @@ public sealed class ReminderDispatchJob(
             return;
         }
 
-        var subject = $"Reminder: {ev.Title}";
-        var body = $"\"{ev.Title}\" {(ev.IsAllDay ? $"is on {FormatDate(occStartUtc)} (all day)" : $"starts at {FormatLocal(occStartUtc, ev.TimeZoneId, owner.Use24Hour)}")}." +
-                   (string.IsNullOrWhiteSpace(ev.Location) ? "" : $"\nLocation: {ev.Location}") +
-                   (late ? $"\n{LateNote}" : "");
+        using var language = Texts.In(owner.Language);
+        var subject = Texts.Get("reminder.subject", ("title", ev.Title));
+        var body = (ev.IsAllDay
+                       ? Texts.Get("reminder.mailAllDay", ("title", ev.Title), ("date", FormatDate(occStartUtc)))
+                       : Texts.Get("reminder.mailTimed", ("title", ev.Title), ("when", FormatLocal(occStartUtc, ev.TimeZoneId, owner.Use24Hour)))) +
+                   Details(ev, late);
 
         var message = new MimeMessage();
         message.To.Add(MailboxAddress.Parse(ownerEmail));
@@ -460,7 +465,11 @@ public sealed class ReminderDispatchJob(
         }
     }
 
-    internal const string LateNote = "This reminder is late: the server was not running at its time.";
+    private static string Details(CalendarEvent ev, bool late) =>
+        (string.IsNullOrWhiteSpace(ev.Location) ? "" : "\n" + Texts.Get("reminder.location", ("location", ev.Location))) +
+        (late ? "\n" + LateNote : "");
+
+    internal static string LateNote => Texts.Get("reminder.late");
 
     /// <summary>What became of one browser reminder. <see cref="Failed"/>: there are devices, and
     /// none could be reached — worth another try.</summary>
@@ -506,12 +515,14 @@ public sealed class ReminderDispatchJob(
             return new PushOutcome(false, []);
         }
 
-        var body = (ev.IsAllDay ? $"All day on {FormatDate(occStartUtc)}." : $"Starts at {FormatLocal(occStartUtc, ev.TimeZoneId, owner.Use24Hour)}.") +
-                   (string.IsNullOrWhiteSpace(ev.Location) ? "" : $"\nLocation: {ev.Location}") +
-                   (late ? $"\n{LateNote}" : "");
+        using var language = Texts.In(owner.Language);
+        var body = (ev.IsAllDay
+                       ? Texts.Get("reminder.pushAllDay", ("date", FormatDate(occStartUtc)))
+                       : Texts.Get("reminder.pushTimed", ("when", FormatLocal(occStartUtc, ev.TimeZoneId, owner.Use24Hour)))) +
+                   Details(ev, late);
         // Same tag for every browser + this occurrence, so a second device doesn't stack a duplicate.
         var message = new PushMessage(
-            $"{(snoozed ? "Snoozed reminder" : "Reminder")}: {ev.Title}", body, Url: "/", Tag: $"{reminder.Id}:{occStartUtc:O}",
+            Texts.Get(snoozed ? "reminder.snoozed" : "reminder.subject", ("title", ev.Title)), body, Url: "/", Tag: $"{reminder.Id}:{occStartUtc:O}",
             SnoozeToken: snoozes?.CreateToken(ev.Calendar!.OwnerUserId, reminder.Id, occStartUtc));
 
         var (outcome, sent) = await SendToAllAsync(push, subscriptions, message, cancellationToken);
@@ -545,9 +556,9 @@ public sealed class ReminderDispatchJob(
         }
 
         var ownerIds = due.Select(s => s.Reminder!.Event!.Calendar!.OwnerUserId).Distinct().ToList();
-        var clocks = await db.Users
+        var owners = await db.Users
             .Where(u => ownerIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Use24HourClock != false, cancellationToken);
+            .ToDictionaryAsync(u => u.Id, u => new Owner(null, u.Use24HourClock != false, u.Language), cancellationToken);
         var subsByOwner = (await db.PushSubscriptions.Where(s => ownerIds.Contains(s.UserId)).ToListAsync(cancellationToken))
             .GroupBy(s => s.UserId)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -562,7 +573,7 @@ public sealed class ReminderDispatchJob(
             var ev = snooze.Reminder!.Event!;
             var ownerUserId = ev.Calendar!.OwnerUserId;
             var outcome = await PushAsync(
-                snooze.Reminder, ev, snooze.OccurrenceStartUtc, new Owner(null, clocks.GetValueOrDefault(ownerUserId, true)),
+                snooze.Reminder, ev, snooze.OccurrenceStartUtc, owners.GetValueOrDefault(ownerUserId) ?? Owner.Unknown,
                 subsByOwner.GetValueOrDefault(ownerUserId), push, snoozes, snoozed: true, late: false, cancellationToken);
             Prune(db, outcome.Expired);
             if (outcome.Failed)
@@ -573,14 +584,17 @@ public sealed class ReminderDispatchJob(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>The reminder owner's address and clock (null = not chosen = 24-hour).</summary>
-    private sealed record Owner(string? Email, bool Use24Hour);
+    /// <summary>The reminder owner's address, clock (not chosen = 24-hour) and language.</summary>
+    private sealed record Owner(string? Email, bool Use24Hour, string? Language)
+    {
+        public static readonly Owner Unknown = new(null, true, null);
+    }
 
-    // The reminder's text is English, so its dates are too — never the server's own culture,
+    // Dates are in the language of the text around them — never in the server's own culture,
     // which in a container is the invariant one ("Tuesday, 01 September 2026") and elsewhere
     // whatever the host happens to run. Times follow the user's 12/24-hour choice.
     internal static string FormatDate(DateTime date) =>
-        date.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture);
+        date.ToString(Texts.Get("reminder.dateFormat"), Texts.Culture);
 
     /// <summary>A timed start in the event's own zone. Not for all-day events: their stored
     /// start is a date, and reading it through a zone names the wrong hour or even the wrong day.</summary>

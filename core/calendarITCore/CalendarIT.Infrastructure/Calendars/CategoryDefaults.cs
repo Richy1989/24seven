@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Persistence;
 
@@ -9,24 +10,24 @@ namespace CalendarIT.Infrastructure.Calendars;
 /// </summary>
 public static class CategoryDefaults
 {
-    public static readonly IReadOnlyList<(string Name, string Color)> Defaults =
+    public static readonly IReadOnlyList<(string Key, string Color)> Defaults =
     [
-        ("Work", "#6495ED"),      // cornflowerblue
-        ("Personal", "#3CB371"),  // mediumseagreen
-        ("Family", "#DAA520"),    // goldenrod
-        ("Important", "#FF6347"), // tomato
+        ("starter.work", "#6495ED"),      // cornflowerblue
+        ("starter.personal", "#3CB371"),  // mediumseagreen
+        ("starter.family", "#DAA520"),    // goldenrod
+        ("starter.important", "#FF6347"), // tomato
     ];
 
-    /// <summary>Stages the default categories for a user; the caller saves.</summary>
+    /// <summary>Stages the default categories for a user, named in the language that is set; the caller saves.</summary>
     public static void Seed(AppDbContext db, Guid userId, DateTime now)
     {
-        foreach (var (name, color) in Defaults)
+        foreach (var (key, color) in Defaults)
         {
             db.Categories.Add(new Category
             {
                 Id = Guid.NewGuid(),
                 OwnerUserId = userId,
-                Name = name,
+                Name = Texts.Get(key),
                 Color = color,
                 CreatedAt = now,
                 UpdatedAt = now,

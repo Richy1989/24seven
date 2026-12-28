@@ -18,6 +18,10 @@ public interface IProfileService
     /// <summary>Remembers the user's time-format preference (true = 24-hour, false = 12-hour).</summary>
     Task SetClockFormatAsync(Guid userId, bool use24Hour, CancellationToken cancellationToken = default);
 
+    /// <summary>Remembers the language mails and notifications are written in; one the server has no
+    /// texts for means English.</summary>
+    Task SetLanguageAsync(Guid userId, string? language, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Remembers the day calendar grids start on. <paramref name="weekStart"/> is "sunday",
     /// "monday" (either casing), or null to go back to following the browser locale. Returns

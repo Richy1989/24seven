@@ -969,6 +969,10 @@ namespace CalendarIT.Migrations.Sqlite.Migrations
                         .HasMaxLength(7)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LastActiveAtUtc")
                         .HasColumnType("TEXT");
 

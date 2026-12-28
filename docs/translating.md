@@ -1,6 +1,6 @@
 # Translating 24seven
 
-The web app and the Android app each have their own language files. Texts that come from the server, such as emails and some error messages, are still in English ([#22](https://github.com/Richy1989/24seven/issues/22)).
+The web app, the Android app and the server (emails, notifications, error messages) each have their own language files.
 
 ## The web app
 
@@ -53,3 +53,21 @@ In the texts:
 - `date_short_day` is a date pattern, not a text: `EEE d MMM` is "Mon 5 Dec".
 
 In the code, use `str(R.string.name)` or `plural(R.plurals.name, count)`. Both work outside the UI too.
+
+## The server
+
+The files are in [`core/calendarITCore/CalendarIT.Application/Locales`](../core/calendarITCore/CalendarIT.Application/Locales), one per language. `en.json` is the original.
+
+1. Copy `en.json` to `<code>.json`, with the same code as in the web app, and translate the values. Leave out what you don't know: missing texts show in English.
+2. Run `dotnet test --filter "FullyQualifiedName~TextsTests"` in `core/calendarITCore/`. It tells you about unknown keys and lost placeholders.
+3. Once every text is translated, add the language to `Finished` in [`TextsTests.cs`](../core/calendarITCore/CalendarIT.Tests/TextsTests.cs), so none goes missing later.
+
+The server uses the language by itself: it answers in the one the app is shown in, and writes emails and notifications in the one the account last signed in with or picked.
+
+In the texts:
+
+- Keep `{{names}}` and, in the `validation` texts, `{0}` and `{1}`.
+- `\n` is a line break. Emails are plain text: keep their lines under 80 characters.
+- `reminder.dateFormat` is a [date pattern](https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings), not a text: `dddd, d MMMM yyyy` is "Tuesday, 1 September 2026".
+
+In the code, use `Texts.Get("quota.events", ("count", 20000))`. Work that isn't done for a request needs the account's language around it: `using var language = Texts.In(user.Language);`. Logs, operator commands and errors only an app developer can cause stay English and are written in the code.

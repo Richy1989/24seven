@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Application.Notifications;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
@@ -124,14 +125,14 @@ public static class TaskReminders
     /// <summary>"is due on Tuesday, 1 December 2026" / "is due at Tuesday, 1 December 2026, 18:00 (Europe/Vienna)".</summary>
     public static string Body(TaskItem task, bool use24Hour) =>
         task.DueAllDay
-            ? $"\"{task.Title}\" is due on {ReminderDispatchJob.FormatDate(task.DueUtc!.Value)}."
-            : $"\"{task.Title}\" is due at {ReminderDispatchJob.FormatLocal(task.DueUtc!.Value, task.TimeZoneId, use24Hour)}.";
+            ? Texts.Get("reminder.taskAllDay", ("title", task.Title), ("date", ReminderDispatchJob.FormatDate(task.DueUtc!.Value)))
+            : Texts.Get("reminder.taskTimed", ("title", task.Title), ("when", ReminderDispatchJob.FormatLocal(task.DueUtc!.Value, task.TimeZoneId, use24Hour)));
 
     public static bool IsOpen(TaskItem task) => task.Status is TaskItemStatus.NeedsAction or TaskItemStatus.InProcess;
 
     /// <summary>The browser notification for a task (loaded on <paramref name="reminder"/>).</summary>
     public static PushMessage PushFor(TaskReminder reminder, DateTime key, bool use24Hour) =>
-        new($"Task: {reminder.Task!.Title}", Body(reminder.Task, use24Hour), Url: "/", Tag: $"{reminder.Id}:{key:O}");
+        new(Texts.Get("reminder.taskPush", ("title", reminder.Task!.Title)), Body(reminder.Task, use24Hour), Url: "/", Tag: $"{reminder.Id}:{key:O}");
 
     /// <summary>
     /// Sends the task reminders that came due in (windowStart, now] and logs each, one at a time,
@@ -157,7 +158,7 @@ public static class TaskReminders
             .ToHashSet();
         var ownerIds = due.Select(d => d.Task.Calendar!.OwnerUserId).Distinct().ToList();
         var owners = await db.Users.Where(u => ownerIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => (u.Email, Use24: u.Use24HourClock != false), cancellationToken);
+            .ToDictionaryAsync(u => u.Id, u => (u.Email, Use24: u.Use24HourClock != false, u.Language), cancellationToken);
         var subsByOwner = (await db.PushSubscriptions.Where(s => ownerIds.Contains(s.UserId)).ToListAsync(cancellationToken))
             .GroupBy(s => s.UserId)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -171,7 +172,8 @@ public static class TaskReminders
                 continue;
             }
             var ownerId = task.Calendar!.OwnerUserId;
-            var (email, use24) = owners.GetValueOrDefault(ownerId, (null, true));
+            var (email, use24, spoken) = owners.GetValueOrDefault(ownerId, (null, true, null));
+            using var language = Texts.In(spoken);
             var body = Body(task, use24);
             DateTime? retryUntil = null;
             try
@@ -197,7 +199,7 @@ public static class TaskReminders
                 {
                     var message = new MimeMessage();
                     message.To.Add(MailboxAddress.Parse(email));
-                    message.Subject = $"Task due: {task.Title}";
+                    message.Subject = Texts.Get("reminder.taskSubject", ("title", task.Title));
                     message.Body = new TextPart("plain") { Text = body };
                     await mail.QueueAsync(ownerId, message, OutboxKind.Reminder, cancellationToken, save: false);
                 }

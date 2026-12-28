@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
@@ -123,12 +124,12 @@ public class CalendarFeedFetcher
                 {
                     if (response.Headers.Location is not { } location)
                     {
-                        return new FeedFetchResult.Failed($"{current.Host} redirected without saying where to.");
+                        return new FeedFetchResult.Failed(Texts.Get("subscription.redirectNowhere", ("host", current.Host)));
                     }
                     var next = location.IsAbsoluteUri ? location : new Uri(current, location);
                     if (next.Scheme != Uri.UriSchemeHttps && next.Scheme != Uri.UriSchemeHttp)
                     {
-                        return new FeedFetchResult.Failed($"{current.Host} redirected to an address that isn't a web address.");
+                        return new FeedFetchResult.Failed(Texts.Get("subscription.redirectInvalid", ("host", current.Host)));
                     }
                     current = next;
                     continue;
@@ -140,8 +141,8 @@ public class CalendarFeedFetcher
                 if (!response.IsSuccessStatusCode)
                 {
                     return new FeedFetchResult.Failed(response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? $"{current.Host} wants a login for this calendar (answered {(int)response.StatusCode}). Use the private or secret link it offers."
-                        : $"{current.Host} answered {(int)response.StatusCode} {response.ReasonPhrase}.");
+                        ? Texts.Get("subscription.needsLogin", ("host", current.Host), ("status", (int)response.StatusCode))
+                        : Texts.Get("subscription.answered", ("host", current.Host), ("status", $"{(int)response.StatusCode} {response.ReasonPhrase}")));
                 }
                 if (response.Content.Headers.ContentLength > MaxBytes)
                 {
@@ -155,37 +156,37 @@ public class CalendarFeedFetcher
                 }
                 if (!body.TrimStart('﻿', ' ', '\r', '\n', '\t').StartsWith("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase))
                 {
-                    return new FeedFetchResult.Failed("That address didn't return a calendar (.ics) file.");
+                    return new FeedFetchResult.Failed(Texts.Get("subscription.notACalendar"));
                 }
                 return new FeedFetchResult.Fetched(
                     body,
                     response.Headers.ETag?.ToString(),
                     response.Content.Headers.LastModified?.ToString("R"));
             }
-            return new FeedFetchResult.Failed("The calendar's address redirected too many times.");
+            return new FeedFetchResult.Failed(Texts.Get("subscription.redirectTooMany"));
         }
         catch (OutboundHostBlockedException)
         {
             return new FeedFetchResult.Failed(
-                $"{current.Host} isn't reachable from this server: only calendars on the public internet can be subscribed to.");
+                Texts.Get("subscription.notPublic", ("host", current.Host)));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new FeedFetchResult.Failed($"{current.Host} didn't answer in time.");
+            return new FeedFetchResult.Failed(Texts.Get("subscription.timeout", ("host", current.Host)));
         }
         catch (HttpRequestException ex) when (ex.InnerException is OutboundHostBlockedException)
         {
             return new FeedFetchResult.Failed(
-                $"{current.Host} isn't reachable from this server: only calendars on the public internet can be subscribed to.");
+                Texts.Get("subscription.notPublic", ("host", current.Host)));
         }
         catch (Exception ex) when (ex is HttpRequestException or SocketException or IOException or TimeoutException)
         {
-            return new FeedFetchResult.Failed($"Couldn't connect to {current.Host}.");
+            return new FeedFetchResult.Failed(Texts.Get("subscription.noConnection", ("host", current.Host)));
         }
     }
 
     private static FeedFetchResult TooLarge() =>
-        new FeedFetchResult.Failed($"The calendar is larger than {MaxBytes / (1024 * 1024)} MB.");
+        new FeedFetchResult.Failed(Texts.Get("subscription.tooLarge", ("size", MaxBytes / (1024 * 1024))));
 
     /// <summary>The body as text, or null when it is longer than <see cref="MaxBytes"/>.</summary>
     private static async Task<string?> ReadCappedAsync(HttpContent content, CancellationToken cancellationToken)

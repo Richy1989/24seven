@@ -1,3 +1,5 @@
+using CalendarIT.Infrastructure.Identity;
+using CalendarIT.Application;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Mail;
 using CalendarIT.Infrastructure.Persistence;
@@ -88,16 +90,18 @@ public sealed class OutboxDispatchJob(
     {
         // userId is Guid.Empty for the batch of system mail (see RunAsync).
         var viaSystem = userId == Guid.Empty;
+        // Why a mail didn't go out is shown to its user in Settings; the log says it in English.
+        using var language = Texts.In(viaSystem ? null : await UserLanguages.OfAsync(db, userId, cancellationToken));
         var live = new List<OutboxMessage>();
         foreach (var m in messages)
         {
             if (m.ExpiresAtUtc is { } expires && expires <= now)
             {
-                GiveUp(db, m, "It expired before it could be sent.");
+                GiveUp(db, m, () => Texts.Get("outbox.expired"));
             }
             else if (m.Mime is null)
             {
-                GiveUp(db, m, "The message content is missing.");
+                GiveUp(db, m, () => Texts.Get("outbox.empty"));
             }
             else
             {
@@ -113,7 +117,7 @@ public sealed class OutboxDispatchJob(
         {
             foreach (var m in live)
             {
-                GiveUp(db, m, "The account is disabled.");
+                GiveUp(db, m, () => Texts.Get("outbox.disabled"));
             }
             return;
         }
@@ -125,9 +129,7 @@ public sealed class OutboxDispatchJob(
         {
             foreach (var m in live)
             {
-                GiveUp(db, m, viaSystem
-                    ? "The server's own mail account (SMTP_*) is no longer configured."
-                    : "No mail account is connected, or its stored password can't be read.");
+                GiveUp(db, m, () => Texts.Get(viaSystem ? "outbox.noSystemAccount" : "outbox.noAccount"));
             }
             return;
         }
@@ -140,8 +142,8 @@ public sealed class OutboxDispatchJob(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Couldn't connect or log in: everything for this user waits for the next attempt.
-            var reason = MailConnections.Describe(ex);
-            logger.LogWarning(ex, "Outbox: couldn't open the mail account of {Sender}: {Reason}", SenderOf(userId), reason);
+            string reason() => MailConnections.Describe(ex);
+            logger.LogWarning(ex, "Outbox: couldn't open the mail account of {Sender}: {Reason}", SenderOf(userId), InEnglish(reason));
             foreach (var m in live)
             {
                 Retry(db, m, now, reason);
@@ -164,13 +166,13 @@ public sealed class OutboxDispatchJob(
                 catch (SmtpCommandException ex) when (ex.ErrorCode is SmtpErrorCode.RecipientNotAccepted or SmtpErrorCode.SenderNotAccepted)
                 {
                     // Refused for this message alone and for good; the session is still usable.
-                    GiveUp(db, m, MailConnections.Describe(ex));
+                    GiveUp(db, m, () => MailConnections.Describe(ex));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     // The session is in an unknown state: this and the rest wait for the next attempt.
-                    var reason = MailConnections.Describe(ex);
-                    logger.LogWarning(ex, "Outbox: sending failed for {Sender}: {Reason}", SenderOf(userId), reason);
+                    string reason() => MailConnections.Describe(ex);
+                    logger.LogWarning(ex, "Outbox: sending failed for {Sender}: {Reason}", SenderOf(userId), InEnglish(reason));
                     foreach (var rest in live.Skip(i))
                     {
                         Retry(db, rest, now, reason);
@@ -187,6 +189,12 @@ public sealed class OutboxDispatchJob(
                 // Everything was sent; a failed goodbye changes nothing.
             }
         }
+    }
+
+    private static string InEnglish(Func<string> reason)
+    {
+        using var language = Texts.In(null);
+        return reason();
     }
 
     private static string SenderOf(Guid userId) => userId == Guid.Empty ? "the system account (SMTP_*)" : $"user {userId}";
@@ -212,10 +220,10 @@ public sealed class OutboxDispatchJob(
         logger.LogInformation("Sent {Kind} mail {MessageId} for user {UserId}", m.Kind, m.Id, m.UserId);
     }
 
-    private void Retry(AppDbContext db, OutboxMessage m, DateTime now, string reason)
+    private void Retry(AppDbContext db, OutboxMessage m, DateTime now, Func<string> reason)
     {
         m.Attempts++;
-        m.LastError = reason;
+        m.LastError = reason();
         if (m.Attempts >= MaxAttempts)
         {
             GiveUp(db, m, reason);
@@ -235,7 +243,7 @@ public sealed class OutboxDispatchJob(
         _ => TimeSpan.FromHours(6),
     };
 
-    private void GiveUp(AppDbContext db, OutboxMessage m, string reason)
+    private void GiveUp(AppDbContext db, OutboxMessage m, Func<string> reason)
     {
         if (m.Kind == OutboxKind.PasswordReset)
         {
@@ -244,7 +252,7 @@ public sealed class OutboxDispatchJob(
             logger.LogWarning(
                 "[password-reset:no-mail] the reset mail for user {UserId} could not be sent ({Reason}). " +
                 "To issue a link by hand, run: " + PasswordResetMailer.ResetCommandHint,
-                m.UserId, reason);
+                m.UserId, InEnglish(reason));
             db.OutboxMessages.Remove(m);
             return;
         }
@@ -253,13 +261,13 @@ public sealed class OutboxDispatchJob(
             logger.LogWarning(
                 "[email-confirmation:no-mail] the confirmation mail for user {UserId} could not be sent ({Reason}). " +
                 "The user can ask for a new one, or confirm the account by hand: " + EmailConfirmationHint,
-                m.UserId, reason);
+                m.UserId, InEnglish(reason));
             db.OutboxMessages.Remove(m);
             return;
         }
         m.Status = OutboxStatus.Failed;
-        m.LastError = reason;
-        logger.LogWarning("Gave up on {Kind} mail {MessageId} for user {UserId}: {Reason}", m.Kind, m.Id, m.UserId, reason);
+        m.LastError = reason();
+        logger.LogWarning("Gave up on {Kind} mail {MessageId} for user {UserId}: {Reason}", m.Kind, m.Id, m.UserId, InEnglish(reason));
     }
 }
 

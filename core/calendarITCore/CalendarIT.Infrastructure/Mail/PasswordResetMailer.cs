@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Domain;
 using Microsoft.Extensions.Logging;
 using MimeKit;
@@ -9,9 +10,9 @@ public interface IPasswordResetMailer
 {
     /// <summary>
     /// Queues the link for the user's own mail account. When there is none, nothing is sent and the
-    /// operator is told (without the link) how to issue one by hand.
+    /// operator is told (without the link) how to issue one by hand. <c>language</c>: the account's.
     /// </summary>
-    Task SendAsync(Guid userId, string toAddress, string resetLink, CancellationToken cancellationToken = default);
+    Task SendAsync(Guid userId, string toAddress, string resetLink, string? language = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -41,24 +42,13 @@ public sealed class PasswordResetMailer(
     /// <summary>What the operator runs instead; the link goes to their terminal, never to the log.</summary>
     public const string ResetCommandHint = "dotnet calendarITCore.dll reset-password-link <email> (see docs/self-hosting.md, \"Password recovery\")";
 
-    public async Task SendAsync(Guid userId, string toAddress, string resetLink, CancellationToken cancellationToken = default)
+    public async Task SendAsync(Guid userId, string toAddress, string resetLink, string? language = null, CancellationToken cancellationToken = default)
     {
+        using var speaking = Texts.In(language);
         var message = new MimeMessage();
         message.To.Add(MailboxAddress.Parse(toAddress));
-        message.Subject = "Reset your 24seven password";
-        message.Body = new TextPart("plain")
-        {
-            Text = $"""
-                Someone asked to reset the password for your 24seven account.
-
-                Open this link to choose a new one:
-
-                {resetLink}
-
-                The link can be used once, and stops working as soon as the password changes.
-                If this wasn't you, ignore this email — nothing has changed yet.
-                """,
-        };
+        message.Subject = Texts.Get("mail.reset.subject");
+        message.Body = new TextPart("plain") { Text = Texts.Get("mail.reset.body", ("link", resetLink)) };
 
         // The operator's system account when there is one: it reaches the address without passing
         // through a server the account's owner picked. Otherwise the user's own account.

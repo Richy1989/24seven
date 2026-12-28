@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using calendarITCore.Extensions;
 using CalendarIT.Application.Calendars;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +25,7 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
         var outcome = await categories.CreateAsync(User.GetUserId(), request, cancellationToken);
         return outcome.Status == CategorySaveStatus.Saved
             ? CreatedAtAction(nameof(List), outcome.Category)
-            : Conflict(new { error = "A category with that name already exists." });
+            : Conflict(new { error = Texts.Get("category.nameTaken") });
     }
 
     [HttpPut("{id:guid}")]
@@ -37,7 +38,7 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
         return outcome.Status switch
         {
             CategorySaveStatus.Saved => Ok(outcome.Category),
-            CategorySaveStatus.DuplicateName => Conflict(new { error = "A category with that name already exists." }),
+            CategorySaveStatus.DuplicateName => Conflict(new { error = Texts.Get("category.nameTaken") }),
             _ => NotFound(),
         };
     }

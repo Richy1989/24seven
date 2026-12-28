@@ -133,7 +133,7 @@ public sealed class SaveEventRequest : IValidatableObject
         // may equal the start (a zero-length marker) but never precede it.
         if (End is { } end && end < Start)
         {
-            yield return new ValidationResult("The end can't be before the start.", [nameof(End)]);
+            yield return new ValidationResult(Texts.Get("event.endBeforeStart"), [nameof(End)]);
         }
     }
 }

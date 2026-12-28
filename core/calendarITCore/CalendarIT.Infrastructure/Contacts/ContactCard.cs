@@ -250,7 +250,7 @@ public static class ContactCard
         var ok = b.Length == 7 && b.StartsWith("--", StringComparison.Ordinal) && b[4] == '-' && TryDate(2000, b[2..4], b[5..], out _)
             || b.Length == 10 && b[4] == '-' && b[7] == '-'
                 && int.TryParse(b[..4], NumberStyles.None, CultureInfo.InvariantCulture, out var y) && TryDate(y, b[5..7], b[8..], out _);
-        return ok ? b : throw new InvalidInputException("A birthday is a date: YYYY-MM-DD, or --MM-DD without the year.");
+        return ok ? b : throw new InvalidInputException(Texts.Get("contact.birthday"));
     }
 
     // --- Writing ---------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using Ical.Net;
 using Ical.Net.DataTypes;
 using Ical.Net.Serialization.DataTypes;
@@ -45,7 +46,7 @@ public static class RecurrenceRules
         }
         if (trimmed.Length > MaxLength)
         {
-            error = $"The repeat rule is longer than {MaxLength} characters.";
+            error = Texts.Get("repeat.tooLong", ("count", MaxLength));
             return false;
         }
 
@@ -56,13 +57,13 @@ public static class RecurrenceRules
         }
         catch (Exception)
         {
-            error = "The repeat rule isn't a valid iCalendar RRULE.";
+            error = Texts.Get("repeat.invalid");
             return false;
         }
 
         if (!IsSupported(rule))
         {
-            error = "Repeating more often than hourly isn't supported.";
+            error = Texts.Get("repeat.tooOften");
             return false;
         }
 

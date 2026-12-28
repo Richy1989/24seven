@@ -30,6 +30,8 @@ class FakeServer {
     val passwordChanges = AtomicInteger()
     /** The addresses reset links were asked for. */
     val resetRequests = CopyOnWriteArrayList<String>()
+    /** The languages accounts were told to be written to in. */
+    val languages = CopyOnWriteArrayList<String>()
     /** After a password change: no refresh is accepted until the next login. */
     private var sessionsEnded = false
     var accessValidFor = 900L
@@ -58,6 +60,10 @@ class FakeServer {
                 "/api/auth/forgot-password" -> {
                     resetRequests += json.parseToJsonElement(request.body!!.utf8()).jsonObject["email"]!!.jsonPrimitive.content
                     response(202, "")
+                }
+                "/api/profile/language" -> {
+                    languages += json.parseToJsonElement(request.body!!.utf8()).jsonObject["language"]!!.jsonPrimitive.content
+                    response(204, "")
                 }
                 "/api/auth/change-password" -> {
                     val body = json.parseToJsonElement(request.body!!.utf8()).jsonObject

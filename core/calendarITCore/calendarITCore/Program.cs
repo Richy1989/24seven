@@ -102,7 +102,7 @@ builder.Services.AddRateLimiter(options =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
 });
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.ModelMetadataDetailsProviders.Add(new TranslatedValidation()));
 builder.Services.AddOpenApi();
 
 // Errors leave as RFC 7807 problem responses: a 400 with the reason for input the caller can
@@ -169,6 +169,7 @@ if (app.Configuration.Setting("APPLY_MIGRATIONS", true))
 
 app.UseForwardedHeaders();        // behind nginx/Traefik — must come first
 app.UseRequestLog();              // one short line per request, path only (see UseRequestLog)
+app.UseRequestLanguage();         // what the answers are written in
 app.UseExceptionHandler();        // inside the request log, so it records the final status
 app.UseSecurityHeaders();
 

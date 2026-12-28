@@ -35,7 +35,7 @@ public sealed class InvalidInputExceptionHandler(IProblemDetailsService problems
             ProblemDetails =
             {
                 Status = status,
-                Title = "The request couldn't be processed.",
+                Title = Texts.Get("error.title"),
                 Detail = detail,
             },
         });

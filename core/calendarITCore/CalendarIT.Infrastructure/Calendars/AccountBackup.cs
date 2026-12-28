@@ -197,7 +197,7 @@ public sealed class AccountBackup(
 
     private static async Task<(Manifest Manifest, Dictionary<string, byte[]> Files)> ReadAsync(Stream backup, CancellationToken cancellationToken)
     {
-        const string notABackup = "That file isn't a 24seven backup.";
+        var notABackup = Texts.Get("backup.notABackup");
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         try
         {
@@ -219,7 +219,7 @@ public sealed class AccountBackup(
                     total += read;
                     if (content.Length + read > MaxFileBytes || total > MaxTotalBytes)
                     {
-                        throw new InvalidInputException("That backup is too large to restore here.");
+                        throw new InvalidInputException(Texts.Get("backup.tooLarge"));
                     }
                     content.Write(chunk, 0, read);
                 }
@@ -245,7 +245,7 @@ public sealed class AccountBackup(
             throw new InvalidInputException(notABackup);
         }
         return manifest.Version > Version
-            ? throw new InvalidInputException("That backup is from a newer version of 24seven. Update this server first.")
+            ? throw new InvalidInputException(Texts.Get("backup.newer"))
             : (manifest, files);
     }
 

@@ -3,6 +3,7 @@ import { api } from './client'
 import type { components } from './schema'
 import { authHeaders } from '../auth/session'
 import { problemMessage } from './errors'
+import { apiFetch } from './http'
 
 export type AddressBookDto = components['schemas']['AddressBookDto']
 export type ContactSummaryDto = components['schemas']['ContactSummaryDto']
@@ -69,13 +70,13 @@ export async function deleteContact(id: string): Promise<void> {
 
 /** The contact's picture as an object URL (the endpoint needs the access token, so no plain <img src>). */
 export async function fetchContactPhoto(id: string): Promise<string | null> {
-  const res = await fetch(`/api/contacts/${encodeURIComponent(id)}/photo`, { headers: await authHeaders() })
+  const res = await apiFetch(`/api/contacts/${encodeURIComponent(id)}/photo`, { headers: await authHeaders() })
   if (!res.ok) return null
   return URL.createObjectURL(await res.blob())
 }
 
 export async function setContactPhoto(id: string, image: Blob): Promise<ContactDto> {
-  const res = await fetch(`/api/contacts/${encodeURIComponent(id)}/photo`, {
+  const res = await apiFetch(`/api/contacts/${encodeURIComponent(id)}/photo`, {
     method: 'PUT',
     headers: { ...(await authHeaders()), 'Content-Type': image.type || 'image/jpeg' },
     body: image,
@@ -92,7 +93,7 @@ export async function clearContactPhoto(id: string): Promise<ContactDto> {
 
 /** One contact as vCard text — kept before a delete, so Undo can bring it back whole. */
 export async function exportContactVcf(id: string): Promise<string> {
-  const res = await fetch(`/api/contacts/${encodeURIComponent(id)}/vcf`, { headers: await authHeaders() })
+  const res = await apiFetch(`/api/contacts/${encodeURIComponent(id)}/vcf`, { headers: await authHeaders() })
   if (!res.ok) throw new Error(i18next.t('error.export'))
   return res.text()
 }
@@ -100,7 +101,7 @@ export async function exportContactVcf(id: string): Promise<string> {
 /** All contacts, or one address book's, as a .vcf blob. */
 export async function exportVcf(addressBookId?: string): Promise<Blob> {
   const url = addressBookId ? `/api/addressbooks/${encodeURIComponent(addressBookId)}/export` : '/api/contacts/export'
-  const res = await fetch(url, { headers: await authHeaders() })
+  const res = await apiFetch(url, { headers: await authHeaders() })
   if (!res.ok) throw new Error(i18next.t('error.export'))
   return res.blob()
 }
@@ -114,7 +115,7 @@ export async function importVcf(file: Blob, target?: ContactImportTarget): Promi
   if (target?.newAddressBookName) params.set('newAddressBookName', target.newAddressBookName)
   else if (target?.addressBookId) params.set('addressBookId', target.addressBookId)
   const qs = params.toString()
-  const res = await fetch(`/api/contacts/import${qs ? `?${qs}` : ''}`, {
+  const res = await apiFetch(`/api/contacts/import${qs ? `?${qs}` : ''}`, {
     method: 'POST',
     headers: { ...(await authHeaders()), 'Content-Type': 'text/vcard' },
     body: file,

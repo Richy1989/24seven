@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Calendars;
 using CalendarIT.Infrastructure.Notifications;
@@ -14,19 +15,19 @@ namespace CalendarIT.Infrastructure.Mail;
 /// <summary>
 /// Builds iMIP (RFC 6047) invitation emails: a plain-text summary plus a text/calendar
 /// part carrying METHOD:REQUEST (invite/update) or METHOD:CANCEL. Pure — no I/O — so
-/// the message shape is unit-testable.
+/// the message shape is unit-testable. Written in the language that is set (<see cref="Texts.In"/>).
 /// </summary>
 public static class InvitationBuilder
 {
     public static MimeMessage BuildRequest(MailAccount organizer, DomainEvent evt, Attendee recipient) =>
         Build(organizer, evt, recipient, "REQUEST",
-            subject: $"Invitation: {evt.Title}",
-            intro: $"{organizer.Address} invites you to:");
+            subject: Texts.Get("invitation.subject", ("title", evt.Title)),
+            intro: Texts.Get("invitation.intro", ("organizer", organizer.Address)));
 
     public static MimeMessage BuildCancel(MailAccount organizer, DomainEvent evt, Attendee recipient) =>
         Build(organizer, evt, recipient, "CANCEL",
-            subject: $"Cancelled: {evt.Title}",
-            intro: $"{organizer.Address} cancelled:");
+            subject: Texts.Get("invitation.cancelSubject", ("title", evt.Title)),
+            intro: Texts.Get("invitation.cancelIntro", ("organizer", organizer.Address)));
 
     /// <summary>
     /// An iMIP REPLY: our RSVP to an invitation we received. Carries METHOD:REPLY with the same
@@ -35,12 +36,12 @@ public static class InvitationBuilder
     /// </summary>
     public static MimeMessage BuildReply(MailAccount replier, DomainEvent evt, AttendeeStatus status)
     {
-        var (partStat, verb) = status switch
+        var (partStat, text) = status switch
         {
-            AttendeeStatus.Accepted => ("ACCEPTED", "Accepted"),
-            AttendeeStatus.Declined => ("DECLINED", "Declined"),
-            AttendeeStatus.Tentative => ("TENTATIVE", "Tentatively accepted"),
-            _ => ("NEEDS-ACTION", "Responded to"),
+            AttendeeStatus.Accepted => ("ACCEPTED", "invitation.accepted"),
+            AttendeeStatus.Declined => ("DECLINED", "invitation.declined"),
+            AttendeeStatus.Tentative => ("TENTATIVE", "invitation.tentative"),
+            _ => ("NEEDS-ACTION", "invitation.responded"),
         };
 
         var organizerEmail = evt.OrganizerEmail
@@ -67,10 +68,10 @@ public static class InvitationBuilder
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(replier.Address, replier.Address));
         message.To.Add(MailboxAddress.Parse(organizerEmail));
-        message.Subject = $"{verb}: {evt.Title}";
+        message.Subject = Texts.Get(text, ("title", evt.Title));
         message.Body = new MultipartAlternative
         {
-            new TextPart("plain") { Text = $"{replier.Address} has responded \"{partStat}\" to \"{evt.Title}\"." },
+            new TextPart("plain") { Text = Texts.Get(text + "Text", ("guest", replier.Address), ("title", evt.Title)) },
             calendarPart,
         };
         return message;
@@ -119,8 +120,8 @@ public static class InvitationBuilder
         {
             var first = ReminderDispatchJob.FormatDate(evt.StartUtc);
             return evt.EndUtc is { } last && last.Date > evt.StartUtc.Date
-                ? $"{first} – {ReminderDispatchJob.FormatDate(last)} (all day)"
-                : $"{first} (all day)";
+                ? Texts.Get("invitation.allDay", ("date", $"{first} – {ReminderDispatchJob.FormatDate(last)}"))
+                : Texts.Get("invitation.allDay", ("date", first));
         }
         return ReminderDispatchJob.FormatLocal(evt.StartUtc, evt.TimeZoneId, use24Hour: true);
     }

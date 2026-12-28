@@ -22,12 +22,14 @@ object AppLanguage {
         return offered.firstOrNull { it.toLanguageTag() == picked.toLanguageTag() } ?: offered.firstOrNull { it.language == picked.language }
     }
 
-    fun pick(context: Context, locale: Locale?) {
+    /** Returns the tag of the language the app is in from now on. */
+    fun pick(context: Context, locale: Locale?): String {
         val manager = manager(context)
         manager.applicationLocales = when (locale) {
             null -> LocaleList.getEmptyLocaleList()
             else -> LocaleList(inRegion(locale, manager.systemLocales[0]?.country.orEmpty()))
         }
+        return (locale ?: manager.systemLocales[0] ?: Locale.ENGLISH).toLanguageTag()
     }
 
     /** [locale] in the phone's region: it decides the first day of the week, and picking English in Austria mustn't move that. */

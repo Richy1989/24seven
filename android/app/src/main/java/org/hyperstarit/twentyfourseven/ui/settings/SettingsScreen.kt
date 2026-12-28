@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.hyperstarit.twentyfourseven.BuildConfig
 import org.hyperstarit.twentyfourseven.R
+import org.hyperstarit.twentyfourseven.accounts.Accounts
 import org.hyperstarit.twentyfourseven.briefing.BriefingNotification
 import org.hyperstarit.twentyfourseven.push.PushRegistrar
 import org.hyperstarit.twentyfourseven.reminders.ReminderPrefs
@@ -82,10 +83,16 @@ class SettingsViewModel @Inject constructor(
     private val contacts: SystemContacts,
     private val scheduler: org.hyperstarit.twentyfourseven.sync.SyncScheduler,
     private val push: PushRegistrar,
+    private val accounts: Accounts,
 ) : ViewModel() {
     val theme = appearance.theme
 
     fun setTheme(choice: ThemeChoice) = appearance.setTheme(choice)
+
+    /** Outlives the screen, which Android restarts in the new language. */
+    fun tellLanguage(language: String) {
+        appScope.launch { accounts.tellLanguage(language) }
+    }
 
     /** The UnifiedPush distributor in use (package name), or null: then the app syncs on a schedule. */
     var pushDistributor by mutableStateOf(push.current())
@@ -222,7 +229,7 @@ fun SettingsScreen(
                 }
             }
 
-            LanguagePanel()
+            LanguagePanel(viewModel::tellLanguage)
 
             SectionLabel(str(R.string.reminders), Modifier.padding(start = 4.dp, top = 14.dp))
             Panel(padding = 0.dp) {
@@ -333,7 +340,7 @@ fun SettingsScreen(
 /** A miniature of a theme: its canvas, a surface card, and the spectrum. */
 /** The app's language; hidden while there is nothing to choose between. */
 @Composable
-private fun LanguagePanel() {
+private fun LanguagePanel(onPicked: (String) -> Unit) {
     val c = Brand.colors
     val context = LocalContext.current
     val offered = remember(context) { AppLanguage.offered(context) }
@@ -346,7 +353,7 @@ private fun LanguagePanel() {
             ChoiceChip(
                 picked?.let(AppLanguage::nameOf) ?: str(R.string.language_phone),
                 listOf<Pair<java.util.Locale?, String>>(null to str(R.string.language_phone)) + offered.map { it to AppLanguage.nameOf(it) },
-                { AppLanguage.pick(context, it) }, // Android restarts the activity in it
+                { onPicked(AppLanguage.pick(context, it)) }, // Android restarts the activity in it
             )
         }
     }

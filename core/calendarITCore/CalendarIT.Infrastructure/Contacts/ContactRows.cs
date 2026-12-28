@@ -60,7 +60,7 @@ public static class ContactRows
         var text = VCardWriter.Write(card);
         if (Encoding.UTF8.GetByteCount(text) > MaxVCardBytes)
         {
-            throw new InvalidInputException("This contact is too large to keep. Remove its picture or some of its details.");
+            throw new InvalidInputException(Texts.Get("contact.tooLarge"));
         }
         var hash = ContactCard.ContentHash(card);
         if (hash == contact.ContentHash && contact.VCard.Length > 0)

@@ -1,3 +1,4 @@
+using CalendarIT.Infrastructure.Identity;
 using System.Text;
 using CalendarIT.Application;
 using CalendarIT.Application.Contacts;
@@ -89,7 +90,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
     }
 
     private static string CheckName(string name) =>
-        string.IsNullOrWhiteSpace(name) ? throw new InvalidInputException("An address book needs a name.") : Clip(name.Trim(), 200)!;
+        string.IsNullOrWhiteSpace(name) ? throw new InvalidInputException(Texts.Get("contact.bookNeedsName")) : Clip(name.Trim(), 200)!;
 
     private static string? CheckColor(string? color)
     {
@@ -248,7 +249,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         }
         return ContactRows.Prepare(cards[0], out _)
             ? cards[0]
-            : throw new InvalidInputException("This contact has nothing to call it by, or is too large to keep.");
+            : throw new InvalidInputException(Texts.Get("contact.noName"));
     }
 
     /// <summary>Moves the contact to <paramref name="target"/> when that is another address book of
@@ -262,7 +263,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         await OwnBookAsync(userId, bookId, cancellationToken);
         if (await db.Contacts.AnyAsync(c => c.AddressBookId == bookId && c.Uid == contact.Uid, cancellationToken))
         {
-            throw new InvalidInputException("That address book already has this contact.");
+            throw new InvalidInputException(Texts.Get("contact.copyExists"));
         }
         var taken = await TakenNamesAsync(bookId, cancellationToken);
         if (taken.Contains(contact.ResourceName))
@@ -298,10 +299,10 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
     {
         if (data.Length > MaxPhotoBytes)
         {
-            throw new InvalidInputException($"A contact picture can be up to {MaxPhotoBytes / 1024} KB.");
+            throw new InvalidInputException(Texts.Get("contact.photoTooLarge", ("size", MaxPhotoBytes / 1024)));
         }
         var contentType = ImageSignatures.Detect(data)
-            ?? throw new InvalidInputException("That file isn't a PNG, JPEG, WebP, or GIF image.");
+            ?? throw new InvalidInputException(Texts.Get("picture.type"));
         var contact = await OwnContactAsync(userId, contactId, cancellationToken);
         if (contact is null)
         {
@@ -359,7 +360,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
         var cards = VCardReader.Parse(VCardReader.Decode(file), MaxImportCards);
         if (cards.Count == 0)
         {
-            throw new InvalidInputException("There are no contacts in that file.");
+            throw new InvalidInputException(Texts.Get("import.noContacts"));
         }
 
         Guid bookId;
@@ -503,7 +504,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
             FullName = Trim(request.FullName),
         };
         var fullName = ContactCard.DeriveFullName(fields)
-            ?? throw new InvalidInputException("A contact needs a name, an organization, an email address or a phone number.");
+            ?? throw new InvalidInputException(Texts.Get("contact.needsName"));
         return new ContactFields
         {
             FullName = fullName,
@@ -544,7 +545,7 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
     private async Task<Guid> OwnBookAsync(Guid userId, Guid addressBookId, CancellationToken cancellationToken) =>
         await db.AddressBooks.AnyAsync(b => b.Id == addressBookId && b.OwnerUserId == userId, cancellationToken)
             ? addressBookId
-            : throw new InvalidInputException("That address book doesn't exist.");
+            : throw new InvalidInputException(Texts.Get("contact.bookMissing"));
 
     private DateTime Now() => ContactRows.TruncateToMicroseconds(timeProvider.GetUtcNow().UtcDateTime);
 
@@ -560,8 +561,6 @@ public sealed class ContactService(AppDbContext db, TimeProvider timeProvider, Q
 /// <summary>The address book a contact lands in when nobody said: the user's first, created on demand.</summary>
 public static class DefaultAddressBook
 {
-    public const string Name = "Contacts";
-
     /// <summary>Made once however many requests ask at the same time, as the first calendar is
     /// (<see cref="DefaultCalendar"/>).</summary>
     public static async Task<AddressBook> GetOrCreateAsync(AppDbContext db, TimeProvider timeProvider, Guid userId, CancellationToken cancellationToken = default)
@@ -586,8 +585,9 @@ public static class DefaultAddressBook
 
     private static async Task<AddressBook> CreateAsync(AppDbContext db, TimeProvider timeProvider, Guid userId, CancellationToken cancellationToken)
     {
+        using var language = Texts.In(await UserLanguages.OfAsync(db, userId, cancellationToken));
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var book = new AddressBook { Id = DefaultCalendar.IdFor(userId), OwnerUserId = userId, Name = Name, CreatedAt = now, UpdatedAt = now };
+        var book = new AddressBook { Id = DefaultCalendar.IdFor(userId), OwnerUserId = userId, Name = Texts.Get("starter.addressBook"), CreatedAt = now, UpdatedAt = now };
         db.AddressBooks.Add(book);
         try
         {

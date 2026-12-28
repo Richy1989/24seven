@@ -974,6 +974,10 @@ namespace CalendarIT.Migrations.Postgres.Migrations
                         .HasMaxLength(7)
                         .HasColumnType("character varying(7)");
 
+                    b.Property<string>("Language")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTime?>("LastActiveAtUtc")
                         .HasColumnType("timestamp with time zone");
 

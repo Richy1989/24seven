@@ -1,0 +1,208 @@
+{
+  "mail": {
+    "activate": {
+      "subject": "Aktiviere dein 24seven-Konto",
+      "body": "Jemand hat sich mit dieser E-Mail-Adresse bei 24seven registriert.\n\nWenn du das warst, öffne diesen Link, um dein Konto zu aktivieren:\n\n{{link}}\n\nDer Link gilt zwei Stunden; auf der Anmeldeseite kannst du einen neuen anfordern.\nWenn du das nicht warst, ignoriere diese E-Mail – das Konto bleibt inaktiv und\nkann nicht benutzt werden."
+    },
+    "reset": {
+      "subject": "Setze dein 24seven-Passwort zurück",
+      "body": "Jemand möchte das Passwort deines 24seven-Kontos zurücksetzen.\n\nÖffne diesen Link, um ein neues zu wählen:\n\n{{link}}\n\nDer Link funktioniert einmal und wird ungültig, sobald sich das Passwort ändert.\nWenn du das nicht warst, ignoriere diese E-Mail – es wurde noch nichts geändert."
+    },
+    "signup": {
+      "subject_one": "Ein neues Konto wartet auf 24seven",
+      "subject_other": "{{count}} neue Konten warten auf 24seven",
+      "body": "Jemand hat sich auf deinem 24seven-Server registriert. Es warten auf Aktivierung:\n\n{{accounts}}\n\n{{how}}\n\n{{settings}}",
+      "more": "… und {{count}} weitere",
+      "byEmail": "Neue Konten werden über den zugeschickten Link aktiviert. Wenn du jemanden nicht kennst, entferne das Konto vorher.",
+      "byAdmin": "Eine Anmeldung ist erst möglich, wenn du das Konto aktivierst.",
+      "settings": "Einstellungen → Benutzer"
+    }
+  },
+  "invitation": {
+    "subject": "Einladung: {{title}}",
+    "intro": "{{organizer}} lädt dich ein:",
+    "cancelSubject": "Abgesagt: {{title}}",
+    "cancelIntro": "{{organizer}} hat abgesagt:",
+    "allDay": "{{date}} (ganztägig)",
+    "accepted": "Zugesagt: {{title}}",
+    "declined": "Abgelehnt: {{title}}",
+    "tentative": "Mit Vorbehalt zugesagt: {{title}}",
+    "responded": "Beantwortet: {{title}}",
+    "acceptedText": "{{guest}} hat für „{{title}}“ zugesagt.",
+    "declinedText": "{{guest}} hat „{{title}}“ abgelehnt.",
+    "tentativeText": "{{guest}} hat für „{{title}}“ mit Vorbehalt zugesagt.",
+    "respondedText": "{{guest}} hat auf „{{title}}“ geantwortet."
+  },
+  "reminder": {
+    "dateFormat": "dddd, d. MMMM yyyy",
+    "subject": "Erinnerung: {{title}}",
+    "snoozed": "Erneute Erinnerung: {{title}}",
+    "mailAllDay": "„{{title}}“ ist am {{date}} (ganztägig).",
+    "mailTimed": "„{{title}}“ beginnt: {{when}}.",
+    "pushAllDay": "Ganztägig am {{date}}.",
+    "pushTimed": "Beginn: {{when}}.",
+    "location": "Ort: {{location}}",
+    "late": "Diese Erinnerung kommt zu spät: Der Server lief zu ihrer Zeit nicht.",
+    "taskSubject": "Aufgabe fällig: {{title}}",
+    "taskPush": "Aufgabe: {{title}}",
+    "taskAllDay": "„{{title}}“ ist am {{date}} fällig.",
+    "taskTimed": "„{{title}}“ ist fällig: {{when}}."
+  },
+  "starter": {
+    "calendar": "Persönlich",
+    "addressBook": "Kontakte",
+    "work": "Arbeit",
+    "personal": "Persönlich",
+    "family": "Familie",
+    "important": "Wichtig"
+  },
+  "auth": {
+    "disabled": "Dieses Konto wurde deaktiviert. Wende dich an den Admin des Servers.",
+    "notActivated": "Dieses Konto ist noch nicht aktiviert. Öffne den Link in der Aktivierungs-E-Mail oder bitte den Admin des Servers, es zu aktivieren.",
+    "registrationDisabled": "Auf diesem Server ist die Registrierung deaktiviert.",
+    "registrationFailed": "Die Registrierung ist fehlgeschlagen.",
+    "invalidLogin": "E-Mail-Adresse oder Passwort ist falsch.",
+    "accountNotFound": "Das Konto wurde nicht gefunden.",
+    "resetLinkInvalid": "Dieser Link zum Zurücksetzen ist nicht mehr gültig. Fordere einen neuen an.",
+    "activationLinkInvalid": "Dieser Aktivierungslink ist nicht mehr gültig. Fordere auf der Anmeldeseite einen neuen an.",
+    "noActivationMail": "Dieser Server kann keine Aktivierungs-E-Mails senden. Bitte den Admin, dein Konto zu aktivieren."
+  },
+  "password": {
+    "wrong": "Das Passwort ist falsch.",
+    "tooShort": "Passwörter müssen mindestens {{count}} Zeichen haben.",
+    "symbol": "Passwörter müssen mindestens ein Sonderzeichen enthalten.",
+    "digit": "Passwörter müssen mindestens eine Ziffer enthalten (0–9).",
+    "lower": "Passwörter müssen mindestens einen Kleinbuchstaben enthalten (a–z).",
+    "upper": "Passwörter müssen mindestens einen Großbuchstaben enthalten (A–Z).",
+    "unique": "Passwörter müssen mindestens {{count}} verschiedene Zeichen enthalten."
+  },
+  "admin": {
+    "disableSelf": "Du kannst dein eigenes Konto nicht deaktivieren.",
+    "deleteSelf": "Du kannst dein eigenes Konto nicht löschen.",
+    "onlyActive": "Nur ein aktiviertes, nicht gesperrtes Konto kann Admin werden.",
+    "demoteSelf": "Du kannst dir die Adminrechte nicht selbst entziehen. Das kann nur ein anderer Admin.",
+    "noEmail": "Dieses Konto hat keine E-Mail-Adresse."
+  },
+  "error": {
+    "title": "Die Anfrage konnte nicht verarbeitet werden.",
+    "stale": "Das wurde inzwischen anderswo geändert, deshalb wurde deine Änderung nicht gespeichert. Öffne es erneut, um den aktuellen Stand zu sehen."
+  },
+  "validation": {
+    "required": "Das Feld „{0}“ muss ausgefüllt sein.",
+    "email": "Das Feld „{0}“ enthält keine gültige E-Mail-Adresse.",
+    "maxLength": "Das Feld „{0}“ ist zu lang: Das Limit ist {1}.",
+    "minLength": "Das Feld „{0}“ ist zu kurz: Das Minimum ist {1}.",
+    "range": "Das Feld „{0}“ muss zwischen {1} und {2} liegen.",
+    "pattern": "Das Feld „{0}“ hat nicht das erwartete Format."
+  },
+  "event": {
+    "endBeforeStart": "Das Ende kann nicht vor dem Beginn liegen.",
+    "dateRange": "Datumsangaben müssen zwischen den Jahren 1600 und 2199 liegen.",
+    "splitInvitation": "Das ist eine Einladung – nur wer sie organisiert, kann die Serie teilen.",
+    "copyExists": "In diesem Kalender gibt es bereits eine Kopie dieses Termins.",
+    "onlyInvitation": "Nur eine erhaltene Einladung kann beantwortet werden: mit Zusage, Absage oder Vorbehalt."
+  },
+  "repeat": {
+    "tooLong": "Die Wiederholungsregel ist länger als {{count}} Zeichen.",
+    "invalid": "Die Wiederholungsregel ist keine gültige iCalendar-RRULE.",
+    "tooOften": "Öfter als stündlich kann sich ein Termin nicht wiederholen."
+  },
+  "task": {
+    "missing": "Diese Aufgabe gibt es nicht.",
+    "tooDeep": "Unteraufgaben gibt es nur eine Ebene tief: Eine Unteraufgabe kann keine eigenen haben.",
+    "hasSubtasks": "Eine Aufgabe mit Unteraufgaben kann nicht selbst zur Unteraufgabe werden.",
+    "copyExists": "In diesem Kalender gibt es bereits eine Kopie dieser Aufgabe."
+  },
+  "calendar": {
+    "missing": "Diesen Kalender gibt es nicht.",
+    "last": "Du kannst deinen letzten Kalender nicht löschen.",
+    "keepOne": "Jedes Konto behält mindestens einen eigenen Kalender."
+  },
+  "category": {
+    "missing": "Diese Kategorie gibt es nicht.",
+    "nameTaken": "Eine Kategorie mit diesem Namen gibt es bereits."
+  },
+  "subscription": {
+    "notAnAddress": "Das ist keine Webadresse eines Kalenders (https://… oder webcal://…) im öffentlichen Internet.",
+    "unreadableAnswer": "Unter dieser Adresse liegt keine lesbare Kalenderdatei (.ics).",
+    "failed": "Der Kalender konnte nicht gelesen werden.",
+    "unreadable": "Die Kalenderdatei konnte nicht gelesen werden.",
+    "tooMany": "Der Kalender enthält mehr als {{count}} Termine.",
+    "refresh": "Aktualisiert wird alle 1, 6 oder 12 Stunden oder einmal am Tag.",
+    "redirectNowhere": "{{host}} leitet weiter, ohne ein Ziel zu nennen.",
+    "redirectInvalid": "{{host}} leitet auf eine Adresse weiter, die keine Webadresse ist.",
+    "redirectTooMany": "Die Adresse des Kalenders leitet zu oft weiter.",
+    "needsLogin": "{{host}} verlangt für diesen Kalender eine Anmeldung (Antwort {{status}}). Verwende den privaten oder geheimen Link, der dort angeboten wird.",
+    "answered": "{{host}} hat mit {{status}} geantwortet.",
+    "notACalendar": "Unter dieser Adresse liegt keine Kalenderdatei (.ics).",
+    "notPublic": "{{host}} ist von diesem Server aus nicht erreichbar: Nur Kalender im öffentlichen Internet können abonniert werden.",
+    "timeout": "{{host}} hat nicht rechtzeitig geantwortet.",
+    "noConnection": "Die Verbindung zu {{host}} ist fehlgeschlagen.",
+    "tooLarge": "Der Kalender ist größer als {{size}} MB."
+  },
+  "import": {
+    "notICal": "Diese Datei ist keine gültige iCalendar-Datei (.ics).",
+    "tooMany": "Diese Datei enthält mehr als {{count}} Termine und Aufgaben – teile sie auf und importiere die Teile.",
+    "noContacts": "In dieser Datei sind keine Kontakte."
+  },
+  "backup": {
+    "notABackup": "Diese Datei ist keine 24seven-Sicherung.",
+    "tooLarge": "Diese Sicherung ist zu groß, um sie hier wiederherzustellen.",
+    "newer": "Diese Sicherung stammt aus einer neueren Version von 24seven. Aktualisiere zuerst diesen Server.",
+    "tooManyEvents": "Diese Sicherung enthält mehr Termine, als dieses Konto haben darf."
+  },
+  "quota": {
+    "events": "Dein Konto hat das Limit von {{count}} Terminen erreicht. Lösche zuerst welche, die du nicht mehr brauchst.",
+    "tasks": "Dein Konto hat das Limit von {{count}} Aufgaben erreicht. Lösche zuerst welche, die du nicht mehr brauchst.",
+    "calendars": "Ein Konto kann bis zu {{count}} Kalender haben.",
+    "subscriptions": "Ein Konto kann bis zu {{count}} Kalender abonnieren.",
+    "categories": "Ein Konto kann bis zu {{count}} Kategorien haben.",
+    "contacts": "Dein Konto hat das Limit von {{count}} Kontakten erreicht. Lösche zuerst welche, die du nicht mehr brauchst.",
+    "contactSize": "Deine Kontakte haben das Limit von {{size}} MB erreicht. Entferne zuerst einige Bilder oder Kontakte.",
+    "addressBooks": "Ein Konto kann bis zu {{count}} Adressbücher haben.",
+    "devices": "Ein Konto kann bis zu {{count}} Geräte haben. Entferne zuerst eines, das du nicht mehr benutzt."
+  },
+  "contact": {
+    "birthday": "Ein Geburtstag ist ein Datum: JJJJ-MM-TT, oder --MM-TT ohne Jahr.",
+    "tooLarge": "Dieser Kontakt ist zu groß. Entferne das Bild oder einige Angaben.",
+    "bookNeedsName": "Ein Adressbuch braucht einen Namen.",
+    "copyExists": "In diesem Adressbuch gibt es den Kontakt bereits.",
+    "noName": "Dieser Kontakt hat keinen Namen oder ist zu groß.",
+    "photoTooLarge": "Ein Kontaktbild kann bis zu {{size}} KB groß sein.",
+    "needsName": "Ein Kontakt braucht einen Namen, eine Organisation, eine E-Mail-Adresse oder eine Telefonnummer.",
+    "bookMissing": "Dieses Adressbuch gibt es nicht."
+  },
+  "picture": {
+    "type": "Diese Datei ist kein PNG-, JPEG-, WebP- oder GIF-Bild.",
+    "use": "Verwende ein PNG-, JPEG-, WebP- oder GIF-Bild.",
+    "empty": "Das Bild ist leer."
+  },
+  "mailAccount": {
+    "hostNotAllowed": "Verbindungen zu „{{host}}“ sind auf diesem Server nicht erlaubt.",
+    "passwordAgain": "Gib das Postfach-Passwort erneut ein: Server oder Benutzername wurde geändert.",
+    "none": "Es ist kein E-Mail-Konto eingerichtet.",
+    "passwordUnreadable": "Das gespeicherte Passwort kann nicht gelesen werden – bitte gib es erneut ein.",
+    "blocked": "Diese Serveradresse ist hier nicht erlaubt.",
+    "login": "Der Server hat Benutzername oder Passwort abgelehnt.",
+    "tls": "Eine sichere Verbindung (TLS) kam nicht zustande. Prüfe den Port und die SSL-Einstellung.",
+    "unreachable": "Der Server ist nicht erreichbar.",
+    "recipientRefused": "Der Server hat die Empfängeradresse abgelehnt.",
+    "senderRefused": "Der Server hat die Absenderadresse abgelehnt.",
+    "refused": "Der Server hat die Anfrage abgelehnt.",
+    "failed": "Die Verbindung zum Mailserver ist fehlgeschlagen."
+  },
+  "outbox": {
+    "expired": "Sie ist abgelaufen, bevor sie gesendet werden konnte.",
+    "empty": "Der Inhalt der Nachricht fehlt.",
+    "disabled": "Das Konto ist deaktiviert.",
+    "noSystemAccount": "Das E-Mail-Konto des Servers (SMTP_*) ist nicht mehr eingerichtet.",
+    "noAccount": "Es ist kein E-Mail-Konto verbunden, oder das gespeicherte Passwort kann nicht gelesen werden."
+  },
+  "push": {
+    "noEndpoint": "Dieses Gerät hat dem Server noch keine Push-Adresse gegeben. Richte dort zuerst die Sofort-Updates ein.",
+    "notConfigured": "Der Server kann keine Push-Nachrichten senden: Ihm fehlen die Schlüssel (VAPID).",
+    "sent": "Gesendet. Die Nachricht sollte in wenigen Sekunden ankommen.",
+    "gone": "Der Push-Dienst kennt die Adresse dieses Geräts nicht mehr. Richte die Sofort-Updates erneut ein.",
+    "failed": "Der Push-Dienst hat abgelehnt. Öffne deine UnifiedPush-App (z. B. ntfy) einmal, damit sie sich verbindet, und versuche es dann erneut. Ein Push-Server im Heimnetz geht nicht: Der Server sendet nur an öffentliche Adressen."
+  }
+}

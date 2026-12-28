@@ -143,14 +143,14 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
         if (request.ParentId is { } parentId)
         {
             parent = await db.Tasks.SingleOrDefaultAsync(t => t.Id == parentId && t.Calendar!.OwnerUserId == userId, cancellationToken)
-                ?? throw new InvalidInputException("That task doesn't exist.");
+                ?? throw new InvalidInputException(Texts.Get("task.missing"));
             if (parent.Id == task.Id || parent.ParentId is not null)
             {
-                throw new InvalidInputException("Subtasks go one level deep: a subtask can't have subtasks of its own.");
+                throw new InvalidInputException(Texts.Get("task.tooDeep"));
             }
             if (!isNew && task.Subtasks.Count > 0)
             {
-                throw new InvalidInputException("A task with subtasks can't become a subtask itself.");
+                throw new InvalidInputException(Texts.Get("task.hasSubtasks"));
             }
         }
 
@@ -163,7 +163,7 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
         {
             calendarId = await db.Calendars.AnyAsync(c => c.Id == requested && c.OwnerUserId == userId, cancellationToken)
                 ? requested
-                : throw new InvalidInputException("That calendar doesn't exist.");
+                : throw new InvalidInputException(Texts.Get("calendar.missing"));
         }
         else
         {
@@ -177,7 +177,7 @@ public sealed class TaskService(AppDbContext db, TimeProvider timeProvider, Quot
             if (await db.Tasks.AnyAsync(t => t.CalendarId == calendarId && uids.Contains(t.Uid), cancellationToken)
                 || await db.Events.AnyAsync(e => e.CalendarId == calendarId && uids.Contains(e.Uid) && e.SeriesMasterId == null, cancellationToken))
             {
-                throw new InvalidInputException("That calendar already has a copy of this task.");
+                throw new InvalidInputException(Texts.Get("task.copyExists"));
             }
         }
 

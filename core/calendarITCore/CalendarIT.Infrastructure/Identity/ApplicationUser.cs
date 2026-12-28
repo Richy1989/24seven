@@ -35,6 +35,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// </summary>
     public string? WeekStart { get; set; }
 
+    /// <summary>What the account's mails, notifications and other background work are written in: the
+    /// language it signed in with or picked since. Null = unknown = English.</summary>
+    public string? Language { get; set; }
+
     /// <summary>The app's look: "corner-store", "midnight", "daylight" or "graphite". Null = the default (corner-store).</summary>
     public string? Theme { get; set; }
 

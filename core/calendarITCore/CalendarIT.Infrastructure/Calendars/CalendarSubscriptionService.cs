@@ -1,3 +1,4 @@
+using CalendarIT.Infrastructure.Identity;
 using System.Security.Cryptography;
 using System.Text;
 using CalendarIT.Application;
@@ -38,13 +39,13 @@ public sealed class CalendarSubscriptionService(
     public async Task<CalendarDto> SubscribeAsync(Guid userId, SubscribeCalendarRequest request, CancellationToken cancellationToken = default)
     {
         var url = CalendarFeedFetcher.Normalize(request.Url)
-            ?? throw new InvalidInputException("That isn't a web address of a calendar (https://… or webcal://…) on the public internet.");
+            ?? throw new InvalidInputException(Texts.Get("subscription.notAnAddress"));
         var refresh = CheckedRefresh(request.RefreshMinutes);
         await Quotas.EnsureSubscriptionsAsync(db, quotas, userId, cancellationToken);
         if (request.DefaultCategoryId is { } categoryId
             && !await db.Categories.AnyAsync(c => c.Id == categoryId && c.OwnerUserId == userId, cancellationToken))
         {
-            throw new InvalidInputException("That category doesn't exist.");
+            throw new InvalidInputException(Texts.Get("category.missing"));
         }
 
         // Fetched before anything is stored: a wrong address leaves no empty calendar behind.
@@ -54,7 +55,7 @@ public sealed class CalendarSubscriptionService(
             throw new InvalidInputException(failed.Message);
         }
         var fetched = (FeedFetchResult.Fetched)result;
-        var parsed = Parse(fetched.Ics) ?? throw new InvalidInputException("That address didn't return a readable calendar (.ics) file.");
+        var parsed = Parse(fetched.Ics) ?? throw new InvalidInputException(Texts.Get("subscription.unreadableAnswer"));
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var name = request.Name?.Trim() is { Length: > 0 } given ? given : FeedName(parsed) ?? new Uri(url).Host;
@@ -119,6 +120,7 @@ public sealed class CalendarSubscriptionService(
             .ToListAsync(cancellationToken);
         foreach (var calendar in due)
         {
+            using var language = Texts.In(await UserLanguages.OfAsync(db, calendar.OwnerUserId, cancellationToken));
             try
             {
                 await RefreshOneAsync(calendar, cancellationToken);
@@ -127,8 +129,9 @@ public sealed class CalendarSubscriptionService(
             {
                 logger.LogWarning(ex, "Refreshing subscribed calendar {CalendarId} failed", calendar.Id);
                 db.ChangeTracker.Clear();
+                var failure = Texts.Get("subscription.failed");
                 await db.Calendars.Where(c => c.Id == calendar.Id).ExecuteUpdateAsync(s => s
-                    .SetProperty(c => c.LastFetchError, "The calendar couldn't be read.")
+                    .SetProperty(c => c.LastFetchError, failure)
                     .SetProperty(c => c.NextFetchUtc, now.AddMinutes(calendar.RefreshMinutes ?? 360)), cancellationToken);
             }
         }
@@ -153,12 +156,12 @@ public sealed class CalendarSubscriptionService(
                 var parsed = Parse(fetched.Ics);
                 if (parsed is null)
                 {
-                    calendar.LastFetchError = "The calendar file couldn't be read.";
+                    calendar.LastFetchError = Texts.Get("subscription.unreadable");
                     break;
                 }
                 if (parsed.Events.Count > MaxEvents)
                 {
-                    calendar.LastFetchError = $"The calendar holds more than {MaxEvents:N0} events.";
+                    calendar.LastFetchError = Texts.Get("subscription.tooMany", ("count", MaxEvents));
                     break;
                 }
                 var existing = await db.Events
@@ -309,5 +312,5 @@ public sealed class CalendarSubscriptionService(
     private static int CheckedRefresh(int minutes) =>
         SubscribeCalendarRequest.RefreshChoices.Contains(minutes)
             ? minutes
-            : throw new InvalidInputException("Refresh every 1, 6 or 12 hours, or once a day.");
+            : throw new InvalidInputException(Texts.Get("subscription.refresh"));
 }

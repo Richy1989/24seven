@@ -186,6 +186,19 @@ class Accounts(
         db.accounts().get(account.id)?.let { db.accounts().update(it.copy(needsSignIn = false, lastError = null)) }
     }
 
+    /** The user picked another [language] for the app: the 24seven servers write mails in it from now
+     *  on. Best effort; signing in tells them too. */
+    suspend fun tellLanguage(language: String) {
+        for (account in db.accounts().all()) {
+            if (account.kind != AccountKind.CALENDARIT || account.needsSignIn || account.certificateChanged) continue
+            try {
+                auth(account).authorized { server, token -> api(account.certificatePin).setLanguage(server, token, language) }
+            } catch (_: IOException) {
+                // offline, or a server from before it kept languages
+            }
+        }
+    }
+
     /**
      * Asks a CalendarIT server to mail a reset link to [email] (the link opens the web app). The
      * certificate is checked as for [addCalendarIt]: nothing is sent to a server the user hasn't accepted.

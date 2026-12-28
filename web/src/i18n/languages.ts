@@ -8,7 +8,7 @@ export const DEFAULT_LANGUAGE = 'en'
 
 export const LANGUAGES: readonly Language[] = [
   { code: 'en', name: 'English', complete: true },
-  { code: 'de', name: 'Deutsch', complete: false },
+  { code: 'de', name: 'Deutsch', complete: true },
 ]
 
 const base = (tag: string) => tag.toLowerCase().split('-')[0]

@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using System.Security.Cryptography;
 using System.Text.Json;
 using calendarITCore.Extensions;
@@ -50,7 +51,7 @@ public sealed class ProfileController(IProfileService profile) : ControllerBase
         if (!AllowedTypes.Contains(contentType))
         {
             return StatusCode(StatusCodes.Status415UnsupportedMediaType,
-                new { error = "Use a PNG, JPEG, WebP, or GIF image." });
+                new { error = Texts.Get("picture.use") });
         }
 
         using var buffer = new MemoryStream();
@@ -58,14 +59,14 @@ public sealed class ProfileController(IProfileService profile) : ControllerBase
         var bytes = buffer.ToArray();
         if (bytes.Length == 0)
         {
-            return BadRequest(new { error = "Empty image." });
+            return BadRequest(new { error = Texts.Get("picture.empty") });
         }
         // The declared type is only a claim: the bytes must actually be that kind of image, so
         // nothing else is ever stored and served back under an image content type.
         if (!LooksLike(contentType, bytes))
         {
             return StatusCode(StatusCodes.Status415UnsupportedMediaType,
-                new { error = "That file isn't a PNG, JPEG, WebP, or GIF image." });
+                new { error = Texts.Get("picture.type") });
         }
 
         await profile.SetAvatarAsync(User.GetUserId(), bytes, contentType, cancellationToken);
@@ -104,6 +105,15 @@ public sealed class ProfileController(IProfileService profile) : ControllerBase
     public async Task<IActionResult> SetClockFormat(UpdateClockRequest request, CancellationToken cancellationToken)
     {
         await profile.SetClockFormatAsync(User.GetUserId(), request.Use24Hour, cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>Remembers the language the account's mails and notifications are written in.</summary>
+    [HttpPut("language")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetLanguage(UpdateLanguageRequest request, CancellationToken cancellationToken)
+    {
+        await profile.SetLanguageAsync(User.GetUserId(), request.Language, cancellationToken);
         return NoContent();
     }
 

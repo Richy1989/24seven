@@ -590,7 +590,13 @@ shown only when picked, never by the browser's setting. The choice is per browse
 dates with `dateLocale()`, never `undefined`. The Android app: `res/values/strings.xml` and `values-de`, read with
 `str(R.string.x)` / `plural(…)` (`Texts.kt`), which work outside composables too; never keep a text in a constant, never
 write one in code. Android keeps the choice (per-app language, Settings → Appearance, `AppLanguage`; the list comes from the
-`values-*` folders). `TranslationsTest` holds finished languages to every text. Server errors and mails are still English.
+`values-*` folders). `TranslationsTest` holds finished languages to every text. The server:
+`Texts.Get("key", ("name", value))` from `CalendarIT.Application/Locales/<code>.json`, for every mail, push and error a person
+can see (`TextsTests`: finished languages have every text, every key is used); logs, operator commands and protocol errors stay English.
+It speaks the request's `Accept-Language` (`UseRequestLanguage`; the web's calls go through `apiFetch`/`api`, which send the shown
+language) and, in jobs and mails, the account's (`ApplicationUser.Language`, null = English: set at sign-in and by `PUT
+/api/profile/language`, filled by a refresh while unknown) — wrap such work in `using var language = Texts.In(…)`. Texts that are
+stored (`LastError`, `LastFetchError`, starter names) keep the language they were written in.
 Cross-cutting prefs (clock 12/24h, week-start) are React contexts that seed from
 localStorage for first paint and reconcile to the server profile.
 

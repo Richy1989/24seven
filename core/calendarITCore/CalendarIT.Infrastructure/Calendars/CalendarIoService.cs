@@ -191,7 +191,7 @@ public sealed class CalendarIoService(
         }
         catch (Exception)
         {
-            throw new InvalidInputException("That file isn't a valid iCalendar (.ics) file.");
+            throw new InvalidInputException(Texts.Get("import.notICal"));
         }
         if (parsed is null)
         {
@@ -199,7 +199,7 @@ public sealed class CalendarIoService(
         }
         if (parsed.Events.Count + parsed.Todos.Count > MaxImportEvents)
         {
-            throw new InvalidInputException($"That file holds more than {MaxImportEvents:N0} events and tasks — split it and import the parts.");
+            throw new InvalidInputException(Texts.Get("import.tooMany", ("count", MaxImportEvents)));
         }
 
         // A UID names one resource — an event or a task, never both — so both kinds count as known.
@@ -249,7 +249,7 @@ public sealed class CalendarIoService(
         {
             // Received invitations don't count towards the limit above — nobody else may use it up —
             // but a file can claim to hold any number of them.
-            throw new QuotaExceededException("That backup holds more events than this account may have.");
+            throw new QuotaExceededException(Texts.Get("backup.tooManyEvents"));
         }
         if (acceptedTodos.Count > 0)
         {
@@ -409,7 +409,7 @@ public sealed class CalendarIoService(
             if (newCalendarCategoryId is { } categoryId
                 && !await db.Categories.AnyAsync(c => c.Id == categoryId && c.OwnerUserId == userId, cancellationToken))
             {
-                throw new InvalidInputException("That category doesn't exist.");
+                throw new InvalidInputException(Texts.Get("category.missing"));
             }
             var created = new Calendar
             {

@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using calendarITCore.Extensions;
 using CalendarIT.Application.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -143,7 +144,7 @@ public sealed class AuthController(IAuthService authService, IConfiguration conf
         ConfirmEmailRequest request, [FromServices] IEmailConfirmations confirmations, CancellationToken cancellationToken)
         => await confirmations.ConfirmAsync(request, cancellationToken)
             ? NoContent()
-            : BadRequest(new { errors = new[] { "This activation link is no longer valid. Ask for a new one on the sign-in screen." } });
+            : BadRequest(new { errors = new[] { Texts.Get("auth.activationLinkInvalid") } });
 
     /// <summary>Mails a new activation link to an account waiting for activation. Anonymous (it
     /// can't sign in yet), so it answers 202 whatever the address — and sends nothing for an
@@ -158,7 +159,7 @@ public sealed class AuthController(IAuthService authService, IConfiguration conf
         if (!confirmations.Available)
         {
             return Problem(statusCode: StatusCodes.Status409Conflict,
-                detail: "This server can't send activation emails. Ask its admin to activate your account.");
+                detail: Texts.Get("auth.noActivationMail"));
         }
         await confirmations.SendToAddressAsync(request.Email, cancellationToken);
         return Accepted();

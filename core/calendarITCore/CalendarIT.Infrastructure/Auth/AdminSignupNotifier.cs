@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Application.Auth;
 using CalendarIT.Domain;
 using CalendarIT.Infrastructure.Mail;
@@ -54,7 +55,7 @@ public sealed class AdminSignupNotifier(
                             join ur in db.UserRoles on u.Id equals ur.UserId
                             join r in db.Roles on ur.RoleId equals r.Id
                             where r.NormalizedName == "ADMIN" && u.EmailConfirmed && u.DisabledAtUtc == null && u.Email != null
-                            select new { u.Id, u.Email }).ToListAsync(cancellationToken);
+                            select new { u.Id, u.Email, u.Language }).ToListAsync(cancellationToken);
         if (admins.Count == 0)
         {
             return;
@@ -67,23 +68,6 @@ public sealed class AdminSignupNotifier(
         {
             return;
         }
-        var listed = waiting
-            .OrderByDescending(u => u.CreatedAtUtc ?? DateTime.MinValue)
-            .Take(MaxListed)
-            .Select(u => "  • " + u.Email)
-            .ToList();
-        if (waiting.Count > MaxListed)
-        {
-            listed.Add($"  … and {waiting.Count - MaxListed} more");
-        }
-
-        var settings = string.IsNullOrWhiteSpace(authOptions.Value.PublicBaseUrl)
-            ? "Settings → Users"
-            : $"Settings → Users: {authOptions.Value.PublicBaseUrl!.TrimEnd('/')}/?settings=users";
-        var how = activation == AccountActivation.Email
-            ? "New accounts activate themselves with the link mailed to them. If you don't know someone, remove them before they do."
-            : "They can't sign in until you activate them.";
-
         foreach (var admin in admins)
         {
             if (cache is not null)
@@ -96,23 +80,11 @@ public sealed class AdminSignupNotifier(
                 cache.Set(key, true, Cooldown);
             }
 
+            using var language = Texts.In(admin.Language);
             var message = new MimeMessage();
             message.To.Add(MailboxAddress.Parse(admin.Email!));
-            message.Subject = waiting.Count == 1
-                ? "A new account is waiting on 24seven"
-                : $"{waiting.Count} new accounts are waiting on 24seven";
-            message.Body = new TextPart("plain")
-            {
-                Text = $"""
-                    Someone signed up on your 24seven server. Waiting for activation:
-
-                    {string.Join("\n", listed)}
-
-                    {how}
-
-                    {settings}
-                    """,
-            };
+            message.Subject = Texts.Get(waiting.Count == 1 ? "mail.signup.subject_one" : "mail.signup.subject_other", ("count", waiting.Count));
+            message.Body = new TextPart("plain") { Text = Body([.. waiting.Select(u => (u.Email, u.CreatedAtUtc))], activation) };
             // The server's account first; else the admin's own, to themselves.
             if (await outbox.QueueSystemAsync(admin.Id, message, OutboxKind.AdminNotice, cancellationToken)
                 || await outbox.QueueAsync(admin.Id, message, OutboxKind.AdminNotice, cancellationToken))
@@ -120,5 +92,26 @@ public sealed class AdminSignupNotifier(
                 logger.LogInformation("Told admin {AdminId} about {Count} account(s) waiting for activation", admin.Id, waiting.Count);
             }
         }
+    }
+
+    private string Body(IReadOnlyList<(string? Email, DateTime? CreatedAtUtc)> waiting, string activation)
+    {
+        var listed = waiting
+            .OrderByDescending(u => u.CreatedAtUtc ?? DateTime.MinValue)
+            .Take(MaxListed)
+            .Select(u => "  • " + u.Email)
+            .ToList();
+        if (waiting.Count > MaxListed)
+        {
+            listed.Add("  " + Texts.Get("mail.signup.more", ("count", waiting.Count - MaxListed)));
+        }
+        var settings = Texts.Get("mail.signup.settings");
+        return Texts.Get(
+            "mail.signup.body",
+            ("accounts", string.Join("\n", listed)),
+            ("how", Texts.Get(activation == AccountActivation.Email ? "mail.signup.byEmail" : "mail.signup.byAdmin")),
+            ("settings", string.IsNullOrWhiteSpace(authOptions.Value.PublicBaseUrl)
+                ? settings
+                : $"{settings}: {authOptions.Value.PublicBaseUrl!.TrimEnd('/')}/?settings=users"));
     }
 }

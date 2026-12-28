@@ -4,6 +4,11 @@
     <ProjectReference Include="..\CalendarIT.Domain\CalendarIT.Domain.csproj" />
   </ItemGroup>
 
+  <!-- What the server says to people, per language (Texts.cs, docs/translating.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Locales\*.json" LogicalName="Locales.%(Filename).json" WithCulture="false" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -1,3 +1,4 @@
+using CalendarIT.Infrastructure.Identity;
 using CalendarIT.Application;
 using CalendarIT.Application.Mail;
 using CalendarIT.Domain;
@@ -39,7 +40,7 @@ public sealed class MailAccountService(
         {
             if (!string.IsNullOrWhiteSpace(host) && OutboundHostPolicy.IsBlockedLiteral(host, Options.HostScope))
             {
-                throw new InvalidInputException($"Connections to '{host.Trim()}' aren't allowed on this server.");
+                throw new InvalidInputException(Texts.Get("mailAccount.hostNotAllowed", ("host", host.Trim())));
             }
         }
 
@@ -56,7 +57,7 @@ public sealed class MailAccountService(
         // them at a server of their own and be sent it — so a new destination needs it typed again.
         else if (string.IsNullOrEmpty(request.Password) && !string.IsNullOrEmpty(entity.PasswordProtected) && GoesElsewhere(entity, request))
         {
-            throw new InvalidInputException("Enter the mailbox password again: the server or user name changed.");
+            throw new InvalidInputException(Texts.Get("mailAccount.passwordAgain"));
         }
 
         entity.Address = request.Address.Trim();
@@ -104,18 +105,22 @@ public sealed class MailAccountService(
         return true;
     }
 
+    /// <summary>The language the user's mail is written in.</summary>
+    public Task<string?> LanguageOfAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        UserLanguages.OfAsync(db, userId, cancellationToken);
+
     public async Task<MailTestResult> TestAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var entity = await db.MailAccounts.AsNoTracking()
             .SingleOrDefaultAsync(a => a.UserId == userId, cancellationToken);
         if (entity is null)
         {
-            return new MailTestResult(false, "No email account is configured.");
+            return new MailTestResult(false, Texts.Get("mailAccount.none"));
         }
         var password = UnprotectPassword(entity);
         if (password is null)
         {
-            return new MailTestResult(false, "The stored password can't be read — please re-enter it.");
+            return new MailTestResult(false, Texts.Get("mailAccount.passwordUnreadable"));
         }
 
         var stage = "SMTP";

@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using CalendarIT.Domain;
 using Microsoft.Extensions.Logging;
 using MimeKit;
@@ -49,6 +50,7 @@ public sealed class InvitationMailer(
                 userId, evt.Id);
             return;
         }
+        using var language = Texts.In(await accounts.LanguageOfAsync(userId, cancellationToken));
         await outbox.QueueAsync(userId, InvitationBuilder.BuildReply(account.Value.Account, evt, status), OutboxKind.Reply, cancellationToken);
     }
 
@@ -73,6 +75,8 @@ public sealed class InvitationMailer(
                 userId, method, evt.Id, recipients.Count);
             return;
         }
+        // The guests' own languages aren't known: they are written to in the organizer's.
+        using var language = Texts.In(await accounts.LanguageOfAsync(userId, cancellationToken));
         foreach (var recipient in recipients)
         {
             await outbox.QueueAsync(userId, build(account.Value.Account, evt, recipient), OutboxKind.Invitation, cancellationToken, save: false);

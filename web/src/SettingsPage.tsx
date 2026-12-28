@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deleteAvatar, getProfile, uploadAvatar } from './api/profile'
+import { deleteAvatar, getProfile, saveLanguage, uploadAvatar } from './api/profile'
 import { downloadBackup, restoreBackup } from './api/backup'
 import { exportIcs, importIcs } from './api/events'
 import {
@@ -490,7 +490,7 @@ function GeneralSection() {
           onChange={(e) => {
             const code = e.target.value || null
             setLanguage(code)
-            void setLanguagePref(code)
+            void setLanguagePref(code).then(saveLanguage)
           }}
         >
           <option value="">{t('display.languageAutomatic')}</option>

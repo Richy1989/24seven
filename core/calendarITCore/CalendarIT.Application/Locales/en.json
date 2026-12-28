@@ -1,0 +1,208 @@
+{
+  "mail": {
+    "activate": {
+      "subject": "Activate your 24seven account",
+      "body": "Someone signed up for 24seven with this email address.\n\nIf it was you, open this link to activate your account:\n\n{{link}}\n\nThe link works for two hours; the sign-in screen can send a new one. If this\nwasn't you, ignore this email — the account stays inactive and can't be used."
+    },
+    "reset": {
+      "subject": "Reset your 24seven password",
+      "body": "Someone asked to reset the password for your 24seven account.\n\nOpen this link to choose a new one:\n\n{{link}}\n\nThe link can be used once, and stops working as soon as the password changes.\nIf this wasn't you, ignore this email — nothing has changed yet."
+    },
+    "signup": {
+      "subject_one": "A new account is waiting on 24seven",
+      "subject_other": "{{count}} new accounts are waiting on 24seven",
+      "body": "Someone signed up on your 24seven server. Waiting for activation:\n\n{{accounts}}\n\n{{how}}\n\n{{settings}}",
+      "more": "… and {{count}} more",
+      "byEmail": "New accounts activate themselves with the link mailed to them. If you don't know someone, remove them before they do.",
+      "byAdmin": "They can't sign in until you activate them.",
+      "settings": "Settings → Users"
+    }
+  },
+  "invitation": {
+    "subject": "Invitation: {{title}}",
+    "intro": "{{organizer}} invites you to:",
+    "cancelSubject": "Cancelled: {{title}}",
+    "cancelIntro": "{{organizer}} cancelled:",
+    "allDay": "{{date}} (all day)",
+    "accepted": "Accepted: {{title}}",
+    "declined": "Declined: {{title}}",
+    "tentative": "Tentatively accepted: {{title}}",
+    "responded": "Responded to: {{title}}",
+    "acceptedText": "{{guest}} has accepted \"{{title}}\".",
+    "declinedText": "{{guest}} has declined \"{{title}}\".",
+    "tentativeText": "{{guest}} has tentatively accepted \"{{title}}\".",
+    "respondedText": "{{guest}} has responded to \"{{title}}\"."
+  },
+  "reminder": {
+    "dateFormat": "dddd, d MMMM yyyy",
+    "subject": "Reminder: {{title}}",
+    "snoozed": "Snoozed reminder: {{title}}",
+    "mailAllDay": "\"{{title}}\" is on {{date}} (all day).",
+    "mailTimed": "\"{{title}}\" starts at {{when}}.",
+    "pushAllDay": "All day on {{date}}.",
+    "pushTimed": "Starts at {{when}}.",
+    "location": "Location: {{location}}",
+    "late": "This reminder is late: the server was not running at its time.",
+    "taskSubject": "Task due: {{title}}",
+    "taskPush": "Task: {{title}}",
+    "taskAllDay": "\"{{title}}\" is due on {{date}}.",
+    "taskTimed": "\"{{title}}\" is due at {{when}}."
+  },
+  "starter": {
+    "calendar": "Personal",
+    "addressBook": "Contacts",
+    "work": "Work",
+    "personal": "Personal",
+    "family": "Family",
+    "important": "Important"
+  },
+  "auth": {
+    "disabled": "This account has been disabled. Ask the server's admin.",
+    "notActivated": "This account isn't activated yet. Open the link in the activation email, or ask the server's admin to activate it.",
+    "registrationDisabled": "Registration is disabled on this server.",
+    "registrationFailed": "Registration failed.",
+    "invalidLogin": "Invalid email or password.",
+    "accountNotFound": "Account not found.",
+    "resetLinkInvalid": "This reset link is no longer valid. Request a new one.",
+    "activationLinkInvalid": "This activation link is no longer valid. Ask for a new one on the sign-in screen.",
+    "noActivationMail": "This server can't send activation emails. Ask its admin to activate your account."
+  },
+  "password": {
+    "wrong": "Incorrect password.",
+    "tooShort": "Passwords must be at least {{count}} characters.",
+    "symbol": "Passwords must have at least one non alphanumeric character.",
+    "digit": "Passwords must have at least one digit ('0'-'9').",
+    "lower": "Passwords must have at least one lowercase ('a'-'z').",
+    "upper": "Passwords must have at least one uppercase ('A'-'Z').",
+    "unique": "Passwords must use at least {{count}} different characters."
+  },
+  "admin": {
+    "disableSelf": "You can't disable your own account.",
+    "deleteSelf": "You can't delete your own account.",
+    "onlyActive": "Only an active, enabled account can be made an admin.",
+    "demoteSelf": "You can't remove your own admin rights. Another admin can.",
+    "noEmail": "This account has no email address."
+  },
+  "error": {
+    "title": "The request couldn't be processed.",
+    "stale": "This was changed somewhere else in the meantime, so your change wasn't saved. Open it again to see the current version."
+  },
+  "validation": {
+    "required": "The {0} field is required.",
+    "email": "The {0} field is not a valid e-mail address.",
+    "maxLength": "The field {0} is too long: the limit is {1}.",
+    "minLength": "The field {0} is too short: the minimum is {1}.",
+    "range": "The field {0} must be between {1} and {2}.",
+    "pattern": "The field {0} isn't in the expected format."
+  },
+  "event": {
+    "endBeforeStart": "The end can't be before the start.",
+    "dateRange": "Dates have to lie between the years 1600 and 2199.",
+    "splitInvitation": "This is an invitation — only its organizer can split the series.",
+    "copyExists": "That calendar already has a copy of this appointment.",
+    "onlyInvitation": "Only a received invitation can be answered, with Accepted, Declined or Tentative."
+  },
+  "repeat": {
+    "tooLong": "The repeat rule is longer than {{count}} characters.",
+    "invalid": "The repeat rule isn't a valid iCalendar RRULE.",
+    "tooOften": "Repeating more often than hourly isn't supported."
+  },
+  "task": {
+    "missing": "That task doesn't exist.",
+    "tooDeep": "Subtasks go one level deep: a subtask can't have subtasks of its own.",
+    "hasSubtasks": "A task with subtasks can't become a subtask itself.",
+    "copyExists": "That calendar already has a copy of this task."
+  },
+  "calendar": {
+    "missing": "That calendar doesn't exist.",
+    "last": "You can't delete your last calendar.",
+    "keepOne": "Every account keeps at least one calendar of its own."
+  },
+  "category": {
+    "missing": "That category doesn't exist.",
+    "nameTaken": "A category with that name already exists."
+  },
+  "subscription": {
+    "notAnAddress": "That isn't a web address of a calendar (https://… or webcal://…) on the public internet.",
+    "unreadableAnswer": "That address didn't return a readable calendar (.ics) file.",
+    "failed": "The calendar couldn't be read.",
+    "unreadable": "The calendar file couldn't be read.",
+    "tooMany": "The calendar holds more than {{count}} events.",
+    "refresh": "Refresh every 1, 6 or 12 hours, or once a day.",
+    "redirectNowhere": "{{host}} redirected without saying where to.",
+    "redirectInvalid": "{{host}} redirected to an address that isn't a web address.",
+    "redirectTooMany": "The calendar's address redirected too many times.",
+    "needsLogin": "{{host}} wants a login for this calendar (answered {{status}}). Use the private or secret link it offers.",
+    "answered": "{{host}} answered {{status}}.",
+    "notACalendar": "That address didn't return a calendar (.ics) file.",
+    "notPublic": "{{host}} isn't reachable from this server: only calendars on the public internet can be subscribed to.",
+    "timeout": "{{host}} didn't answer in time.",
+    "noConnection": "Couldn't connect to {{host}}.",
+    "tooLarge": "The calendar is larger than {{size}} MB."
+  },
+  "import": {
+    "notICal": "That file isn't a valid iCalendar (.ics) file.",
+    "tooMany": "That file holds more than {{count}} events and tasks — split it and import the parts.",
+    "noContacts": "There are no contacts in that file."
+  },
+  "backup": {
+    "notABackup": "That file isn't a 24seven backup.",
+    "tooLarge": "That backup is too large to restore here.",
+    "newer": "That backup is from a newer version of 24seven. Update this server first.",
+    "tooManyEvents": "That backup holds more events than this account may have."
+  },
+  "quota": {
+    "events": "Your account is at its limit of {{count}} events. Delete some you no longer need first.",
+    "tasks": "Your account is at its limit of {{count}} tasks. Delete some you no longer need first.",
+    "calendars": "An account can have up to {{count}} calendars.",
+    "subscriptions": "An account can subscribe to up to {{count}} calendars.",
+    "categories": "An account can have up to {{count}} categories.",
+    "contacts": "Your account is at its limit of {{count}} contacts. Delete some you no longer need first.",
+    "contactSize": "Your contacts are at their limit of {{size}} MB. Remove some pictures or contacts first.",
+    "addressBooks": "An account can have up to {{count}} address books.",
+    "devices": "An account can have up to {{count}} devices. Remove one you no longer use first."
+  },
+  "contact": {
+    "birthday": "A birthday is a date: YYYY-MM-DD, or --MM-DD without the year.",
+    "tooLarge": "This contact is too large to keep. Remove its picture or some of its details.",
+    "bookNeedsName": "An address book needs a name.",
+    "copyExists": "That address book already has this contact.",
+    "noName": "This contact has nothing to call it by, or is too large to keep.",
+    "photoTooLarge": "A contact picture can be up to {{size}} KB.",
+    "needsName": "A contact needs a name, an organization, an email address or a phone number.",
+    "bookMissing": "That address book doesn't exist."
+  },
+  "picture": {
+    "type": "That file isn't a PNG, JPEG, WebP, or GIF image.",
+    "use": "Use a PNG, JPEG, WebP, or GIF image.",
+    "empty": "Empty image."
+  },
+  "mailAccount": {
+    "hostNotAllowed": "Connections to '{{host}}' aren't allowed on this server.",
+    "passwordAgain": "Enter the mailbox password again: the server or user name changed.",
+    "none": "No email account is configured.",
+    "passwordUnreadable": "The stored password can't be read — please re-enter it.",
+    "blocked": "That server address isn't allowed on this instance.",
+    "login": "The server rejected the username or password.",
+    "tls": "A secure (TLS) connection couldn't be established. Check the port and the SSL setting.",
+    "unreachable": "The server couldn't be reached.",
+    "recipientRefused": "The server refused the recipient address.",
+    "senderRefused": "The server refused the sender address.",
+    "refused": "The server refused the request.",
+    "failed": "The connection to the mail server failed."
+  },
+  "outbox": {
+    "expired": "It expired before it could be sent.",
+    "empty": "The message content is missing.",
+    "disabled": "The account is disabled.",
+    "noSystemAccount": "The server's own mail account (SMTP_*) is no longer configured.",
+    "noAccount": "No mail account is connected, or its stored password can't be read."
+  },
+  "push": {
+    "noEndpoint": "This device gave the server no push address yet. Set up instant updates on it first.",
+    "notConfigured": "The server can't send pushes: it has no push keys (VAPID).",
+    "sent": "Sent. It should arrive within a few seconds.",
+    "gone": "The push service no longer knows this device's address. Set up instant updates again.",
+    "failed": "The push service refused it. Open your UnifiedPush app (e.g. ntfy) once so it connects, then try again. A push server on your home network can't be used: the server only pushes to public addresses."
+  }
+}

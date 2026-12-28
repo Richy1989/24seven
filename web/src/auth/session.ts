@@ -1,4 +1,5 @@
 import { getTokens, setTokens } from './authStorage'
+import { apiFetch } from '../api/http'
 
 // Refresh the access token slightly before it actually expires.
 const EXPIRY_SKEW_MS = 30_000
@@ -24,7 +25,7 @@ function stillValid(): string | null {
 
 async function refresh(refreshToken: string): Promise<string | null> {
   try {
-    const res = await fetch('/api/auth/refresh', {
+    const res = await apiFetch('/api/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
@@ -91,7 +92,7 @@ export async function signOut(): Promise<void> {
   setTokens(null)
   if (!tokens) return
   try {
-    await fetch('/api/auth/logout', {
+    await apiFetch('/api/auth/logout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: tokens.refreshToken }),

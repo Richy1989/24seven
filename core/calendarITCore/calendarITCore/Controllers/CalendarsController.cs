@@ -1,3 +1,4 @@
+using CalendarIT.Application;
 using Microsoft.AspNetCore.RateLimiting;
 using calendarITCore.Extensions;
 using CalendarIT.Application.Calendars;
@@ -103,7 +104,7 @@ public sealed class CalendarsController(ICalendarService calendars, ICalendarSub
         return await calendars.DeleteAsync(User.GetUserId(), id, cancellationToken) switch
         {
             DeleteCalendarResult.Deleted => NoContent(),
-            DeleteCalendarResult.LastCalendar => Conflict(new { error = "You can't delete your last calendar." }),
+            DeleteCalendarResult.LastCalendar => Conflict(new { error = Texts.Get("calendar.last") }),
             _ => NotFound(),
         };
     }
