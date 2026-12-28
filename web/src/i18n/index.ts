@@ -32,8 +32,8 @@ async function show(code: string) {
   document.documentElement.lang = code
 }
 
-/** Ready when the first render can be in the right language. */
-export async function initI18n() {
+/** Starts in English, without looking at the browser (all a unit test needs). */
+export async function startI18n() {
   await i18next.use(initReactI18next).init({
     resources: { en: { translation: en } },
     lng: DEFAULT_LANGUAGE,
@@ -41,6 +41,11 @@ export async function initI18n() {
     returnEmptyString: false, // a text left empty in a language file shows in English
     interpolation: { escapeValue: false }, // React escapes
   })
+}
+
+/** Ready when the first render can be in the right language. */
+export async function initI18n() {
+  await startI18n()
   const stored = localStorage.getItem(KEY)
   pref = LANGUAGES.some((l) => l.code === stored) ? stored : null
   await show(resolveLanguage(pref, navigator.languages))

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 
 /**
@@ -20,6 +21,7 @@ export default function ProfileMenu({
   onOpenContacts?: () => void
   onLogout: () => void
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const initial = (email?.trim()?.[0] ?? '?').toUpperCase()
 
@@ -35,7 +37,7 @@ export default function ProfileMenu({
       <button
         className="avatar-btn"
         onClick={() => setOpen((o) => !o)}
-        aria-label={pendingAccounts > 0 ? `Account menu, ${pendingAccounts} new accounts waiting` : 'Account menu'}
+        aria-label={pendingAccounts > 0 ? t('menu.accountWaiting', { count: pendingAccounts }) : t('menu.account')}
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -54,19 +56,19 @@ export default function ProfileMenu({
             {email && <div className="profile-menu-email">{email}</div>}
             {onOpenContacts && (
               <button className="ctx-item" role="menuitem" onClick={() => { setOpen(false); onOpenContacts() }}>
-                Contacts
+                {t('sidebar.contacts')}
               </button>
             )}
             <button className="ctx-item" role="menuitem" onClick={() => { setOpen(false); onOpenSettings() }}>
-              Settings
+              {t('menu.settings')}
               {pendingAccounts > 0 && (
                 <span className="profile-menu-hint">
-                  {pendingAccounts === 1 ? '1 new account waiting' : `${pendingAccounts} new accounts waiting`}
+                  {t('menu.waiting', { count: pendingAccounts })}
                 </span>
               )}
             </button>
             <button className="ctx-item" role="menuitem" onClick={() => { setOpen(false); onLogout() }}>
-              Log out
+              {t('menu.logOut')}
             </button>
           </div>
         </>

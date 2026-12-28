@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { dateLocale } from '../i18n'
 // What the quick create form and the full editor share: the repeat presets (named after the
 // event's own start), reminder wording, and the reminders a new event starts with.
@@ -21,36 +22,44 @@ export type RepeatPreset = keyof typeof REPEAT_RULES
 /** The presets with labels that name the start's own day ("Weekly on Wednesday"). */
 export function repeatPresets(start: Date): { preset: RepeatPreset; rule: string; label: string }[] {
   const weekday = weekdayLabel(weekdayOf(start), 'long')
-  const dayOfMonth = start.getDate()
-  const yearly = start.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' })
+  const { t } = i18next
+  const date = start.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' })
   return [
-    { preset: 'none', rule: REPEAT_RULES.none, label: 'Does not repeat' },
-    { preset: 'daily', rule: REPEAT_RULES.daily, label: 'Every day' },
-    { preset: 'weekdays', rule: REPEAT_RULES.weekdays, label: 'Every weekday (Mon–Fri)' },
-    { preset: 'weekly', rule: REPEAT_RULES.weekly, label: `Weekly on ${weekday}` },
-    { preset: 'monthly', rule: REPEAT_RULES.monthly, label: `Monthly on day ${dayOfMonth}` },
-    { preset: 'yearly', rule: REPEAT_RULES.yearly, label: `Annually on ${yearly}` },
+    { preset: 'none', rule: REPEAT_RULES.none, label: t('repeat.preset.none') },
+    { preset: 'daily', rule: REPEAT_RULES.daily, label: t('repeat.preset.daily') },
+    { preset: 'weekdays', rule: REPEAT_RULES.weekdays, label: t('repeat.preset.weekdays') },
+    { preset: 'weekly', rule: REPEAT_RULES.weekly, label: t('repeat.preset.weekly', { weekday }) },
+    { preset: 'monthly', rule: REPEAT_RULES.monthly, label: t('repeat.preset.monthly', { day: start.getDate() }) },
+    { preset: 'yearly', rule: REPEAT_RULES.yearly, label: t('repeat.preset.yearly', { date }) },
   ]
 }
 
-export const REMINDER_OFFSETS: { label: string; short: string; value: number }[] = [
-  { label: 'At start of event', short: 'At start', value: 0 },
-  { label: '5 minutes before', short: '5 min before', value: 5 },
-  { label: '10 minutes before', short: '10 min before', value: 10 },
-  { label: '15 minutes before', short: '15 min before', value: 15 },
-  { label: '30 minutes before', short: '30 min before', value: 30 },
-  { label: '1 hour before', short: '1 hour before', value: 60 },
-  { label: '2 hours before', short: '2 hours before', value: 120 },
-  { label: '1 day before', short: '1 day before', value: 1440 },
-  { label: '1 week before', short: '1 week before', value: 10080 },
-]
+/** "15 minutes before", or with `short` "15 min before". */
+function reminderOffset(minutes: number, short: boolean): string {
+  const { t } = i18next
+  if (minutes === 0) return short ? t('reminder.atStartShort') : t('reminder.atStart')
+  if (minutes % 10080 === 0) return t('reminder.weeks', { count: minutes / 10080 })
+  if (minutes % 1440 === 0) return t('reminder.days', { count: minutes / 1440 })
+  if (minutes % 60 === 0) return t('reminder.hours', { count: minutes / 60 })
+  return short ? t('reminder.minutesShort', { minutes }) : t('reminder.minutes', { count: minutes })
+}
 
-export const channelLabel = (channel: string) => (channel === 'WebPush' ? 'Notification' : 'Email')
+/** The offsets offered; the labels are read when shown, in the language of that moment. */
+export const REMINDER_OFFSETS = [0, 5, 10, 15, 30, 60, 120, 1440, 10080].map((value) => ({
+  value,
+  get label() {
+    return reminderOffset(value, false)
+  },
+  get short() {
+    return reminderOffset(value, true)
+  },
+}))
 
-/** "15 min before · Notification" — or a plain minute count for an offset no preset names. */
+export const channelLabel = (channel: string) => i18next.t(channel === 'WebPush' ? 'reminder.notification' : 'reminder.email')
+
+/** "15 min before · Notification". */
 export function describeReminder(r: ReminderValue): string {
-  const preset = REMINDER_OFFSETS.find((o) => o.value === r.minutesBefore)
-  return `${preset?.short ?? `${r.minutesBefore} min before`} · ${channelLabel(r.channel)}`
+  return `${reminderOffset(r.minutesBefore, true)} · ${channelLabel(r.channel)}`
 }
 
 /** The reminders a new event in `calendar` starts with: the calendar's defaults for a timed

@@ -314,6 +314,12 @@ button {
 }
 
 /* Toolbar buttons */
+/* "all-day" beside the week's top row: small enough for longer words ("ganztägig"). */
+.calendar-shell .fc .fc-timegrid-axis-cushion {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+
 .calendar-shell .fc .fc-button {
   background: var(--surface-2);
   border: 1px solid var(--hairline);

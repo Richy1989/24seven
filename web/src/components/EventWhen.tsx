@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import DateTimeField from './DateTimeField'
 import { FormIcon } from './FormIcons'
 
@@ -26,10 +27,11 @@ export default function EventWhen({
   startId?: string
   endId?: string
 }) {
+  const { t } = useTranslation()
   const sameDay = start.slice(0, 10) === end.slice(0, 10)
-  const startField = <DateTimeField id={startId} ariaLabel="Starts" value={start} allDay={allDay} onChange={onStart} />
+  const startField = <DateTimeField id={startId} ariaLabel={t('editor.starts')} value={start} allDay={allDay} onChange={onStart} />
   const endField = (
-    <DateTimeField id={endId} ariaLabel="Ends" value={end} allDay={allDay} onChange={onEnd} timeOnly={sameDay} />
+    <DateTimeField id={endId} ariaLabel={t('editor.ends')} value={end} allDay={allDay} onChange={onEnd} timeOnly={sameDay} />
   )
 
   return (
@@ -45,18 +47,18 @@ export default function EventWhen({
         ) : (
           <>
             <div className="form-when-line">
-              <span className="form-when-until">from</span>
+              <span className="form-when-until">{t('editor.from')}</span>
               {startField}
             </div>
             <div className="form-when-line">
-              <span className="form-when-until">until</span>
+              <span className="form-when-until">{t('editor.until')}</span>
               {endField}
             </div>
           </>
         )}
         <label className="form-check">
           <input type="checkbox" checked={allDay} onChange={(e) => onAllDay(e.target.checked)} />
-          All day
+          {t('editor.allDay')}
         </label>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { dateLocale } from '../i18n'
 import { dayKey, formatDateMedium } from './dates'
 
@@ -225,48 +226,59 @@ export function weekdayLabel(day: Weekday, style: 'short' | 'long' = 'short'): s
   return new Date(2024, 0, 1 + WEEKDAYS.indexOf(day)).toLocaleDateString(dateLocale(), { weekday: style })
 }
 
-const ORDINAL: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [-1]: 'last' }
-const UNIT: Record<Freq, [string, string]> = {
-  DAILY: ['day', 'days'],
-  WEEKLY: ['week', 'weeks'],
-  MONTHLY: ['month', 'months'],
-  YEARLY: ['year', 'years'],
+const NTH = {
+  1: 'repeat.nth.first',
+  2: 'repeat.nth.second',
+  3: 'repeat.nth.third',
+  4: 'repeat.nth.fourth',
+  [-1]: 'repeat.nth.last',
+} as const
+
+/** "second Tuesday": which weekday of its month the start is, for the texts that say "on the …". */
+export function nthWeekdayLabel(start: Date): string {
+  const { n, day } = nthWeekdayOf(start)
+  return i18next.t(NTH[n as keyof typeof NTH], { weekday: weekdayLabel(day, 'long') })
 }
 
 /** "Every 4 weeks on Mon, Tue · until Dec 31, 2026" — or "Custom rule" for one the editor can't read. */
 export function describeRule(rule: string, start: Date): string {
   const spec = parseRule(rule, start)
-  if (!spec) return 'Custom rule'
+  if (!spec) return i18next.t('repeat.customRule')
   return describeSpec(spec, start)
 }
 
+/** One whole sentence per kind of rule: the languages order its parts differently. */
+function describeFrequency(spec: RuleSpec, start: Date): string {
+  const { t } = i18next
+  const count = Math.max(1, spec.interval)
+  switch (spec.freq) {
+    case 'DAILY':
+      return t('repeat.daily', { count })
+    case 'WEEKLY': {
+      const days = WEEKDAYS.filter((d) => spec.byDay.includes(d))
+      const shown = days.length > 0 ? days : [weekdayOf(start)]
+      if (shown.length === 5 && !shown.includes('SA') && !shown.includes('SU')) return t('repeat.weekdays', { count })
+      return t('repeat.weekly', { count, days: shown.map((d) => weekdayLabel(d)).join(', ') })
+    }
+    case 'MONTHLY':
+      return spec.monthly === 'weekday'
+        ? t('repeat.monthlyNth', { count, nthWeekday: nthWeekdayLabel(start) })
+        : t('repeat.monthlyDay', { count, day: start.getDate() })
+    case 'YEARLY':
+      return spec.monthly === 'weekday'
+        ? t('repeat.yearlyNth', {
+            count,
+            nthWeekday: nthWeekdayLabel(start),
+            month: start.toLocaleDateString(dateLocale(), { month: 'long' }),
+          })
+        : t('repeat.yearlyDate', { count, date: start.toLocaleDateString(dateLocale(), { month: 'long', day: 'numeric' }) })
+  }
+}
+
 export function describeSpec(spec: RuleSpec, start: Date): string {
-  const [one, many] = UNIT[spec.freq]
-  let text = spec.interval > 1 ? `Every ${spec.interval} ${many}` : `Every ${one}`
-  if (spec.freq === 'WEEKLY') {
-    const days = WEEKDAYS.filter((d) => spec.byDay.includes(d))
-    const shown = days.length > 0 ? days : [weekdayOf(start)]
-    const weekdaysOnly = shown.length === 5 && !shown.includes('SA') && !shown.includes('SU')
-    text += weekdaysOnly ? ' on weekdays' : ` on ${shown.map((d) => weekdayLabel(d)).join(', ')}`
-  } else if (spec.freq === 'MONTHLY') {
-    if (spec.monthly === 'weekday') {
-      const { n, day } = nthWeekdayOf(start)
-      text += ` on the ${ORDINAL[n]} ${weekdayLabel(day, 'long')}`
-    } else {
-      text += ` on day ${start.getDate()}`
-    }
-  } else if (spec.freq === 'YEARLY') {
-    if (spec.monthly === 'weekday') {
-      const { n, day } = nthWeekdayOf(start)
-      text += ` on the ${ORDINAL[n]} ${weekdayLabel(day, 'long')} of ${start.toLocaleDateString(dateLocale(), { month: 'long' })}`
-    } else {
-      text += ` on ${start.toLocaleDateString(dateLocale(), { month: 'long', day: 'numeric' })}`
-    }
-  }
-  if (spec.end.kind === 'count') {
-    text += spec.end.count === 1 ? ' · once' : ` · ${spec.end.count} times`
-  } else if (spec.end.kind === 'until') {
-    text += ` · until ${formatDateMedium(new Date(`${spec.end.date}T00:00:00`))}`
-  }
-  return text
+  const { t } = i18next
+  const rule = describeFrequency(spec, start)
+  if (spec.end.kind === 'count') return t('repeat.times', { rule, count: spec.end.count })
+  if (spec.end.kind === 'until') return t('repeat.untilDate', { rule, date: formatDateMedium(new Date(`${spec.end.date}T00:00:00`)) })
+  return rule
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { listEvents, type EventDto } from '../api/events'
@@ -24,6 +25,7 @@ function VisibilityRow({
   onToggle: () => void
   onOnly: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="side-row">
       <button type="button" className="side-row-main" role="checkbox" aria-checked={checked} onClick={onToggle}>
@@ -35,8 +37,8 @@ function VisibilityRow({
         <span className="side-row-name">{label}</span>
         {meta}
       </button>
-      <button type="button" className="side-row-only" onClick={onOnly} title={`Show only ${label}`}>
-        only
+      <button type="button" className="side-row-only" onClick={onOnly} title={t('filter.showOnly', { name: label })}>
+        {t('common.only')}
       </button>
     </div>
   )
@@ -92,6 +94,7 @@ export default function Sidebar({
   /** Whether an appointment is shown in the grid (its calendar and category ticked). */
   isShown: (dto: EventDto) => boolean
 }) {
+  const { t } = useTranslation()
   // The appointments of the month on screen, for the dots under its days.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   const { data: events = [] } = useQuery({
@@ -118,10 +121,10 @@ export default function Sidebar({
   )
 
   return (
-    <aside className="cal-sidebar" aria-label="Calendars">
+    <aside className="cal-sidebar" aria-label={t('filter.calendars')}>
       <div className="cal-sidebar-head">
         {brand}
-        <button type="button" className="side-icon-btn" onClick={onCollapse} aria-label="Hide sidebar" title="Hide sidebar">
+        <button type="button" className="side-icon-btn" onClick={onCollapse} aria-label={t('sidebar.hide')} title={t('sidebar.hide')}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2.5" />
             <path d="M9 4v16" />
@@ -132,7 +135,7 @@ export default function Sidebar({
 
       <div className="side-actions">
         <button type="button" className="side-new" onClick={onNew}>
-          ＋ New appointment
+          ＋ {t('calendar.newAppointment')}
         </button>
         <button
           type="button"
@@ -144,7 +147,7 @@ export default function Sidebar({
             <rect x="4" y="4" width="16" height="16" rx="3" />
             <path d="M8.5 12l2.5 2.5 4.5-5" />
           </svg>
-          Tasks
+          {t('tasks.title')}
         </button>
         {onOpenContacts && (
           <button type="button" className="side-new side-tasks" onClick={onOpenContacts}>
@@ -152,7 +155,7 @@ export default function Sidebar({
               <circle cx="12" cy="8" r="3.5" />
               <path d="M5 20a7 7 0 0 1 14 0" />
             </svg>
-            Contacts
+            {t('sidebar.contacts')}
           </button>
         )}
       </div>
@@ -170,26 +173,26 @@ export default function Sidebar({
 
       <div className="side-scroll">
         <section className="side-group">
-          <h3>My calendars</h3>
+          <h3>{t('sidebar.myCalendars')}</h3>
           {own.map(calendarRow)}
         </section>
 
         {subscribed.length > 0 && (
           <section className="side-group">
-            <h3>Subscriptions</h3>
+            <h3>{t('sidebar.subscriptions')}</h3>
             {subscribed.map(calendarRow)}
           </section>
         )}
 
         {onManageCalendars && (
           <button type="button" className="side-link" onClick={onManageCalendars}>
-            Manage or subscribe…
+            {t('sidebar.manageOrSubscribe')}
           </button>
         )}
 
         {categories.length > 0 && (
           <section className="side-group">
-            <h3>Categories</h3>
+            <h3>{t('filter.categories')}</h3>
             {categories.map((c) => (
               <VisibilityRow
                 key={c.id}
@@ -201,7 +204,7 @@ export default function Sidebar({
               />
             ))}
             <VisibilityRow
-              label="Uncategorized"
+              label={t('filter.uncategorized')}
               color="var(--text-faint)"
               checked={isCatVisible(UNCATEGORIZED)}
               onToggle={() => onToggleCat(UNCATEGORIZED)}
@@ -209,7 +212,7 @@ export default function Sidebar({
             />
             {onManageCategories && (
               <button type="button" className="side-link" onClick={onManageCategories}>
-                Manage categories…
+                {t('filter.manageCategories')}
               </button>
             )}
           </section>

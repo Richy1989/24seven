@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import i18next from 'i18next'
 import { dateLocale } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -8,7 +10,7 @@ import { allDayDate, formatTime } from './lib/dates'
 function formatWhen(iso: string, allDay: boolean, hour12: boolean): string {
   const d = allDay ? allDayDate(iso) : new Date(iso)
   const date = d.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric' })
-  if (allDay) return `${date} · All day`
+  if (allDay) return i18next.t('search.allDay', { date })
   return `${date} · ${formatTime(d, hour12)}`
 }
 
@@ -20,6 +22,7 @@ const DEFAULT_COLOR = '#7B68EE'
  * calendar to that day). Keyboard: ↑/↓ to move, Enter to pick, Esc to close.
  */
 export default function SearchBar({ onPick }: { onPick: (isoDate: string) => void }) {
+  const { t } = useTranslation()
   const hour12 = useHour12()
   const [q, setQ] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -123,7 +126,7 @@ export default function SearchBar({ onPick }: { onPick: (isoDate: string) => voi
         ref={inputRef}
         type="text"
         className="search-input"
-        placeholder="Search appointments…"
+        placeholder={t('search.placeholder')}
         value={q}
         onChange={(e) => {
           setQ(e.target.value)
@@ -160,7 +163,7 @@ export default function SearchBar({ onPick }: { onPick: (isoDate: string) => voi
                 <span className="search-hit-when">
                   {formatWhen(r.start, r.allDay, hour12)}
                   {r.location ? ` · ${r.location}` : ''}
-                  {r.recurring ? ' · repeats' : ''}
+                  {r.recurring ? ` · ${t('search.repeats')}` : ''}
                 </span>
               </span>
             </li>
@@ -169,7 +172,7 @@ export default function SearchBar({ onPick }: { onPick: (isoDate: string) => voi
       )}
 
       {showEmpty && (
-        <div className="search-results search-empty">No appointments found</div>
+        <div className="search-results search-empty">{t('search.empty')}</div>
       )}
     </div>
   )

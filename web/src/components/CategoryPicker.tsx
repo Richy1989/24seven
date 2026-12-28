@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createCategory, listCategories } from '../api/categories'
@@ -19,7 +20,7 @@ export default function CategoryPicker({
   value,
   onChange,
   suggestedName,
-  emptyLabel = 'No category',
+  emptyLabel: ownEmptyLabel,
   emptyColor,
   id,
   ariaLabel,
@@ -36,6 +37,8 @@ export default function CategoryPicker({
   ariaLabel?: string
   disabled?: boolean
 }) {
+  const { t } = useTranslation()
+  const emptyLabel = ownEmptyLabel ?? t('category.none')
   const queryClient = useQueryClient()
   const { data: categories = [] } = useQuery({ queryKey: ['categories'], queryFn: listCategories })
   const [creating, setCreating] = useState(false)
@@ -114,13 +117,13 @@ export default function CategoryPicker({
         }}
       >
         <Dot color={creating ? shownColor : selected ? selected.color : emptyColor} />
-        <span className="category-picker-label">{creating ? 'New category' : (selected?.name ?? emptyLabel)}</span>
+        <span className="category-picker-label">{creating ? t('category.new') : (selected?.name ?? emptyLabel)}</span>
         <FormIcon name="chevron" className="form-icon-sm" />
       </button>
 
       {menu && (
         <Popover anchor={menu} onClose={closeMenu} className="cal-switcher-menu category-menu">
-          <div ref={listRef} role="listbox" aria-label={ariaLabel ?? 'Category'} onKeyDown={onListKey}>
+          <div ref={listRef} role="listbox" aria-label={ariaLabel ?? t('category.label')} onKeyDown={onListKey}>
             <button
               type="button"
               role="option"
@@ -155,7 +158,7 @@ export default function CategoryPicker({
                 startCreating()
               }}
             >
-              ＋ New category…
+              ＋ {t('category.new')}…
             </button>
           </div>
         </Popover>
@@ -163,7 +166,7 @@ export default function CategoryPicker({
 
       {creating && (
         <span className="category-picker-new">
-          <label className="category-dot-pick" style={{ ['--sw']: shownColor } as React.CSSProperties} title="Pick color">
+          <label className="category-dot-pick" style={{ ['--sw']: shownColor } as React.CSSProperties} title={t('category.pickColor')}>
             <input type="color" value={shownColor} onChange={(e) => setColor(e.target.value)} />
           </label>
           {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
@@ -171,8 +174,8 @@ export default function CategoryPicker({
             value={name}
             autoFocus
             maxLength={100}
-            placeholder="Category name"
-            aria-label="New category name"
+            placeholder={t('category.name')}
+            aria-label={t('category.newName')}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -186,10 +189,10 @@ export default function CategoryPicker({
             }}
           />
           <button type="button" className="btn-primary" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
-            Add
+            {t('common.add')}
           </button>
           <button type="button" className="btn-ghost" onClick={() => setCreating(false)}>
-            Cancel
+            {t('common.cancel')}
           </button>
           {create.isError && <span className="error">{(create.error as Error).message}</span>}
         </span>

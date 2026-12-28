@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { listEvents, type EventDto } from './api/events'
@@ -54,6 +55,7 @@ export default function AgendaView({
   onEdit: (dto: EventDto) => void
   onEventContext: (x: number, y: number, dto: EventDto) => void
 }) {
+  const { t } = useTranslation()
   const hour12 = useHour12()
   // Windows are keyed off today so the list stays correct across midnight.
   const todayKey = dayKey(startOfToday())
@@ -116,7 +118,7 @@ export default function AgendaView({
   }
 
   const timeLabel = (dto: EventDto) => {
-    if (dto.allDay) return 'all-day'
+    if (dto.allDay) return t('calendar.allDay')
     return formatTimeRange(new Date(dto.start), dto.end ? new Date(dto.end) : null, hour12)
   }
 
@@ -127,7 +129,7 @@ export default function AgendaView({
       <div className="fc-header-toolbar fc-toolbar">
         <div className="fc-toolbar-chunk">
           <button type="button" className="fc-button fc-button-primary fc-addEvent-button" onClick={onNew}>
-            +  New
+            +  {t('calendar.new')}
           </button>
           <button
             type="button"
@@ -145,21 +147,21 @@ export default function AgendaView({
           </button>
         </div>
         <div className="fc-toolbar-chunk">
-          <h2 className="agenda-title">Upcoming</h2>
+          <h2 className="agenda-title">{t('calendar.upcoming')}</h2>
         </div>
         <div className="fc-toolbar-chunk">
           <div className="fc-button-group">
             <button type="button" className="fc-button fc-button-primary" onClick={() => onExit('dayGridMonth')}>
-              month
+              {t('calendar.view.month')}
             </button>
             <button type="button" className="fc-button fc-button-primary" onClick={() => onExit('timeGridWeek')}>
-              week
+              {t('calendar.view.week')}
             </button>
             <button type="button" className="fc-button fc-button-primary" onClick={() => onExit('timeGridDay')}>
-              day
+              {t('calendar.view.day')}
             </button>
             <button type="button" className="fc-button fc-button-primary fc-button-active">
-              list
+              {t('calendar.view.list')}
             </button>
           </div>
         </div>
@@ -188,7 +190,7 @@ export default function AgendaView({
                     <span className="agenda-row-title">
                       {dto.title}
                       {dto.recurring && (
-                        <span className="agenda-recurring" title={dto.recurrence ? describeRule(dto.recurrence, new Date(dto.start)) : 'Repeats'}>
+                        <span className="agenda-recurring" title={dto.recurrence ? describeRule(dto.recurrence, new Date(dto.start)) : t('agenda.repeats')}>
                           {' '}⟳
                         </span>
                       )}
@@ -203,13 +205,13 @@ export default function AgendaView({
         ))}
 
         {events.length === 0 && !hasNextPage && !isFetchingNextPage && (
-          <p className="agenda-note">No upcoming appointments match the current filter.</p>
+          <p className="agenda-note">{t('agenda.empty')}</p>
         )}
 
         <div ref={sentinelRef} className="agenda-sentinel" aria-hidden="true" />
-        {isFetchingNextPage && <p className="agenda-note">Loading more…</p>}
+        {isFetchingNextPage && <p className="agenda-note">{t('agenda.loadingMore')}</p>}
         {!hasNextPage && events.length > 0 && (
-          <p className="agenda-note">That's everything for the next 5 years.</p>
+          <p className="agenda-note">{t('agenda.end')}</p>
         )}
       </div>
     </div>

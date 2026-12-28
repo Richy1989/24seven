@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import CategoryPicker from './components/CategoryPicker'
@@ -57,6 +58,7 @@ export default function QuickCreate({
   onMore: (draft: EventDraft) => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const [repeatOpen, setRepeatOpen] = useState(false)
@@ -69,6 +71,7 @@ export default function QuickCreate({
   const calendar = calendars.find((c) => c.id === draft.calendarId) ?? calendars[0]
   const presets = repeatPresets(startDate)
   const repeatLabel = presets.find((p) => p.rule === draft.recurrence)?.label ?? describeRule(draft.recurrence, startDate)
+  const reminders = draft.reminders.map(describeReminder).join(', ')
   const canSave = draft.title.trim() !== '' && !saving
 
   // Moving the start drags the end along, keeping the duration.
@@ -206,7 +209,7 @@ export default function QuickCreate({
     <form
       ref={formRef}
       className={'quick-create' + (mobile ? ' is-sheet' : '')}
-      aria-label="New appointment"
+      aria-label={t('calendar.newAppointment')}
       style={
         mobile
           ? undefined
@@ -225,22 +228,22 @@ export default function QuickCreate({
     >
       {mobile ? (
         <div className="qc-sheet-head">
-          <span className="eyebrow">New appointment</span>
-          <button type="button" className="qc-close" onClick={onClose} aria-label="Close">
+          <span className="eyebrow">{t('calendar.newAppointment')}</span>
+          <button type="button" className="qc-close" onClick={onClose} aria-label={t('common.close')}>
             <FormIcon name="close" />
           </button>
         </div>
       ) : (
         <div className="qc-grip" onPointerDown={startMove}>
           <FormIcon name="grip" />
-          <button type="button" className="qc-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="qc-close" onClick={onClose} aria-label={t('common.close')}>
             <FormIcon name="close" />
           </button>
         </div>
       )}
 
       <div className="qc-body">
-        <label htmlFor="qc-title" className="sr-only">Title</label>
+        <label htmlFor="qc-title" className="sr-only">{t('editor.title')}</label>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
         <input
           id="qc-title"
@@ -248,7 +251,7 @@ export default function QuickCreate({
           className="form-title"
           value={draft.title}
           autoFocus
-          placeholder="Add title"
+          placeholder={t('editor.addTitle')}
           maxLength={500}
           onChange={(e) => set({ title: e.target.value })}
         />
@@ -276,7 +279,7 @@ export default function QuickCreate({
               <FormIcon name="chevron" className="form-icon-sm" />
             </button>
             {repeatOpen && (
-              <div className="form-menu" role="listbox" aria-label="Repeat">
+              <div className="form-menu" role="listbox" aria-label={t('repeat.label')}>
                 {presets.map((p) => (
                   <button
                     key={p.preset}
@@ -294,7 +297,7 @@ export default function QuickCreate({
                 ))}
                 <div className="form-menu-sep" />
                 <button type="button" className="form-menu-item" onClick={() => onMore({ ...draft, customRepeat: true })}>
-                  Custom…
+                  {t('repeat.custom')}
                 </button>
               </div>
             )}
@@ -305,7 +308,7 @@ export default function QuickCreate({
           <ColorDot color={color} />
           <div className="form-row-body form-where">
             {calendars.length > 1 && (
-              <select aria-label="Calendar" className="form-select" value={calendar?.id} onChange={(e) => chooseCalendar(e.target.value)}>
+              <select aria-label={t('editor.calendar')} className="form-select" value={calendar?.id} onChange={(e) => chooseCalendar(e.target.value)}>
                 {calendars.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
@@ -314,9 +317,9 @@ export default function QuickCreate({
             <CategoryPicker
               value={draft.categoryId}
               onChange={(categoryId) => set({ categoryId })}
-              emptyLabel={inheritedCategory ? `From calendar · ${inheritedCategory.name}` : 'No category'}
+              emptyLabel={inheritedCategory ? t('editor.fromCalendar', { category: inheritedCategory.name }) : t('category.none')}
               emptyColor={inheritedCategory?.color}
-              ariaLabel="Category"
+              ariaLabel={t('category.label')}
             />
           </div>
         </div>
@@ -331,16 +334,16 @@ export default function QuickCreate({
                   type="button"
                   className="guest-chip-remove"
                   onClick={() => set({ attendees: draft.attendees.filter((x) => x.email !== a.email) })}
-                  aria-label={`Remove ${a.email}`}
+                  aria-label={t('guests.remove', { email: a.email })}
                 >
                   ✕
                 </button>
               </span>
             ))}
             <input
-              aria-label="Guests"
+              aria-label={t('guests.label')}
               value={guestInput}
-              placeholder={draft.attendees.length ? 'Add another…' : 'Add guests'}
+              placeholder={draft.attendees.length ? t('guests.addAnother') : t('guests.add')}
               onChange={(e) => setGuestInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ',') {
@@ -357,8 +360,8 @@ export default function QuickCreate({
           <FormIcon name="pin" />
           <input
             className="form-row-body form-bare-input"
-            aria-label="Location"
-            placeholder="Add location"
+            aria-label={t('editor.location')}
+            placeholder={t('editor.addLocation')}
             value={draft.location}
             onChange={(e) => set({ location: e.target.value })}
           />
@@ -368,8 +371,8 @@ export default function QuickCreate({
           <FormIcon name="text" />
           <input
             className="form-row-body form-bare-input"
-            aria-label="Description"
-            placeholder="Add description"
+            aria-label={t('editor.description')}
+            placeholder={t('editor.addDescription')}
             value={draft.description}
             onChange={(e) => set({ description: e.target.value })}
           />
@@ -379,20 +382,22 @@ export default function QuickCreate({
           <FormIcon name="bell" />
           <span className="form-row-body form-note">
             {draft.reminders.length === 0
-              ? 'No reminders'
-              : `${draft.reminders.map(describeReminder).join(', ')}${calendar ? ` · from the ${calendar.name} calendar` : ''}`}
+              ? t('reminder.none')
+              : calendar
+                ? t('reminder.fromCalendar', { reminders, calendar: calendar.name })
+                : reminders}
           </span>
         </div>
 
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="qc-actions">
-          {!mobile && <span className="form-kbd">Ctrl+Enter</span>}
+          {!mobile && <span className="form-kbd">{t('common.ctrlEnter')}</span>}
           <span className="spacer" />
           <button type="button" className="btn-ghost" onClick={() => onMore(draft)}>
-            More options
+            {t('editor.moreOptions')}
           </button>
           <button type="submit" className="btn-primary" disabled={!canSave}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </div>

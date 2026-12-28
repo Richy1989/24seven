@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { dateLocale } from '../i18n'
 // web/src/push/localReminders.ts
 /* Local-mode fallback: while the app is open and this browser is in 'local' notify mode, poll the
@@ -30,9 +31,9 @@ function saveShown(entries: ShownEntry[]): void {
 
 function bodyFor({ occurrenceStartUtc, location, allDay }: DueItem): string {
   const when = allDay
-    ? `All day on ${allDayDate(occurrenceStartUtc).toLocaleDateString(dateLocale())}.`
-    : `Starts at ${new Date(occurrenceStartUtc).toLocaleString(dateLocale())}.`
-  return location ? `${when}\nLocation: ${location}` : when
+    ? i18next.t('reminder.allDayOn', { date: allDayDate(occurrenceStartUtc).toLocaleDateString(dateLocale()) })
+    : i18next.t('reminder.startsAt', { time: new Date(occurrenceStartUtc).toLocaleString(dateLocale()) })
+  return location ? `${when}\n${i18next.t('reminder.location', { location })}` : when
 }
 
 async function pollOnce(): Promise<void> {
@@ -49,7 +50,7 @@ async function pollOnce(): Promise<void> {
   const reg = await navigator.serviceWorker.ready
   for (const item of toShow) {
     // Through the worker, so a polled reminder gets the same Snooze / Dismiss buttons as a pushed one.
-    const title = `${item.snoozedUntil ? 'Snoozed reminder' : 'Reminder'}: ${item.title}`
+    const title = i18next.t(item.snoozedUntil ? 'reminder.shownSnoozed' : 'reminder.shown', { title: item.title })
     const options = { body: bodyFor(item), tag: `${item.reminderId}:${item.occurrenceStartUtc}`, data: { url: '/' } }
     if (reg.active) reg.active.postMessage({ type: 'show-reminder', title, options, snoozeToken: item.snoozeToken ?? undefined })
     else void reg.showNotification(title, options).catch(() => {}) // no worker running yet: plain, without buttons

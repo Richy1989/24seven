@@ -1,10 +1,11 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect } from 'react'
 
 /** App-styled replacement for window.confirm, matching the event modal's look. */
 export default function ConfirmDialog({
   title,
   message,
-  confirmLabel = 'Delete',
+  confirmLabel,
   onConfirm,
   onClose,
 }: {
@@ -14,6 +15,7 @@ export default function ConfirmDialog({
   onConfirm: () => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -25,7 +27,7 @@ export default function ConfirmDialog({
       <div className="modal" role="alertdialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <span className="eyebrow">{title}</span>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>
             ✕
           </button>
         </div>
@@ -33,11 +35,11 @@ export default function ConfirmDialog({
         <div className="modal-actions">
           <span className="spacer" />
           <button type="button" className="btn-ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </button>
           {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
           <button type="button" className="btn-danger" autoFocus onClick={onConfirm}>
-            {confirmLabel}
+            {confirmLabel ?? t('common.delete')}
           </button>
         </div>
       </div>

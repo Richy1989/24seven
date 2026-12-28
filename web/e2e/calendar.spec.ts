@@ -108,3 +108,28 @@ test('the picked language is used at once and stays after signing out', async ({
   await expect(page.getByRole('button', { name: 'Passwort vergessen?' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
 })
+
+test('the calendar and its editor are in the picked language', async ({ page }) => {
+  await signIn(page)
+  await page.evaluate(() => localStorage.setItem('calendarit.language', 'de'))
+  await page.reload()
+
+  await expect(page.getByRole('button', { name: 'Heute' })).toBeVisible()
+  // The grid's own words and dates too, not only ours.
+  await expect(page.locator('.calendar-fc-host .fc-col-header')).toContainText('Mo')
+  await page.getByRole('button', { name: /Neuer Termin/ }).click()
+  await page.getByPlaceholder('Titel hinzufügen').fill('Zahnarzt')
+  await page.getByRole('button', { name: 'Weitere Optionen' }).click()
+  await page.getByLabel('Wiederholung', { exact: true }).selectOption({ label: 'Benutzerdefiniert…' })
+  await expect(page.locator('.repeat-summary')).toContainText('Jede Woche am')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  const shown = page.locator('.fc-event', { hasText: 'Zahnarzt' })
+  await expect(editor(page)).toBeHidden()
+  await expect(shown.first()).toBeVisible()
+
+  // The Delete key is the same key in every language; of a series it deletes the picked occurrence.
+  const before = await shown.count()
+  await shown.first().click()
+  await page.keyboard.press('Delete')
+  await expect(shown).toHaveCount(before - 1)
+})

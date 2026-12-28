@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useHour12 } from '../clock'
 import { pad2 } from '../lib/dates'
@@ -22,6 +23,7 @@ function Spin({
   onStep: (delta: number) => void
   label: string
 }) {
+  const { t } = useTranslation()
   const [buffer, setBuffer] = useState(pad2(value))
   const focused = useRef(false)
 
@@ -50,7 +52,7 @@ function Spin({
 
   return (
     <div className="tp-spin">
-      <button type="button" className="tp-step" onClick={() => onStep(1)} aria-label={`${label} up`}>
+      <button type="button" className="tp-step" onClick={() => onStep(1)} aria-label={t('picker.up', { field: label })}>
         ▲
       </button>
       <input
@@ -80,7 +82,7 @@ function Spin({
           }
         }}
       />
-      <button type="button" className="tp-step" onClick={() => onStep(-1)} aria-label={`${label} down`}>
+      <button type="button" className="tp-step" onClick={() => onStep(-1)} aria-label={t('picker.down', { field: label })}>
         ▼
       </button>
     </div>
@@ -93,6 +95,7 @@ function Spin({
  * Presentational — the chosen instant lives with the parent.
  */
 export default function TimePicker({ date, onChange }: { date: Date; onChange: (d: Date) => void }) {
+  const { t } = useTranslation()
   const hour12 = useHour12()
   const h24 = date.getHours()
   const minute = date.getMinutes()
@@ -127,9 +130,9 @@ export default function TimePicker({ date, onChange }: { date: Date; onChange: (
 
   return (
     <div className="tp">
-      <Spin value={displayHour} onCommit={commitHour} onStep={stepHour} label="Hours" />
+      <Spin value={displayHour} onCommit={commitHour} onStep={stepHour} label={t('picker.hours')} />
       <span className="tp-colon">:</span>
-      <Spin value={minute} onCommit={commitMinute} onStep={stepMinute} label="Minutes" />
+      <Spin value={minute} onCommit={commitMinute} onStep={stepMinute} label={t('picker.minutes')} />
       {hour12 && (
         <div className="tp-meridiem">
           <button type="button" className={'tp-mer' + (!isPM ? ' is-on' : '')} onClick={() => setMeridiem(false)}>

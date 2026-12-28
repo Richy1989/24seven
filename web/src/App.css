@@ -2724,6 +2724,11 @@ input[aria-invalid='true']:focus-visible {
   overflow-y: auto;
   gap: 0.2rem;
 }
+/* A form taller than the window scrolls; its rows must not be squeezed over each other. */
+.event-form > *,
+.form-fieldset > * {
+  flex-shrink: 0;
+}
 .event-form > .modal-head,
 .event-form > .form-fieldset > .invite-banner,
 .event-form > .form-fieldset > .scope-switch {

@@ -1,13 +1,15 @@
+import { useTranslation } from 'react-i18next'
 import { dateLocale } from '../i18n'
 import { useEffect, useState } from 'react'
 import { dayKey, sameDay, startOfToday } from '../lib/dates'
 import { useFirstDay, type FirstDay } from '../weekStart'
 
-// Sunday-first, so a day's own getDay() indexes straight into it; the header is rotated to
-// whichever day the user starts their week on.
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-
-const weekdayLabels = (firstDay: FirstDay) => [...WEEKDAYS.slice(firstDay), ...WEEKDAYS.slice(0, firstDay)]
+/** "Mo", "Tu", … from the day the user starts their week on. */
+const weekdayLabels = (firstDay: FirstDay) =>
+  Array.from({ length: 7 }, (_, i) =>
+    // 7 Jan 2024 was a Sunday.
+    new Date(2024, 0, 7 + firstDay + i).toLocaleDateString(dateLocale(), { weekday: 'short' }).slice(0, 2),
+  )
 
 /** First day (local midnight) of the 6-week grid covering `month`, starting on `firstDay`. */
 function gridStart(month: Date, firstDay: FirstDay): Date {
@@ -36,6 +38,7 @@ export default function MonthCalendar({
   /** Told the days the grid shows ([from, to)), whenever it pages to another month. */
   onRangeChange?: (from: Date, to: Date) => void
 }) {
+  const { t } = useTranslation()
   const [month, setMonth] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1))
   const today = startOfToday()
   const firstDay = useFirstDay()
@@ -61,11 +64,11 @@ export default function MonthCalendar({
   return (
     <div className="mcal">
       <div className="mcal-head">
-        <button type="button" className="mcal-nav" onClick={() => step(-1)} aria-label="Previous month">
+        <button type="button" className="mcal-nav" onClick={() => step(-1)} aria-label={t('picker.previousMonth')}>
           ‹
         </button>
         <span className="mcal-title">{monthLabel}</span>
-        <button type="button" className="mcal-nav" onClick={() => step(1)} aria-label="Next month">
+        <button type="button" className="mcal-nav" onClick={() => step(1)} aria-label={t('picker.nextMonth')}>
           ›
         </button>
       </div>

@@ -1,20 +1,19 @@
+import { useTranslation } from 'react-i18next'
 import { dateLocale } from '../i18n'
 import { useState } from 'react'
 import DateTimeField from './DateTimeField'
 import { addDays, dayKey } from '../lib/dates'
 import {
-  describeSpec, MAX_COUNT, MAX_INTERVAL, nthWeekdayOf, weekdayLabel, WEEKDAYS,
+  describeSpec, MAX_COUNT, MAX_INTERVAL, nthWeekdayLabel, weekdayLabel, WEEKDAYS,
   type Freq, type RuleSpec, type Weekday,
 } from '../lib/rrule'
 
-const UNITS: { freq: Freq; one: string; many: string }[] = [
-  { freq: 'DAILY', one: 'day', many: 'days' },
-  { freq: 'WEEKLY', one: 'week', many: 'weeks' },
-  { freq: 'MONTHLY', one: 'month', many: 'months' },
-  { freq: 'YEARLY', one: 'year', many: 'years' },
-]
-
-const ORDINAL: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [-1]: 'last' }
+const UNITS = [
+  { freq: 'DAILY', label: 'repeat.unitDays' },
+  { freq: 'WEEKLY', label: 'repeat.unitWeeks' },
+  { freq: 'MONTHLY', label: 'repeat.unitMonths' },
+  { freq: 'YEARLY', label: 'repeat.unitYears' },
+] as const satisfies readonly { freq: Freq; label: string }[]
 
 /**
  * A whole-number input that lets the field be cleared while typing, and only reports values in
@@ -71,9 +70,11 @@ export default function RecurrenceEditor({
   firstDay: 0 | 1
   onChange: (spec: RuleSpec) => void
 }) {
+  const { t } = useTranslation()
   const set = (patch: Partial<RuleSpec>) => onChange({ ...spec, ...patch })
   const days: Weekday[] = firstDay === 1 ? [...WEEKDAYS] : ['SU', ...WEEKDAYS.slice(0, 6)]
-  const nth = nthWeekdayOf(start)
+  const nthWeekday = nthWeekdayLabel(start)
+  const month = start.toLocaleDateString(dateLocale(), { month: 'long' })
   const startDay = dayKey(start)
 
   const toggleDay = (d: Weekday) => {
@@ -84,25 +85,25 @@ export default function RecurrenceEditor({
   return (
     <div className="repeat-editor">
       <div className="repeat-row">
-        <label htmlFor="repeat-interval">Every</label>
+        <label htmlFor="repeat-interval">{t('repeat.every')}</label>
         <CountInput
           id="repeat-interval"
           value={spec.interval}
           max={MAX_INTERVAL}
-          ariaLabel="Repeat interval"
+          ariaLabel={t('repeat.interval')}
           onChange={(interval) => set({ interval })}
         />
-        <select aria-label="Repeat unit" value={spec.freq} onChange={(e) => set({ freq: e.target.value as Freq })}>
+        <select aria-label={t('repeat.unit')} value={spec.freq} onChange={(e) => set({ freq: e.target.value as Freq })}>
           {UNITS.map((u) => (
             <option key={u.freq} value={u.freq}>
-              {spec.interval === 1 ? u.one : u.many}
+              {t(u.label, { count: spec.interval })}
             </option>
           ))}
         </select>
       </div>
 
       {spec.freq === 'WEEKLY' && (
-        <div className="repeat-days" role="group" aria-label="On these days">
+        <div className="repeat-days" role="group" aria-label={t('repeat.onTheseDays')}>
           {days.map((d) => (
             <button
               key={d}
@@ -119,38 +120,37 @@ export default function RecurrenceEditor({
       )}
 
       {(spec.freq === 'MONTHLY' || spec.freq === 'YEARLY') && (
-        <div className="repeat-choices" role="radiogroup" aria-label={spec.freq === 'MONTHLY' ? 'Day of the month' : 'Day of the year'}>
+        <div className="repeat-choices" role="radiogroup" aria-label={spec.freq === 'MONTHLY' ? t('repeat.dayOfMonth') : t('repeat.dayOfYear')}>
           <label className="repeat-choice">
             <input type="radio" checked={spec.monthly === 'day'} onChange={() => set({ monthly: 'day' })} />
             {spec.freq === 'MONTHLY'
-              ? `On day ${start.getDate()}`
-              : `On ${start.toLocaleDateString(dateLocale(), { month: 'long', day: 'numeric' })}`}
+              ? t('repeat.onDay', { day: start.getDate() })
+              : t('repeat.onDate', { date: start.toLocaleDateString(dateLocale(), { month: 'long', day: 'numeric' }) })}
           </label>
           <label className="repeat-choice">
             <input type="radio" checked={spec.monthly === 'weekday'} onChange={() => set({ monthly: 'weekday' })} />
-            On the {ORDINAL[nth.n]} {weekdayLabel(nth.day, 'long')}
-            {spec.freq === 'YEARLY' && ` of ${start.toLocaleDateString(dateLocale(), { month: 'long' })}`}
+            {spec.freq === 'YEARLY' ? t('repeat.onNthOfMonth', { nthWeekday, month }) : t('repeat.onNth', { nthWeekday })}
           </label>
         </div>
       )}
 
-      <div className="repeat-choices" role="radiogroup" aria-label="Ends">
-        <span className="repeat-label">Ends</span>
+      <div className="repeat-choices" role="radiogroup" aria-label={t('repeat.ends')}>
+        <span className="repeat-label">{t('repeat.ends')}</span>
         <label className="repeat-choice">
           <input type="radio" checked={spec.end.kind === 'never'} onChange={() => set({ end: { kind: 'never' } })} />
-          Never
+          {t('repeat.never')}
         </label>
         <div className="repeat-choice">
           <input
             type="radio"
-            aria-label="Ends on a date"
+            aria-label={t('repeat.endsOnDate')}
             checked={spec.end.kind === 'until'}
             onChange={() => set({ end: { kind: 'until', date: addDays(startDay, 90) } })}
           />
-          <span>On</span>
+          <span>{t('repeat.on')}</span>
           {spec.end.kind === 'until' && (
             <DateTimeField
-              ariaLabel="Last date"
+              ariaLabel={t('repeat.lastDate')}
               allDay
               value={spec.end.date}
               // A series that ends before it starts is just its first occurrence; don't allow it.
@@ -161,20 +161,20 @@ export default function RecurrenceEditor({
         <div className="repeat-choice">
           <input
             type="radio"
-            aria-label="Ends after a number of times"
+            aria-label={t('repeat.endsAfter')}
             checked={spec.end.kind === 'count'}
             onChange={() => set({ end: { kind: 'count', count: 10 } })}
           />
-          <span>After</span>
+          <span>{t('repeat.after')}</span>
           {spec.end.kind === 'count' && (
             <>
               <CountInput
                 value={spec.end.count}
                 max={MAX_COUNT}
-                ariaLabel="Number of times"
+                ariaLabel={t('repeat.numberOfTimes')}
                 onChange={(count) => set({ end: { kind: 'count', count } })}
               />
-              <span>times</span>
+              <span>{t('repeat.timesUnit', { count: spec.end.count })}</span>
             </>
           )}
         </div>

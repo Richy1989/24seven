@@ -13,7 +13,7 @@ export default defineConfig({
   // shared by the app and the README.
   publicDir: '../public',
   // e2e/ is Playwright's (npm run test:e2e).
-  test: { exclude: [...configDefaults.exclude, 'e2e/**'] },
+  test: { setupFiles: ['./src/i18n/testSetup.ts'], exclude: [...configDefaults.exclude, 'e2e/**'] },
   server: {
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { dateLocale } from '../i18n'
 // How the task panel orders and groups tasks, and how a due date reads. Kept free of React so
 // it can be tested directly.
@@ -6,14 +7,6 @@ import type { TaskDto } from '../api/tasks'
 import { allDayDate, dayKey, formatDateMedium, formatTime } from './dates'
 
 export type TaskGroupId = 'overdue' | 'today' | 'upcoming' | 'someday' | 'done'
-
-export const GROUP_LABELS: Record<TaskGroupId, string> = {
-  overdue: 'Overdue',
-  today: 'Today',
-  upcoming: 'Upcoming',
-  someday: 'No date',
-  done: 'Done',
-}
 
 export const isDone = (t: TaskDto) => t.status === 'Completed' || t.status === 'Cancelled'
 
@@ -87,15 +80,15 @@ export function dueLabel(t: TaskDto, hour12: boolean, now: Date = new Date()): s
   const days = Math.round((new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime() - today.getTime()) / 86_400_000)
   const day =
     days === 0
-      ? 'Today'
+      ? i18next.t('tasks.today')
       : days === 1
-        ? 'Tomorrow'
+        ? i18next.t('tasks.tomorrow')
         : days === -1
-          ? 'Yesterday'
+          ? i18next.t('tasks.yesterday')
           : Math.abs(days) < 7
             ? due.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric' })
             : formatDateMedium(due)
-  return t.dueAllDay ? day : `${day}, ${formatTime(due, hour12)}`
+  return t.dueAllDay ? day : i18next.t('tasks.dueAt', { day, time: formatTime(due, hour12) })
 }
 
 /** The API's due for an editor value: a date at midnight UTC, or the local time as an instant. */

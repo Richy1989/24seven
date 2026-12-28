@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { downloadBackup } from '../api/backup'
 import { backupFileName, downloadFile } from '../lib/download'
@@ -5,6 +6,7 @@ import { isBackupDue, markBackedUp, snoozeBackupReminder } from '../lib/backupRe
 
 /** A slim bar, every 30 days: save a backup of everything now (one click), or be asked again in a week. */
 export default function BackupReminder({ userKey }: { userKey: string }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(() => isBackupDue(userKey))
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -25,9 +27,9 @@ export default function BackupReminder({ userKey }: { userKey: string }) {
 
   return (
     <div className="backup-bar" role="status">
-      <span>{failed ? 'The backup failed — try again, or from Settings → General.' : 'Time for a backup? Save all your calendars, tasks and contacts in one file.'}</span>
+      <span>{failed ? t('backup.failed') : t('backup.due')}</span>
       <button type="button" className="btn-primary" onClick={exportNow} disabled={busy}>
-        {busy ? 'Saving…' : 'Back up now'}
+        {busy ? t('common.saving') : t('backup.now')}
       </button>
       <button
         type="button"
@@ -37,7 +39,7 @@ export default function BackupReminder({ userKey }: { userKey: string }) {
           setOpen(false)
         }}
       >
-        Later
+        {t('backup.later')}
       </button>
     </div>
   )

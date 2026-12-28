@@ -1,3 +1,5 @@
+import i18next from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CalendarDto } from '../api/calendars'
@@ -14,14 +16,14 @@ import DateTimeField from './DateTimeField'
 import { FormIcon } from './FormIcons'
 import { allDayDate, dayKey, toLocalInput } from '../lib/dates'
 import { dueToApi, isDone } from '../lib/tasks'
-import { REMINDER_OFFSETS, describeReminder, type ReminderValue } from '../lib/eventForm'
+import { REMINDER_OFFSETS, channelLabel, describeReminder, type ReminderValue } from '../lib/eventForm'
 
-const PRIORITIES: { value: TaskPriority | null; label: string }[] = [
-  { value: null, label: 'None' },
-  { value: 'low', label: 'Low' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'high', label: 'High' },
-]
+const PRIORITIES = [
+  { value: null, label: 'tasks.priorityNone' },
+  { value: 'low', label: 'tasks.priorityLow' },
+  { value: 'normal', label: 'tasks.priorityNormal' },
+  { value: 'high', label: 'tasks.priorityHigh' },
+] as const satisfies readonly { value: TaskPriority | null; label: string }[]
 
 /** The editor's due field value ("YYYY-MM-DD" or "YYYY-MM-DDTHH:mm", local) for a task. */
 function dueField(t: TaskDto | null): { value: string; allDay: boolean } | null {
@@ -32,7 +34,7 @@ function dueField(t: TaskDto | null): { value: string; allDay: boolean } | null 
 
 /** "1 day before · Notification", or "When due · Email" for no lead time ("At start" fits appointments). */
 const taskReminderLabel = (r: ReminderValue) =>
-  r.minutesBefore === 0 ? describeReminder(r).replace(/^At start/, 'When due') : describeReminder(r)
+  r.minutesBefore === 0 ? `${i18next.t('reminder.whenDueShort')} · ${channelLabel(r.channel)}` : describeReminder(r)
 
 /**
  * Edits one task — or creates one (task null). Title, notes, due date (with or without a time),
@@ -61,6 +63,7 @@ export default function TaskEditor({
   onDelete?: () => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [title, setTitle] = useState(task?.title ?? '')
   const [notes, setNotes] = useState(task?.notes ?? '')
@@ -116,8 +119,8 @@ export default function TaskEditor({
     <div className="modal-overlay" onMouseDown={onClose}>
       <form className="modal event-form task-editor" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="modal-head">
-          <span className="eyebrow">{task ? (isSubtask ? 'Edit subtask' : 'Edit task') : 'New task'}</span>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+          <span className="eyebrow">{task ? (isSubtask ? t('tasks.editSubtask') : t('tasks.editTask')) : t('tasks.newTask')}</span>
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>
             ✕
           </button>
         </div>
@@ -125,8 +128,8 @@ export default function TaskEditor({
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
         <input
           className="form-title"
-          aria-label="Title"
-          placeholder="What needs doing?"
+          aria-label={t('editor.title')}
+          placeholder={t('tasks.whatNeedsDoing')}
           value={title}
           maxLength={500}
           autoFocus
@@ -138,16 +141,16 @@ export default function TaskEditor({
           <div className="form-row-body task-due">
             {due === null ? (
               <button type="button" className="form-menu-btn is-quiet" onClick={() => setDue(dayKey(new Date()))}>
-                Add a due date
+                {t('tasks.addDueDate')}
               </button>
             ) : (
               <>
-                <DateTimeField value={due} onChange={setDue} allDay={allDay} ariaLabel="Due" />
+                <DateTimeField value={due} onChange={setDue} allDay={allDay} ariaLabel={t('tasks.due')} />
                 <label className="form-check">
-                  <input type="checkbox" checked={!allDay} onChange={(e) => toggleTime(e.target.checked)} /> At a time
+                  <input type="checkbox" checked={!allDay} onChange={(e) => toggleTime(e.target.checked)} /> {t('tasks.atATime')}
                 </label>
                 <button type="button" className="btn-ghost task-due-clear" onClick={() => setDue(null)}>
-                  No date
+                  {t('tasks.noDate')}
                 </button>
               </>
             )}
@@ -164,7 +167,7 @@ export default function TaskEditor({
                   <button
                     type="button"
                     className="reminder-chip-remove"
-                    aria-label={`Remove reminder ${taskReminderLabel(r)}`}
+                    aria-label={t('reminder.removeNamed', { reminder: taskReminderLabel(r) })}
                     onClick={() => setReminders(reminders.filter((_, j) => j !== i))}
                   >
                     ✕
@@ -172,16 +175,16 @@ export default function TaskEditor({
                 </span>
               ))}
               <span className="task-reminder-add">
-                <select className="form-select" aria-label="When" value={addOffset} onChange={(e) => setAddOffset(Number(e.target.value))}>
+                <select className="form-select" aria-label={t('reminder.when')} value={addOffset} onChange={(e) => setAddOffset(Number(e.target.value))}>
                   {REMINDER_OFFSETS.map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.value === 0 ? 'When it is due' : o.label}
+                      {o.value === 0 ? t('reminder.whenDue') : o.label}
                     </option>
                   ))}
                 </select>
-                <select className="form-select" aria-label="How" title="Notification: rings in this browser and in the 24seven app on your phone. Email: sent by the server." value={addChannel} onChange={(e) => setAddChannel(e.target.value)}>
-                  <option value="WebPush">Notification</option>
-                  <option value="Email">Email</option>
+                <select className="form-select" aria-label={t('reminder.how')} title={t('reminder.channelHint')} value={addChannel} onChange={(e) => setAddChannel(e.target.value)}>
+                  <option value="WebPush">{t('reminder.notification')}</option>
+                  <option value="Email">{t('reminder.email')}</option>
                 </select>
                 <button
                   type="button"
@@ -192,17 +195,17 @@ export default function TaskEditor({
                     }
                   }}
                 >
-                  ＋ Reminder
+                  ＋ {t('tasks.addReminder')}
                 </button>
               </span>
-              {allDay && <p className="field-hint">A task due on a day reminds you counting from 9:00 that morning.</p>}
+              {allDay && <p className="field-hint">{t('tasks.dayReminderHint')}</p>}
             </div>
           </div>
         )}
 
         <div className="form-row">
           <span className="form-icon task-priority-icon" aria-hidden="true">!</span>
-          <div className="form-row-body task-priority" role="radiogroup" aria-label="Priority">
+          <div className="form-row-body task-priority" role="radiogroup" aria-label={t('tasks.priority')}>
             {PRIORITIES.map((p) => (
               <button
                 key={p.label}
@@ -212,7 +215,7 @@ export default function TaskEditor({
                 className={'scope-option' + (priority === p.value ? ' active' : '')}
                 onClick={() => setPriority(p.value)}
               >
-                {p.label}
+                {t(p.label)}
               </button>
             ))}
           </div>
@@ -221,7 +224,7 @@ export default function TaskEditor({
         {!isSubtask && calendars.length > 1 && (
           <div className="form-row">
             <FormIcon name="text" />
-            <select className="form-select" aria-label="Calendar" value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
+            <select className="form-select" aria-label={t('editor.calendar')} value={calendarId} onChange={(e) => setCalendarId(e.target.value)}>
               {calendars.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -235,36 +238,36 @@ export default function TaskEditor({
           <FormIcon name="text" />
           <textarea
             className="form-row-body form-textarea"
-            aria-label="Notes"
+            aria-label={t('tasks.notes')}
             rows={3}
             value={notes}
             maxLength={8000}
-            placeholder="Add notes"
+            placeholder={t('tasks.addNotes')}
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
 
         {task && !isSubtask && (
           <div className="task-subtasks">
-            <span className="repeat-label">Subtasks</span>
+            <span className="repeat-label">{t('tasks.subtasks')}</span>
             {subtasks.map((s) => (
               <div key={s.id} className={'task-sub' + (isDone(s) ? ' is-done' : '')}>
                 <button
                   type="button"
                   className={'task-check' + (isDone(s) ? ' is-done' : '')}
-                  aria-label={isDone(s) ? `Open “${s.title}” again` : `Tick off “${s.title}”`}
+                  aria-label={t(isDone(s) ? 'tasks.reopen' : 'tasks.tickOff', { title: s.title })}
                   onClick={() => tickSub.mutate(s)}
                 />
                 <span className="task-sub-title">{s.title}</span>
-                <button type="button" className="cal-item-action danger" aria-label={`Delete “${s.title}”`} onClick={() => removeSub.mutate(s.id)}>
+                <button type="button" className="cal-item-action danger" aria-label={t('tasks.deleteNamed', { title: s.title })} onClick={() => removeSub.mutate(s.id)}>
                   ✕
                 </button>
               </div>
             ))}
             <input
               className="form-bare-input task-sub-add"
-              placeholder="＋ Add a subtask"
-              aria-label="New subtask"
+              placeholder={`＋ ${t('tasks.addSubtask')}`}
+              aria-label={t('tasks.newSubtask')}
               value={newSub}
               maxLength={500}
               onChange={(e) => setNewSub(e.target.value)}
@@ -282,15 +285,15 @@ export default function TaskEditor({
         <div className="modal-actions">
           {task && onDelete && (
             <button type="button" className="btn-danger" onClick={onDelete}>
-              Delete
+              {t('common.delete')}
             </button>
           )}
           <span className="spacer" />
           <button type="button" className="btn-ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" className="btn-primary" disabled={!title.trim() || saving}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('common.saving') : t('common.save')}
           </button>
         </div>
       </form>

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getMailAccount } from './api/mailAccount'
@@ -65,13 +66,15 @@ const CUSTOM = '__custom__'
 
 const isPreset = (rule: string) => repeatPresets(new Date()).some((r) => r.rule === rule)
 
-/** Friendly labels for RSVP / invitation statuses. */
-const RSVP_LABEL: Record<string, string> = {
-  Accepted: 'Accept',
-  Tentative: 'Maybe',
-  Declined: 'Decline',
-  NeedsAction: 'Pending',
-}
+/** The texts for each answer to an invitation: to give it, given by the user, given by a guest. */
+const RSVP = {
+  Accepted: { answer: 'invitation.accept', given: 'invitation.accepted', guest: 'guests.accepted' },
+  Tentative: { answer: 'invitation.maybe', given: 'invitation.tentative', guest: 'guests.tentative' },
+  Declined: { answer: 'invitation.decline', given: 'invitation.declined', guest: 'guests.declined' },
+} as const
+
+/** The texts for a status; undefined while there is no answer (NeedsAction). */
+const rsvpOf = (status?: string | null) => RSVP[status as keyof typeof RSVP] as (typeof RSVP)[keyof typeof RSVP] | undefined
 
 /** Uncategorized events render in this neutral default. */
 const NO_CATEGORY_COLOR = '#708090' // slategray
@@ -114,6 +117,7 @@ export default function EventModal({
   readOnly?: boolean
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const [title, setTitle] = useState(draft.title)
   const [calendarId, setCalendarId] = useState(draft.calendarId ?? calendars[0]?.id)
   const [allDay, setAllDay] = useState(draft.allDay)
@@ -190,14 +194,14 @@ export default function EventModal({
     if (result === 'denied' || result === 'unsupported') {
       setPushHint(
         result === 'denied'
-          ? 'Notifications are blocked in this browser (enable them in its settings to get them here). The 24seven app on your phone still rings.'
-          : "This browser can't show notifications. The 24seven app on your phone still rings.",
+          ? t('reminder.blocked')
+          : t('reminder.unsupported'),
       )
     } else if (result === 'local') {
       // In local mode this browser only shows notifications while 24seven is open, so start
       // the poller now and say so.
       startLocalReminderPoller()
-      setPushHint('This browser will show reminders while 24seven is open in a tab or installed as an app.')
+      setPushHint(t('reminder.localOnly'))
     } else {
       setPushHint(null)
     }
@@ -311,16 +315,16 @@ export default function EventModal({
       <form ref={formRef} className="modal event-form" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="modal-head">
           <span className="eyebrow">
-            {readOnly ? 'Subscribed calendar' : onRespond ? 'Invitation' : occurrenceOnly ? 'Edit occurrence' : isEdit ? 'Edit appointment' : 'New appointment'}
+            {readOnly ? t('editor.subscribed') : onRespond ? t('editor.invitation') : occurrenceOnly ? t('editor.editOccurrence') : isEdit ? t('editor.editAppointment') : t('calendar.newAppointment')}
           </span>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>
             ✕
           </button>
         </div>
 
         {readOnly && (
           <p className="field-hint readonly-note">
-            This appointment comes from a subscription and changes only at its source.
+            {t('editor.readOnlyHint')}
           </p>
         )}
         <fieldset className="form-fieldset" disabled={readOnly}>
@@ -328,12 +332,14 @@ export default function EventModal({
           <div className="invite-banner">
             <div className="invite-banner-text">
               <span className="invite-from">
-                Invitation{draft.organizerEmail ? <> from <strong>{draft.organizerEmail}</strong></> : null}
+                {draft.organizerEmail ? (
+                  <Trans i18nKey="invitation.from" values={{ organizer: draft.organizerEmail }} components={{ b: <strong /> }} />
+                ) : (
+                  t('editor.invitation')
+                )}
               </span>
               <span className="invite-current">
-                {draft.invitationStatus === 'NeedsAction'
-                  ? 'Awaiting your response'
-                  : `You responded: ${draft.invitationStatus}`}
+                {t(rsvpOf(draft.invitationStatus)?.given ?? 'invitation.awaiting')}
               </span>
             </div>
             <div className="invite-actions">
@@ -345,7 +351,7 @@ export default function EventModal({
                   disabled={saving}
                   onClick={() => onRespond(s)}
                 >
-                  {RSVP_LABEL[s]}
+                  {t(RSVP[s].answer)}
                 </button>
               ))}
             </div>
@@ -353,7 +359,7 @@ export default function EventModal({
         )}
 
         {onScopeChange && draft.scope && (
-          <div className="scope-switch" role="radiogroup" aria-label="What to change">
+          <div className="scope-switch" role="radiogroup" aria-label={t('editor.whatToChange')}>
             {(onRespond ? (['occurrence', 'series'] as const) : (['occurrence', 'following', 'series'] as const)).map((s) => (
               <button
                 key={s}
@@ -363,20 +369,20 @@ export default function EventModal({
                 className={'scope-option' + (draft.scope === s ? ' active' : '')}
                 onClick={() => draft.scope !== s && onScopeChange(s)}
               >
-                {s === 'occurrence' ? 'This occurrence' : s === 'following' ? 'This and following' : 'All occurrences'}
+                {t(`editor.scope.${s}`)}
               </button>
             ))}
           </div>
         )}
 
-        <label htmlFor="ev-title" className="sr-only">Title</label>
+        <label htmlFor="ev-title" className="sr-only">{t('editor.title')}</label>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
         <input
           id="ev-title"
           className="form-title"
           value={title}
           autoFocus
-          placeholder="Add title"
+          placeholder={t('editor.addTitle')}
           maxLength={500}
           onChange={(e) => setTitle(e.target.value)}
         />
@@ -395,8 +401,8 @@ export default function EventModal({
         {occurrenceOnly ? (
           <p className="field-hint form-indent">
             {draft.isOverride
-              ? 'This occurrence has its own changes. Saving updates only this one.'
-              : 'Saving changes only this occurrence; the rest of the series stays as it is.'}
+              ? t('editor.ownChangesHint')
+              : t('editor.occurrenceHint')}
           </p>
         ) : (
           <div className="form-row form-row-top">
@@ -404,7 +410,7 @@ export default function EventModal({
             <div className="form-row-body form-stack">
               <select
                 id="ev-repeat"
-                aria-label="Repeat"
+                aria-label={t('repeat.label')}
                 className="form-select"
                 value={customSpec ? CUSTOM : recurrence}
                 onChange={(e) => chooseRepeat(e.target.value)}
@@ -414,29 +420,26 @@ export default function EventModal({
                     {r.label}
                   </option>
                 ))}
-                {foreignRule && <option value={recurrence}>Custom rule (from another app)</option>}
-                <option value={CUSTOM}>{customSpec ? describeRule(recurrence, startDate) : 'Custom…'}</option>
+                {foreignRule && <option value={recurrence}>{t('repeat.foreign')}</option>}
+                <option value={CUSTOM}>{customSpec ? describeRule(recurrence, startDate) : t('repeat.custom')}</option>
               </select>
               {customSpec && (
                 <RecurrenceEditor spec={customSpec} start={startDate} firstDay={firstDay} onChange={(spec) => applySpec(spec)} />
               )}
               {foreignRule && (
                 <p className="field-hint">
-                  This rule ({recurrence}) was made in another app and can't be edited here. It's kept as
-                  it is — pick another option to replace it.
+                  {t('repeat.foreignHint', { rule: recurrence })}
                 </p>
               )}
               {draft.scope === 'following' ? (
                 <p className="field-hint">
-                  Saving changes this occurrence and every later one — they become a series of their
-                  own. Earlier occurrences stay as they are.
+                  {t('editor.followingHint')}
                 </p>
               ) : (
                 isEdit &&
                 recurrence !== '' && (
                   <p className="field-hint">
-                    Saving updates the whole series. Occurrences edited on their own keep their changes,
-                    unless the repeat rule or the start changes.
+                    {t('editor.seriesHint')}
                   </p>
                 )
               )}
@@ -448,7 +451,7 @@ export default function EventModal({
           <ColorDot color={shownColor} />
           <div className="form-row-body form-where">
             {calendars.length > 1 && !occurrenceOnly && (
-              <select id="ev-calendar" aria-label="Calendar" className="form-select" value={calendarId} onChange={(e) => chooseCalendar(e.target.value)}>
+              <select id="ev-calendar" aria-label={t('editor.calendar')} className="form-select" value={calendarId} onChange={(e) => chooseCalendar(e.target.value)}>
                 {calendars.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -459,9 +462,9 @@ export default function EventModal({
             <CategoryPicker
               value={categoryId}
               onChange={setCategoryId}
-              emptyLabel={inherited ? `From calendar · ${inherited.name}` : 'No category'}
+              emptyLabel={inherited ? t('editor.fromCalendar', { category: inherited.name }) : t('category.none')}
               emptyColor={inherited?.color}
-              ariaLabel="Category"
+              ariaLabel={t('category.label')}
             />
           </div>
         </div>
@@ -469,16 +472,16 @@ export default function EventModal({
         <div className="form-row form-row-top">
           <FormIcon name="bell" />
           <div className="form-row-body form-stack">
-            <div className="form-chips" role="group" aria-label="Reminders">
+            <div className="form-chips" role="group" aria-label={t('reminder.label')}>
               {reminders.map((r, i) => (
                 <span className="reminder-chip" key={i}>
                   <select
                     value={r.minutesBefore}
-                    aria-label="When"
+                    aria-label={t('reminder.when')}
                     onChange={(e) => setReminderOffset(i, Number(e.target.value))}
                   >
                     {!REMINDER_OFFSETS.some((p) => p.value === r.minutesBefore) && (
-                      <option value={r.minutesBefore}>{r.minutesBefore} min before</option>
+                      <option value={r.minutesBefore}>{t('reminder.minutesShort', { minutes: r.minutesBefore })}</option>
                     )}
                     {REMINDER_OFFSETS.map((p) => (
                       <option key={p.value} value={p.value}>
@@ -487,24 +490,23 @@ export default function EventModal({
                     ))}
                   </select>
                   <span aria-hidden="true">·</span>
-                  <select value={r.channel} onChange={(e) => setReminderChannel(i, e.target.value)} aria-label="Delivery" title="Notification: rings in this browser and in the 24seven app on your phone. Email: sent by the server.">
-                    <option value="Email">Email</option>
-                    <option value="WebPush">Notification</option>
+                  <select value={r.channel} onChange={(e) => setReminderChannel(i, e.target.value)} aria-label={t('reminder.how')} title={t('reminder.channelHint')}>
+                    <option value="Email">{t('reminder.email')}</option>
+                    <option value="WebPush">{t('reminder.notification')}</option>
                   </select>
-                  <button type="button" className="reminder-chip-remove" onClick={() => removeReminder(i)} aria-label="Remove reminder">
+                  <button type="button" className="reminder-chip-remove" onClick={() => removeReminder(i)} aria-label={t('reminder.remove')}>
                     ✕
                   </button>
                 </span>
               ))}
               <button type="button" className="form-link" onClick={addReminder}>
-                {reminders.length ? '+ Add' : '+ Add reminder'}
+                {`+ ${reminders.length ? t('common.add') : t('reminder.add')}`}
               </button>
             </div>
             {pushHint && <p className="field-hint">{pushHint}</p>}
             {mailAccount === null && reminders.some((r) => r.channel === 'Email') && (
               <p className="field-hint">
-                Email reminders aren't sent yet — connect an email account in Settings → Email first, or
-                choose Notification.
+                {t('reminder.noMailHint')}
               </p>
             )}
           </div>
@@ -518,10 +520,10 @@ export default function EventModal({
                 {attendees.map((a) => {
                   const s = statusMark(a.status)
                   return (
-                    <span className="guest-chip" key={a.email} title={a.status && a.status !== 'NeedsAction' ? a.status : 'Awaiting reply'}>
+                    <span className="guest-chip" key={a.email} title={t(rsvpOf(a.status)?.guest ?? 'guests.awaiting')}>
                       {s && <span className={'guest-chip-status' + s.cls}>{s.mark}</span>}
                       {a.email}
-                      <button type="button" className="guest-chip-remove" onClick={() => removeGuest(a.email)} aria-label={`Remove ${a.email}`}>
+                      <button type="button" className="guest-chip-remove" onClick={() => removeGuest(a.email)} aria-label={t('guests.remove', { email: a.email })}>
                         ✕
                       </button>
                     </span>
@@ -529,9 +531,9 @@ export default function EventModal({
                 })}
                 <input
                   id="ev-guests"
-                  aria-label="Guests"
+                  aria-label={t('guests.label')}
                   value={guestInput}
-                  placeholder={attendees.length ? 'Add another…' : 'Add guests'}
+                  placeholder={attendees.length ? t('guests.addAnother') : t('guests.add')}
                   onChange={(e) => setGuestInput(e.target.value)}
                   onKeyDown={onGuestKey}
                   onBlur={addGuest}
@@ -539,8 +541,7 @@ export default function EventModal({
               </div>
               {attendees.length > 0 && mailAccount === null && (
                 <p className="field-hint">
-                  Guests are saved, but invitations aren't sent yet — connect an email account in
-                  Settings → Email first.
+                  {t('guests.noMailHint')}
                 </p>
               )}
             </div>
@@ -552,9 +553,9 @@ export default function EventModal({
           <input
             id="ev-location"
             className="form-row-body form-bare-input"
-            aria-label="Location"
+            aria-label={t('editor.location')}
             value={location}
-            placeholder="Add location"
+            placeholder={t('editor.addLocation')}
             onChange={(e) => setLocation(e.target.value)}
           />
           {meeting && <JoinLink meeting={meeting} />}
@@ -565,10 +566,10 @@ export default function EventModal({
           <textarea
             id="ev-desc"
             className="form-row-body form-textarea"
-            aria-label="Description"
+            aria-label={t('editor.description')}
             rows={3}
             value={description}
-            placeholder="Add description"
+            placeholder={t('editor.addDescription')}
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
@@ -580,32 +581,32 @@ export default function EventModal({
           {isEdit && onDelete && !readOnly && (
             <button type="button" className="btn-danger" onClick={onDelete}>
               {occurrenceOnly
-                ? 'Delete occurrence'
+                ? t('editor.deleteOccurrence')
                 : draft.scope === 'following'
-                  ? 'Delete from here'
+                  ? t('editor.deleteFromHere')
                   : draft.scope === 'series'
-                    ? 'Delete series'
-                    : 'Delete'}
+                    ? t('calendar.menu.deleteSeries')
+                    : t('common.delete')}
             </button>
           )}
           {isEdit && onCopy && (
             <button type="button" className="btn-ghost" onClick={() => onCopy(draft.id!)}>
-              Copy
+              {t('common.copy')}
             </button>
           )}
           <span className="spacer" />
           {readOnly ? (
             <button type="button" className="btn-ghost" onClick={onClose}>
-              Close
+              {t('common.close')}
             </button>
           ) : (
             <>
-              <span className="form-kbd">Ctrl+Enter</span>
+              <span className="form-kbd">{t('common.ctrlEnter')}</span>
               <button type="button" className="btn-ghost" onClick={onClose}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" className="btn-primary" disabled={!title.trim() || saving}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? t('common.saving') : t('common.save')}
               </button>
             </>
           )}
