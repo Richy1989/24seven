@@ -24,6 +24,10 @@ class DavAuthException : IOException("The server refused the username or passwor
 /** The server answered [code] where something else was expected. */
 open class DavHttpException(val code: Int, message: String) : IOException(message)
 
+/** The server sends the client on to [location]. */
+class DavRedirectException(code: Int, val location: HttpUrl) :
+    DavHttpException(code, "The server redirects to ${location.host}. Check the address, or enter that one instead.")
+
 /** If-Match failed: the resource changed on the server since it was read. */
 class DavPreconditionException : DavHttpException(412, "It was changed elsewhere first.")
 
@@ -302,6 +306,7 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
 
     // ---------------------------------------------------------------- plumbing
 
+    /** Follows redirects on the same host (`/.well-known/caldav` usually is one); [http] itself follows none. */
     suspend fun propfind(url: HttpUrl, depth: Int, props: List<Pair<String, String>>): Multistatus {
         val prefixes = mapOf(DAV to "d", CALDAV to "c", CS to "cs", APPLE to "a", CARDDAV to "card")
         val body = buildString {
@@ -309,7 +314,15 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
             for ((ns, name) in props) append('<').append(prefixes.getValue(ns)).append(':').append(name).append("/>")
             append("</d:prop></d:propfind>")
         }
-        return multistatus(url, "PROPFIND", depth, body)
+        var at = url
+        repeat(MAX_REDIRECTS) {
+            try {
+                return multistatus(at, "PROPFIND", depth, body)
+            } catch (e: DavRedirectException) {
+                at = redirectTarget(at, e.location) ?: throw e
+            }
+        }
+        return multistatus(at, "PROPFIND", depth, body)
     }
 
     private suspend fun report(url: HttpUrl, depth: Int, body: String) = multistatus(url, "REPORT", depth, body)
@@ -333,16 +346,21 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         }
     }
 
-    private fun failure(r: Response) = DavHttpException(
-        r.code,
-        when (r.code) {
-            403 -> "The server doesn't allow this."
-            404, 410 -> "Not found on the server."
-            507 -> "The server is out of space (or over your quota)."
-            in 500..599 -> "The server had a problem (${r.code})."
-            else -> "The server answered ${r.code}."
-        },
-    )
+    private fun failure(r: Response): DavHttpException {
+        if (r.code in REDIRECTS) {
+            r.header("Location")?.let(r.request.url::resolve)?.let { return DavRedirectException(r.code, it) }
+        }
+        return DavHttpException(
+            r.code,
+            when (r.code) {
+                403 -> "The server doesn't allow this."
+                404, 410 -> "Not found on the server."
+                507 -> "The server is out of space (or over your quota)."
+                in 500..599 -> "The server had a problem (${r.code})."
+                else -> "The server answered ${r.code}."
+            },
+        )
+    }
 
     companion object {
         const val DAV = "DAV:"
@@ -350,10 +368,23 @@ class DavClient(base: OkHttpClient, private val host: String, user: String, pass
         const val CS = "http://calendarserver.org/ns/"
         const val APPLE = "http://apple.com/ns/ical/"
         const val CARDDAV = "urn:ietf:params:xml:ns:carddav"
+        private const val MAX_REDIRECTS = 5
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         private const val MAX_RESPONSE = 32L * 1024 * 1024
         private val XML = "application/xml; charset=utf-8".toMediaType()
         private val ICS = "text/calendar; charset=utf-8".toMediaType()
         val VCARD = "text/vcard; charset=utf-8".toMediaType()
+
+        /**
+         * Where a redirect from [from] to [to] may lead: the same host only (the login goes nowhere
+         * else), and never from https to http — a server behind a proxy often names itself with
+         * http, so its path is asked for on the address that was already in use.
+         */
+        internal fun redirectTarget(from: HttpUrl, to: HttpUrl): HttpUrl? = when {
+            !to.host.equals(from.host, ignoreCase = true) -> null
+            from.isHttps && !to.isHttps -> to.newBuilder().scheme("https").port(from.port).build()
+            else -> to
+        }
 
         fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 

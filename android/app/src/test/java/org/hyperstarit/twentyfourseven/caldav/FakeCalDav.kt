@@ -26,6 +26,9 @@ class FakeCalDav(private val user: String = "me", private val password: String =
     /** Asking for the address book home fails with a 503. */
     var cardDavDown = false
 
+    /** Where /.well-known/caldav and carddav redirect to (as Nextcloud and 24seven do); "/" is then no DAV address. */
+    var wellKnownRedirect: String? = null
+
     /** Every request is answered with this status (a server that is down). */
     var answerAll: Int? = null
     /** Writes to a resource whose text contains this are answered with 500. */
@@ -128,7 +131,9 @@ class FakeCalDav(private val user: String = "me", private val password: String =
 
     private fun propfind(path: String, depth: String?, body: String): MockResponse = when {
         cardDavDown && (path == "/.well-known/carddav" || body.contains("addressbook-home-set")) -> resp(503, "")
-        path == "/" || path == "/.well-known/caldav" || path == "/.well-known/carddav" ->
+        wellKnownRedirect != null && path == "/" -> resp(405, "")
+        wellKnownRedirect != null && path.startsWith("/.well-known/") -> resp(301, "", "Location" to wellKnownRedirect!!)
+        path == "/dav/" || path == "/" || path == "/.well-known/caldav" || path == "/.well-known/carddav" ->
             ms(ok(path, "<d:current-user-principal><d:href>/principals/me/</d:href></d:current-user-principal><d:resourcetype><d:collection/></d:resourcetype>"))
         path == "/principals/me/" ->
             ms(ok(path, "<c:calendar-home-set><d:href>/cal/me/</d:href></c:calendar-home-set><c:calendar-user-address-set><d:href>mailto:me@test</d:href><d:href>/principals/me/</d:href></c:calendar-user-address-set>" +
