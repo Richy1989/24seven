@@ -1,0 +1,1 @@
+• A CalDAV account can be added with just the server's name (Nextcloud, 24seven): the app follows the server to its calendar address
