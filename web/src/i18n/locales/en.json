@@ -80,8 +80,9 @@
   },
   "display": {
     "title": "Display",
-    "description": "The app's language, and how dates and times are shown in the calendar, agenda, search and header clock.",
+    "description": "How dates and times are shown in the calendar, agenda, search and header clock.",
     "language": "Language",
+    "languageDescription": "What the app is shown in, and what your emails and reminders are written in.",
     "languageAutomatic": "Automatic (your browser's)",
     "languageInProgress": "{{language}} (in progress)",
     "languageInProgressHint": "This translation isn't finished: the rest is shown in English.",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { deleteAvatar, getProfile, saveLanguage, uploadAvatar } from './api/profile'
+import { deleteAvatar, getProfile, uploadAvatar } from './api/profile'
 import { downloadBackup, restoreBackup } from './api/backup'
 import { exportIcs, importIcs } from './api/events'
 import {
@@ -24,8 +24,7 @@ import { changePassword } from './api/password'
 import UsersSection from './UsersSection'
 import i18next from 'i18next'
 import { Trans, useTranslation } from 'react-i18next'
-import { getLanguagePref, setLanguagePref } from './i18n'
-import { LANGUAGES } from './i18n/languages'
+import { LanguagePicker } from './components/LanguagePicker'
 import { useClock } from './clock'
 import { useWeekStart, type WeekStartPref } from './weekStart'
 import { COLOR_PRESETS, THEMES, useAppearance, type ThemeId } from './lib/appearance'
@@ -321,7 +320,6 @@ function GeneralSection() {
   const { hour12, setHour12 } = useClock()
   const { pref: weekStart, firstDay, setPref: setWeekStart } = useWeekStart()
   const { t, i18n } = useTranslation()
-  const [language, setLanguage] = useState(getLanguagePref)
   // Named in the language the labels are in: these two are part of the texts, not dates.
   const weekdayName = (day: 0 | 1) => new Date(2024, 0, 7 + day).toLocaleDateString(i18n.language, { weekday: 'long' })
   const { data: profile } = useQuery({ queryKey: ['profile'], queryFn: getProfile })
@@ -477,34 +475,17 @@ function GeneralSection() {
       </div>
     </div>
 
+    <div className="settings-card">
+      <h2>{t('display.language')}</h2>
+      <p className="settings-sub">{t('display.languageDescription')}</p>
+      <LanguagePicker />
+    </div>
+
     <AppearanceCard />
 
     <div className="settings-card">
       <h2>{t('display.title')}</h2>
       <p className="settings-sub">{t('display.description')}</p>
-      <div className="field field-spaced">
-        <label htmlFor="language">{t('display.language')}</label>
-        <select
-          id="language"
-          value={language ?? ''}
-          onChange={(e) => {
-            const code = e.target.value || null
-            setLanguage(code)
-            void setLanguagePref(code).then(saveLanguage)
-          }}
-        >
-          <option value="">{t('display.languageAutomatic')}</option>
-          {LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code} lang={l.code}>
-              {l.complete ? l.name : t('display.languageInProgress', { language: l.name })}
-            </option>
-          ))}
-        </select>
-        {LANGUAGES.some((l) => l.code === language && !l.complete) && (
-          <p className="field-hint">{t('display.languageInProgressHint')}</p>
-        )}
-      </div>
-
       <label className="toggle">
         <input type="checkbox" checked={!hour12} onChange={(e) => setHour12(!e.target.checked)} />
         <span>{t('display.clock24h')}</span>

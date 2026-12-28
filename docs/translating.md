@@ -7,9 +7,9 @@ The web app, the Android app and the server (emails, notifications, error messag
 The files are in [`web/src/i18n/locales`](../web/src/i18n/locales), one per language. `en.json` is the original.
 
 1. Copy `en.json` to `<code>.json`, using the language's code (`fr`, `pt-BR`, `zh-Hans`), and translate the values. Leave out what you don't know: missing texts show in English.
-2. Add the language to [`web/src/i18n/languages.ts`](../web/src/i18n/languages.ts), with its name in the language itself and `complete: false`.
+2. Add the language to [`web/src/i18n/languages.ts`](../web/src/i18n/languages.ts), with its name in the language itself and `complete: false`. If you like, draw its flag in [`Flag.tsx`](../web/src/components/Flag.tsx); without one it gets a globe.
 3. Run `npm test` in `web/`. It tells you about unknown keys and lost placeholders.
-4. Start the app ([how](development.md)) and pick your language in **Settings → General → Display**.
+4. Start the app ([how](development.md)) and pick your language in **Settings → General → Language**, in the profile menu or on the sign-in screen.
 
 Set `complete: true` once every text is translated. The app then uses the language for everyone whose browser asks for it, and the tests make sure no text is missing. Until then, only people who pick it see it.
 

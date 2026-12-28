@@ -18,6 +18,7 @@ import { ThemeProvider } from './theme'
 import { formatTime } from './lib/dates'
 import SearchBar from './SearchBar'
 import ProfileMenu from './ProfileMenu'
+import { LanguagePicker } from './components/LanguagePicker'
 import SettingsPage from './SettingsPage'
 import ContactsPage from './ContactsPage'
 import BackupReminder from './components/BackupReminder'
@@ -508,6 +509,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
         </div>
 
         <p className="auth-foot">{t('auth.footer')}</p>
+        <LanguagePicker compact />
       </form>
     </div>
   )

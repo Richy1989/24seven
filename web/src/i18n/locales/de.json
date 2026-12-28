@@ -80,8 +80,9 @@
   },
   "display": {
     "title": "Anzeige",
-    "description": "Die Sprache der App und wie Datum und Uhrzeit in Kalender, Agenda, Suche und Kopfzeile angezeigt werden.",
+    "description": "Wie Datum und Uhrzeit in Kalender, Agenda, Suche und Kopfzeile angezeigt werden.",
     "language": "Sprache",
+    "languageDescription": "In dieser Sprache siehst du die App, und darin werden deine E-Mails und Erinnerungen geschrieben.",
     "languageAutomatic": "Automatisch (wie im Browser)",
     "languageInProgress": "{{language}} (in Arbeit)",
     "languageInProgressHint": "Diese Übersetzung ist noch nicht fertig: Der Rest wird auf Englisch angezeigt.",

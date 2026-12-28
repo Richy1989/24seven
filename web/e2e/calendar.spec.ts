@@ -98,7 +98,8 @@ test('a backup can be downloaded and restored', async ({ page }) => {
 test('the picked language is used at once and stays after signing out', async ({ page }) => {
   await signIn(page)
   await page.goto('/?settings=general')
-  await page.getByLabel('Language').selectOption('de')
+  await page.getByRole('button', { name: /^Language:/ }).click()
+  await page.getByRole('option', { name: 'Deutsch' }).click()
   await expect(page.getByRole('heading', { name: 'Anzeige' })).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Montag' })).toBeVisible()
 
@@ -115,6 +116,12 @@ test('the picked language is used at once and stays after signing out', async ({
   await page.reload()
   await expect(page.getByRole('button', { name: 'Passwort vergessen?' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+
+  // The sign-in screen can change it too.
+  await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
+  await page.keyboard.press('e')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 })
 
 test('the calendar and its editor are in the picked language', async ({ page }) => {

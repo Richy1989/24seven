@@ -10,14 +10,19 @@ export function useDismiss(active: boolean, onClose: () => void): void {
   useEffect(() => {
     if (!active) return
     const close = () => onClose()
+    const onScroll = (e: Event) => {
+      // A long list scrolling inside the layer itself moves nothing.
+      if (e.target instanceof Element && e.target.closest('.ctx-backdrop')) return
+      onClose()
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
       window.removeEventListener('keydown', onKey)
     }

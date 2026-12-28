@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
+import { LanguagePicker } from './components/LanguagePicker'
 
 /**
  * Avatar button in the top-left that opens the account menu (Settings, Log out).
@@ -70,6 +71,7 @@ export default function ProfileMenu({
             <button className="ctx-item" role="menuitem" onClick={() => { setOpen(false); onLogout() }}>
               {t('menu.logOut')}
             </button>
+            <LanguagePicker compact />
           </div>
         </>
       )}
