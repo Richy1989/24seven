@@ -1,0 +1,2 @@
+• 24seven speaks German: the app follows your phone's language, or pick one in Settings → Appearance
+• Error messages and emails from your 24seven server come in the app's language (update the server too)
