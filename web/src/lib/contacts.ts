@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { dateLocale } from '../i18n'
 import type { ContactAddress, ContactDto, ContactSummaryDto, ContactValue, SaveContactRequest } from '../api/contacts'
 
@@ -7,10 +8,23 @@ export const EMAIL_LABELS = ['home', 'work', 'other'] as const
 export const URL_LABELS = ['home', 'work', 'other'] as const
 export const ADDRESS_LABELS = ['home', 'work', 'other'] as const
 
-/** A label as shown: null (none) reads as "other"; built-in ones start upper case. */
+const LABEL_TEXT = {
+  mobile: 'contactLabel.mobile',
+  home: 'contactLabel.home',
+  work: 'contactLabel.work',
+  main: 'contactLabel.main',
+  'home fax': 'contactLabel.homeFax',
+  'work fax': 'contactLabel.workFax',
+  fax: 'contactLabel.fax',
+  pager: 'contactLabel.pager',
+  other: 'contactLabel.other',
+} as const
+
+/** A label as shown: null (none) reads as "other"; built-in ones are translated, custom ones start upper case. */
 export function labelText(label: string | null | undefined): string {
   const l = label?.trim() || 'other'
-  return l.charAt(0).toUpperCase() + l.slice(1)
+  const known = LABEL_TEXT[l.toLowerCase() as keyof typeof LABEL_TEXT]
+  return known ? i18next.t(known) : l.charAt(0).toUpperCase() + l.slice(1)
 }
 
 /** The name the server makes when "shown as" is left empty — mirrors ContactCard.DeriveFullName. */
@@ -159,11 +173,12 @@ const orNull = (s: string) => (s.trim() ? s.trim() : null)
 /** The form as a save request. Throws with a message when the birthday doesn't exist. */
 export function fromForm(f: ContactForm): SaveContactRequest {
   const birthday = joinBirthday(f.birthday)
-  if (birthday === 'invalid') throw new Error('That birthday isn’t a date.')
+  if (birthday === 'invalid') throw new Error(i18next.t('error.birthday'))
   const values = (list: ContactValue[]) =>
     list.filter((v) => v.value.trim()).map((v) => ({ value: v.value.trim(), label: v.label?.trim() || null }))
   return {
-    addressBookId: f.addressBookId,
+    // Empty when the form was opened before the address books were there: the server takes the default one.
+    addressBookId: f.addressBookId || null,
     fullName: orNull(f.shownAs),
     prefix: orNull(f.prefix),
     givenName: orNull(f.givenName),

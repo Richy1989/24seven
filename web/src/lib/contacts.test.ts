@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContactDto, ContactSummaryDto } from '../api/contacts'
-import { derivedName, fromForm, groupLetter, initials, joinBirthday, matchesSearch, splitBirthday, toForm } from './contacts'
+import { derivedName, fromForm, groupLetter, initials, joinBirthday, matchesSearch, splitBirthday, toForm, labelText } from './contacts'
 
 const summary = (over: Partial<ContactSummaryDto>): ContactSummaryDto => ({
   id: '1',
@@ -63,4 +63,16 @@ describe('contacts', () => {
     expect(initials({ givenName: 'ada', familyName: 'Lovelace' })).toBe('AL')
     expect(initials({ fullName: 'Acme (Vienna) Office' })).toBe('AO')
   })
+})
+
+describe('labelText', () => {
+  it('names built-in labels in any case, no label as "other", and keeps a custom one', () => {
+    expect(labelText('HOME FAX')).toBe('Home fax')
+    expect(labelText(null)).toBe('Other')
+    expect(labelText('boat')).toBe('Boat')
+  })
+})
+
+it('sends no address book when the form was opened before they were loaded', () => {
+  expect(fromForm({ ...toForm(null, ''), givenName: 'Ada' }).addressBookId).toBeNull()
 })

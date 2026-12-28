@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { api } from './client'
 import type { components } from './schema'
 import { problemMessage } from './errors'
@@ -6,14 +7,14 @@ export type CalendarDto = components['schemas']['CalendarDto']
 
 export async function listCalendars(): Promise<CalendarDto[]> {
   const { data, error } = await api.GET('/api/calendars')
-  if (error || !data) throw new Error('Failed to load calendars')
+  if (error || !data) throw new Error(i18next.t('error.calendarsLoad'))
   return data
 }
 
 /** Creates a calendar, optionally with a default category for events that have none. */
 export async function createCalendar(name: string, defaultCategoryId?: string | null): Promise<CalendarDto> {
   const { data, error } = await api.POST('/api/calendars', { body: { name, defaultCategoryId: defaultCategoryId ?? null } })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to create calendar'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.calendarCreate')))
   return data
 }
 
@@ -23,13 +24,13 @@ export async function setCalendarCategory(id: string, categoryId: string | null)
     params: { path: { id } },
     body: { categoryId },
   })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to set the calendar’s category'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.calendarCategory')))
   return data
 }
 
 export async function renameCalendar(id: string, name: string): Promise<CalendarDto> {
   const { data, error } = await api.PUT('/api/calendars/{id}', { params: { path: { id } }, body: { name } })
-  if (error || !data) throw new Error('Failed to rename calendar')
+  if (error || !data) throw new Error(i18next.t('error.calendarRename'))
   return data
 }
 
@@ -37,7 +38,7 @@ export async function renameCalendar(id: string, name: string): Promise<Calendar
 export async function deleteCalendar(id: string): Promise<void> {
   const { error, response } = await api.DELETE('/api/calendars/{id}', { params: { path: { id } } })
   if (error) {
-    throw new Error(response?.status === 409 ? "You can't delete your last calendar." : 'Failed to delete calendar')
+    throw new Error(response?.status === 409 ? i18next.t('calendars.lastOne') : i18next.t('error.calendarDelete'))
   }
 }
 
@@ -49,7 +50,7 @@ export async function setCalendarReminders(id: string, reminders: ReminderDefaul
     params: { path: { id } },
     body: { reminders },
   })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to save the default reminders'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.calendarReminders')))
   return data
 }
 
@@ -62,14 +63,14 @@ export async function subscribeCalendar(body: {
   defaultCategoryId?: string | null
 }): Promise<CalendarDto> {
   const { data, error } = await api.POST('/api/calendars/subscriptions', { body })
-  if (error || !data) throw new Error(problemMessage(error, 'Couldn’t subscribe to that calendar'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.subscribe')))
   return data
 }
 
 /** Fetches a subscription now; how it went is in `subscription.lastError`. */
 export async function refreshCalendar(id: string): Promise<CalendarDto> {
   const { data, error } = await api.POST('/api/calendars/{id}/refresh', { params: { path: { id } } })
-  if (error || !data) throw new Error(problemMessage(error, 'Couldn’t refresh that calendar'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.subscriptionRefresh')))
   return data
 }
 
@@ -78,7 +79,7 @@ export async function setRefreshInterval(id: string, refreshMinutes: number): Pr
     params: { path: { id } },
     body: { refreshMinutes },
   })
-  if (error || !data) throw new Error(problemMessage(error, 'Couldn’t change how often it refreshes'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.subscriptionInterval')))
   return data
 }
 

@@ -20,6 +20,23 @@ export function dateLocale(): string | undefined {
   return pref ? resolveDateLocale(pref, navigator.languages) : undefined
 }
 
+/** The service worker shows reminders when no tab is open, and can't read the language picked here:
+ *  it takes the words on a notification from this cache entry (public/sw.js). */
+async function saveNotificationTexts() {
+  try {
+    const { t } = i18next
+    const texts = {
+      reminder: t('reminder.untitled'),
+      snooze: t('reminder.snoozeButton', { minutes: '{minutes}' }), // the worker knows how many
+      dismiss: t('reminder.dismissButton'),
+    }
+    const cache = await caches.open('calendarit-texts')
+    await cache.put('/notification-texts', new Response(JSON.stringify(texts)))
+  } catch {
+    // no cache (plain http, private window): the worker has English
+  }
+}
+
 async function show(code: string) {
   if (!i18next.hasResourceBundle(code, 'translation')) {
     try {
@@ -30,6 +47,7 @@ async function show(code: string) {
   }
   await i18next.changeLanguage(code)
   document.documentElement.lang = code
+  void saveNotificationTexts()
 }
 
 /** Starts in English, without looking at the browser (all a unit test needs). */

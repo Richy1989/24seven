@@ -8,15 +8,27 @@
 
 const SNOOZE_MINUTES = 10
 
+/** The words on a notification, in the language picked in the app, which leaves them in this cache
+ *  (src/i18n/index.ts). English until it has. */
+async function texts() {
+  const english = { reminder: 'Reminder', snooze: 'Snooze {minutes} min', dismiss: 'Dismiss' }
+  try {
+    const saved = await caches.match('/notification-texts', { cacheName: 'calendarit-texts' })
+    return saved ? { ...english, ...(await saved.json()) } : english
+  } catch {
+    return english
+  }
+}
+
 /** Notification options for a reminder: its buttons, and the token Snooze needs. */
-function reminderOptions(options, snoozeToken) {
+function reminderOptions(options, snoozeToken, words) {
   if (!snoozeToken) return options
   return {
     ...options,
     data: { ...options.data, snoozeToken },
     actions: [
-      { action: 'snooze', title: `Snooze ${SNOOZE_MINUTES} min` },
-      { action: 'dismiss', title: 'Dismiss' },
+      { action: 'snooze', title: words.snooze.replace('{minutes}', SNOOZE_MINUTES) },
+      { action: 'dismiss', title: words.dismiss },
     ],
   }
 }
@@ -26,7 +38,9 @@ self.addEventListener('message', (event) => {
   const msg = event.data
   if (!msg || msg.type !== 'show-reminder') return
   event.waitUntil(
-    self.registration.showNotification(msg.title, reminderOptions(msg.options || {}, msg.snoozeToken)),
+    texts().then((words) =>
+      self.registration.showNotification(msg.title, reminderOptions(msg.options || {}, msg.snoozeToken, words)),
+    ),
   )
 })
 
@@ -35,10 +49,9 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data ? event.data.json() : {}
   } catch {
-    payload = { title: 'Reminder', body: event.data ? event.data.text() : '' }
+    payload = { body: event.data ? event.data.text() : '' }
   }
 
-  const title = payload.title || 'Reminder'
   const options = {
     body: payload.body || '',
     tag: payload.tag || undefined,
@@ -46,7 +59,11 @@ self.addEventListener('push', (event) => {
     requireInteraction: false,
     data: { url: payload.url || '/' },
   }
-  event.waitUntil(self.registration.showNotification(title, reminderOptions(options, payload.snoozeToken)))
+  event.waitUntil(
+    texts().then((words) =>
+      self.registration.showNotification(payload.title || words.reminder, reminderOptions(options, payload.snoozeToken, words)),
+    ),
+  )
 })
 
 self.addEventListener('notificationclick', (event) => {

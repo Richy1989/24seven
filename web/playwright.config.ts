@@ -31,6 +31,7 @@ export default defineConfig({
       ASPNETCORE_WEBROOT: resolve(import.meta.dirname, 'dist'),
       APPDATA_PATH: mkdtempSync(join(tmpdir(), '24seven-e2e-')),
       JWT_SIGNING_KEY: 'end-to-end-tests-0123456789-0123456789',
+      AUTH_RATE_LIMIT_PER_MINUTE: '200', // every test signs in, all from one address
     },
   },
 })

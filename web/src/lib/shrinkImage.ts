@@ -1,3 +1,5 @@
+import i18next from 'i18next'
+
 /**
  * Shrinks a picked image to a square-ish JPEG that fits in `maxSide` px and `maxBytes`, as a
  * contact picture: phones sync it inside the vCard, so it must stay small (the server takes
@@ -11,7 +13,7 @@ export async function shrinkImage(file: Blob, maxSide = 512, maxBytes = 150 * 10
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('This browser can’t resize pictures.')
+    if (!ctx) throw new Error(i18next.t('error.resizeUnsupported'))
     // JPEG has no transparency: what was see-through becomes white, not black.
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -20,7 +22,7 @@ export async function shrinkImage(file: Blob, maxSide = 512, maxBytes = 150 * 10
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
       if (blob && blob.size <= maxBytes) return blob
     }
-    throw new Error('That picture is too large, even made smaller.')
+    throw new Error(i18next.t('error.pictureTooLarge'))
   } finally {
     bitmap.close()
   }

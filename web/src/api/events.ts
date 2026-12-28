@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { api } from './client'
 import type { components } from './schema'
 import { authHeaders } from '../auth/session'
@@ -11,7 +12,7 @@ export type ImportResult = components['schemas']['ImportResult']
 export async function exportIcs(calendarIds?: string[]): Promise<Blob> {
   const query = calendarIds?.length ? `?calendars=${calendarIds.map(encodeURIComponent).join(',')}` : ''
   const res = await fetch(`/api/events/export.ics${query}`, { headers: await authHeaders() })
-  if (!res.ok) throw new Error('Export failed')
+  if (!res.ok) throw new Error(i18next.t('error.export'))
   return res.blob()
 }
 
@@ -19,7 +20,7 @@ export async function exportIcs(calendarIds?: string[]): Promise<Blob> {
  *  iCalendar text on the *system* clipboard so other calendar apps can paste it. */
 export async function exportEventIcs(id: string): Promise<string> {
   const res = await fetch(`/api/events/${encodeURIComponent(id)}/export.ics`, { headers: await authHeaders() })
-  if (!res.ok) throw new Error('Export failed')
+  if (!res.ok) throw new Error(i18next.t('error.export'))
   return res.text()
 }
 
@@ -42,14 +43,14 @@ export async function importIcs(ics: string, target?: ImportTarget): Promise<Imp
     headers: { ...(await authHeaders()), 'Content-Type': 'text/calendar' },
     body: ics,
   })
-  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'Import failed'))
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), i18next.t('error.import')))
   return res.json()
 }
 
 /** Events overlapping [from, to) — recurring series expanded into occurrences. */
 export async function listEvents(from: string, to: string): Promise<EventDto[]> {
   const { data, error } = await api.GET('/api/events', { params: { query: { from, to } } })
-  if (error || !data) throw new Error('Failed to load events')
+  if (error || !data) throw new Error(i18next.t('error.eventsLoad'))
   return data
 }
 
@@ -68,25 +69,25 @@ export type EventSearchResult = {
 export async function searchEvents(q: string, limit = 8): Promise<EventSearchResult[]> {
   const params = new URLSearchParams({ q, limit: String(limit) })
   const res = await fetch(`/api/events/search?${params.toString()}`, { headers: await authHeaders() })
-  if (!res.ok) throw new Error('Search failed')
+  if (!res.ok) throw new Error(i18next.t('error.search'))
   return res.json()
 }
 
 export async function getEvent(id: string): Promise<EventDto> {
   const { data, error } = await api.GET('/api/events/{id}', { params: { path: { id } } })
-  if (error || !data) throw new Error('Failed to load event')
+  if (error || !data) throw new Error(i18next.t('error.eventLoad'))
   return data
 }
 
 export async function createEvent(body: SaveEventRequest): Promise<EventDto> {
   const { data, error } = await api.POST('/api/events', { body })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to create event'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.eventCreate')))
   return data
 }
 
 export async function updateEvent(id: string, body: SaveEventRequest): Promise<EventDto> {
   const { data, error } = await api.PUT('/api/events/{id}', { params: { path: { id } }, body })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to update event'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.eventUpdate')))
   return data
 }
 
@@ -96,7 +97,7 @@ export async function updateOccurrence(seriesId: string, occurrence: string, bod
     params: { path: { id: seriesId }, query: { occurrence } },
     body,
   })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to update this occurrence'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.occurrenceUpdate')))
   return data
 }
 
@@ -107,7 +108,7 @@ export async function updateFollowing(seriesId: string, occurrence: string, body
     params: { path: { id: seriesId }, query: { occurrence } },
     body,
   })
-  if (error || !data) throw new Error(problemMessage(error, 'Failed to update this and the following occurrences'))
+  if (error || !data) throw new Error(problemMessage(error, i18next.t('error.followingUpdate')))
   return data
 }
 
@@ -116,7 +117,7 @@ export async function deleteFollowing(seriesId: string, occurrence: string): Pro
   const { error } = await api.DELETE('/api/events/{id}/following', {
     params: { path: { id: seriesId }, query: { occurrence } },
   })
-  if (error) throw new Error(problemMessage(error, 'Failed to delete these occurrences'))
+  if (error) throw new Error(problemMessage(error, i18next.t('error.followingDelete')))
 }
 
 /** Puts one occurrence back to what the series says (undoes an edit or a delete of it). */
@@ -124,7 +125,7 @@ export async function resetOccurrence(seriesId: string, occurrence: string): Pro
   const { error } = await api.POST('/api/events/{id}/occurrence/reset', {
     params: { path: { id: seriesId }, query: { occurrence } },
   })
-  if (error) throw new Error('Failed to restore this occurrence')
+  if (error) throw new Error(i18next.t('error.occurrenceRestore'))
 }
 
 /** Our RSVP to a received invitation. */
@@ -137,7 +138,7 @@ export async function respondToInvitation(id: string, status: RsvpStatus): Promi
     headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
     body: JSON.stringify({ status }),
   })
-  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'Your answer couldn’t be saved. Try again.'))
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), i18next.t('error.rsvp')))
   return res.json()
 }
 
@@ -146,5 +147,5 @@ export async function deleteEvent(id: string, occurrence?: string): Promise<void
   const { error } = await api.DELETE('/api/events/{id}', {
     params: { path: { id }, query: occurrence ? { occurrence } : {} },
   })
-  if (error) throw new Error('Failed to delete event')
+  if (error) throw new Error(i18next.t('error.eventDelete'))
 }

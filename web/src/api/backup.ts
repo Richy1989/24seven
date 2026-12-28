@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import type { components } from './schema'
 import { authHeaders } from '../auth/session'
 import { problemMessage } from './errors'
@@ -7,7 +8,7 @@ export type RestoreResult = components['schemas']['RestoreResult']
 /** The whole account as a zip: calendars with guests, reminders and tasks, categories, contacts. */
 export async function downloadBackup(): Promise<Blob> {
   const res = await fetch('/api/backup', { headers: await authHeaders() })
-  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'The backup couldn’t be made.'))
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), i18next.t('error.backup')))
   return res.blob()
 }
 
@@ -18,6 +19,6 @@ export async function restoreBackup(file: Blob): Promise<RestoreResult> {
     headers: { ...(await authHeaders()), 'Content-Type': 'application/zip' },
     body: file,
   })
-  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), 'The backup couldn’t be restored.'))
+  if (!res.ok) throw new Error(problemMessage(await res.json().catch(() => null), i18next.t('error.restore')))
   return res.json()
 }

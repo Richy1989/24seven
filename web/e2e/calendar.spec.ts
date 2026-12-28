@@ -141,3 +141,31 @@ test('the calendar and its editor are in the picked language', async ({ page }) 
   await page.keyboard.press('Delete')
   await expect(shown).toHaveCount(before - 1)
 })
+
+test('contacts are in the picked language, their labels too', async ({ page }) => {
+  await signIn(page)
+  await page.evaluate(() => localStorage.setItem('calendarit.language', 'de'))
+  await page.goto('/?contacts')
+  await page.getByRole('button', { name: /Neuer Kontakt/ }).click()
+  await page.getByLabel('Vorname', { exact: true }).fill('Ada')
+  await page.getByRole('button', { name: /Telefonnummer hinzufügen/ }).click()
+  await page.getByRole('textbox', { name: 'Telefon' }).fill('+43 1 234')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('.contact-field', { hasText: 'Mobil' })).toContainText('+43 1 234')
+
+  // The label is stored as every phone knows it, only shown in German.
+  await page.evaluate(() => localStorage.setItem('calendarit.language', 'en'))
+  await page.reload()
+  await page.getByRole('button', { name: 'Ada' }).click()
+  await expect(page.locator('.contact-field', { hasText: 'Mobile' })).toContainText('+43 1 234')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.getByText('Deleted Ada')).toBeVisible()
+})
+
+test('the notification texts are left where the service worker finds them', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.setItem('calendarit.language', 'de'))
+  await page.reload()
+  const snooze = () => page.evaluate(async () => (await (await caches.match('/notification-texts'))?.json())?.snooze)
+  await expect.poll(snooze).toBe('In {minutes} Min. erneut')
+})

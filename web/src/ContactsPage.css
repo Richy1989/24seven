@@ -568,3 +568,11 @@
     grid-template-columns: 4.5rem 1fr 6.5rem;
   }
 }
+
+/* The header's buttons wrap where a language needs more room than a phone has. */
+@media (max-width: 640px) {
+  .contacts-header .contacts-header-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+}

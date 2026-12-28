@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { dateLocale } from './i18n'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -55,6 +56,7 @@ type Mode = { kind: 'view'; id: string } | { kind: 'edit'; id: string } | { kind
  * common fields, and whatever else a phone wrote into them is kept.
  */
 export default function ContactsPage({ onBack }: { onBack: () => void }) {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const isNarrow = useMediaQuery(NARROW_QUERY)
   const { data: books = [] } = useQuery({ queryKey: ['addressbooks'], queryFn: listAddressBooks })
@@ -79,8 +81,8 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 3500)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setToast(null), toast.undo ? 8000 : 3500)
+    return () => clearTimeout(timer)
   }, [toast])
 
   const shown = useMemo(
@@ -129,7 +131,7 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
     setMode(null)
     await refresh()
     setToast({
-      text: `Deleted ${c.fullName}`,
+      text: t('contacts.deleted', { name: c.fullName }),
       undo: async () => {
         await importVcf(new Blob([vcf], { type: 'text/vcard' }), { addressBookId: c.addressBookId })
         await refresh()
@@ -164,21 +166,21 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
         <button
           className="settings-back"
           onClick={() => (isNarrow && mode ? setMode(null) : onBack())}
-          aria-label={isNarrow && mode ? 'Back to the list' : 'Back to calendar'}
+          aria-label={isNarrow && mode ? t('contacts.backToList') : t('settings.back')}
         >
           <Icon d="M15 18l-6-6 6-6" />
         </button>
         <Logo />
-        <h1>Contacts</h1>
+        <h1>{t('contacts.title')}</h1>
         <div className="contacts-header-actions">
           <button type="button" className="btn-ghost" onClick={pickImport}>
-            Import .vcf
+            {t('contacts.import')}
           </button>
           <button type="button" className="btn-ghost" onClick={doExport} disabled={contacts.length === 0}>
-            Export .vcf
+            {t('contacts.export')}
           </button>
           <button type="button" className="btn-primary contacts-new" onClick={() => setMode({ kind: 'new' })}>
-            ＋ New contact
+            ＋ {t('contacts.new')}
           </button>
         </div>
       </header>
@@ -199,7 +201,7 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
       {notice && (
         <p className="contacts-notice" role="status">
           {notice}
-          <button type="button" className="link-btn" onClick={() => setNotice(null)} aria-label="Dismiss">
+          <button type="button" className="link-btn" onClick={() => setNotice(null)} aria-label={t('common.dismiss')}>
             ✕
           </button>
         </p>
@@ -209,11 +211,11 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
         {isNarrow ? (
           showList && (
             <div className="field contacts-book-select">
-              <select value={bookId} onChange={(e) => setBookId(e.target.value)} aria-label="Address book">
-                <option value="all">All contacts ({contacts.length})</option>
+              <select value={bookId} onChange={(e) => setBookId(e.target.value)} aria-label={t('addressBook.title')}>
+                <option value="all">{t('contacts.nameWithCount', { name: t('contacts.all'), total: contacts.length })}</option>
                 {books.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.name} ({Number(b.contactCount)})
+                    {t('contacts.nameWithCount', { name: b.name, total: Number(b.contactCount) })}
                   </option>
                 ))}
               </select>
@@ -231,23 +233,23 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
         )}
 
         {showList && (
-          <section className="contacts-list" aria-label="Contacts">
+          <section className="contacts-list" aria-label={t('contacts.title')}>
             <div className="contacts-search">
               <Icon d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
               <input
                 type="search"
-                placeholder="Search contacts"
+                placeholder={t('contacts.search')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search contacts"
+                aria-label={t('contacts.search')}
               />
             </div>
             <div className="contacts-scroll">
               {isLoading ? (
-                <p className="contacts-empty">Loading…</p>
+                <p className="contacts-empty">{t('common.loading')}</p>
               ) : shown.length === 0 ? (
                 <p className="contacts-empty">
-                  {query ? 'No contact matches.' : 'No contacts yet. Add one, or import a .vcf file from your phone or another app.'}
+                  {query ? t('contacts.noMatch') : t('contacts.empty')}
                 </p>
               ) : (
                 groups.map(([letter, list]) => (
@@ -277,7 +279,7 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
         )}
 
         {showDetail && (
-          <section className="contacts-detail" aria-label="Contact">
+          <section className="contacts-detail" aria-label={t('contacts.contact')}>
             {mode?.kind === 'view' ? (
               <ContactView
                 key={mode.id}
@@ -310,9 +312,9 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
             ) : (
               <div className="contacts-placeholder">
                 <Icon d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" size={40} />
-                <p>{contacts.length > 0 ? 'Pick a contact to see it here.' : 'Your contacts will show here.'}</p>
+                <p>{contacts.length > 0 ? t('contacts.pick') : t('contacts.willShow')}</p>
                 <p className="settings-hint">
-                  Drop a .vcf file anywhere on this page to import it. Phones and other apps sync these contacts too.
+                  {t('contacts.dropHint')}
                 </p>
               </div>
             )}
@@ -331,12 +333,12 @@ export default function ContactsPage({ onBack }: { onBack: () => void }) {
                 const undo = toast.undo!
                 setToast(null)
                 undo().then(
-                  () => setToast({ text: 'Contact restored' }),
+                  () => setToast({ text: t('contacts.restored') }),
                   (e) => setNotice((e as Error).message),
                 )
               }}
             >
-              Undo
+              {t('common.undo')}
             </button>
           )}
         </div>
@@ -362,6 +364,7 @@ function BookNav({
   onChanged: () => Promise<void>
   onNotice: (text: string) => void
 }) {
+  const { t } = useTranslation()
   const [adding, setAdding] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -398,10 +401,10 @@ function BookNav({
   const count = (n: number | string) => <span className="settings-nav-count contacts-count">{Number(n)}</span>
 
   return (
-    <nav className="settings-nav contacts-nav" aria-label="Address books">
+    <nav className="settings-nav contacts-nav" aria-label={t('addressBook.list')}>
       <button className={navClass(selected === 'all')} onClick={() => onSelect('all')}>
         <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-        All contacts {count(total)}
+        {t('contacts.all')} {count(total)}
       </button>
       <div className="settings-nav-divider" />
       {books.map((b) =>
@@ -414,12 +417,12 @@ function BookNav({
               if (name.trim()) rename.mutate(b)
             }}
           >
-            <input autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} aria-label="Address book name" />
+            <input autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} aria-label={t('addressBook.name')} />
             <button type="submit" className="link-btn" disabled={!name.trim()}>
-              Save
+              {t('common.save')}
             </button>
             <button type="button" className="link-btn" onClick={() => setRenaming(null)}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </form>
         ) : (
@@ -438,10 +441,10 @@ function BookNav({
                     setRenaming(b.id)
                   }}
                 >
-                  Rename
+                  {t('common.rename')}
                 </button>
                 <button type="button" className="link-btn contacts-danger" onClick={() => setConfirm(b)}>
-                  Delete
+                  {t('common.delete')}
                 </button>
               </span>
             )}
@@ -460,15 +463,15 @@ function BookNav({
             autoFocus
             value={name}
             maxLength={200}
-            placeholder="Address book name"
+            placeholder={t('addressBook.name')}
             onChange={(e) => setName(e.target.value)}
-            aria-label="New address book name"
+            aria-label={t('addressBook.newName')}
           />
           <button type="submit" className="link-btn" disabled={!name.trim() || add.isPending}>
-            Add
+            {t('common.add')}
           </button>
           <button type="button" className="link-btn" onClick={() => setAdding(false)}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </form>
       ) : (
@@ -481,15 +484,15 @@ function BookNav({
             setAdding(true)
           }}
         >
-          ＋ New address book
+          ＋ {t('addressBook.new')}
         </button>
       )}
 
       {confirm && (
         <ConfirmDialog
-          title="Delete address book"
-          message={`Delete "${confirm.name}" and ${plural(Number(confirm.contactCount), 'contact')} in it? This cannot be undone.`}
-          confirmLabel="Delete address book"
+          title={t('addressBook.delete')}
+          message={t('addressBook.confirmDelete', { name: confirm.name, count: Number(confirm.contactCount) })}
+          confirmLabel={t('addressBook.delete')}
           onConfirm={() => {
             remove.mutate(confirm.id)
             setConfirm(null)
@@ -516,55 +519,55 @@ function ImportPanel({
   onDone: (message: string) => void
   onCancel: () => void
 }) {
+  const { t } = useTranslation()
   const [target, setTarget] = useState<string>(defaultBookId || 'new')
   const [newName, setNewName] = useState(file.name.replace(/\.(vcf|vcard)$/i, ''))
   const [error, setError] = useState<string | null>(null)
   const run = useMutation({
     mutationFn: () =>
-      importVcf(file, target === 'new' ? { newAddressBookName: newName.trim() || 'Imported' } : { addressBookId: target }),
+      importVcf(file, target === 'new' ? { newAddressBookName: newName.trim() || t('transfer.defaultName') } : { addressBookId: target }),
     onSuccess: (r) => {
-      const parts = [`Imported ${plural(r.imported, 'new contact')}`]
-      if (r.updated) parts.push(`updated ${r.updated}`)
-      if (r.skipped) parts.push(`skipped ${r.skipped} already there or unreadable`)
-      let message = parts.join(', ') + '.'
-      if (r.photosDropped) message += ` ${plural(r.photosDropped, 'picture was', 'pictures were')} too large and left out.`
-      onDone(message)
+      const message = [t('contactImport.imported', { count: Number(r.imported) })]
+      if (r.updated) message.push(t('contactImport.updated', { total: r.updated }))
+      if (r.skipped) message.push(t('contactImport.skipped', { total: r.skipped }))
+      if (r.photosDropped) message.push(t('contactImport.photosDropped', { count: Number(r.photosDropped) }))
+      onDone(message.join(' '))
     },
-    onError: (e) => setError((e as Error).message || 'Import failed — is it a .vcf file?'),
+    onError: (e) => setError((e as Error).message || t('contactImport.failed')),
   })
 
   return (
     <div className="io-panel contacts-import">
-      <span className="io-panel-label">Import “{file.name}” into</span>
+      <span className="io-panel-label">{t('transfer.importInto', { file: file.name })}</span>
       <div className="io-import-grid">
         <div className="field">
-          <label htmlFor="vcf-target">Address book</label>
+          <label htmlFor="vcf-target">{t('addressBook.title')}</label>
           <select id="vcf-target" value={target} onChange={(e) => setTarget(e.target.value)}>
             {books.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
-            <option value="new">New address book…</option>
+            <option value="new">{t('addressBook.newOption')}</option>
           </select>
         </div>
         {target === 'new' && (
           <div className="field">
-            <label htmlFor="vcf-new-name">Name</label>
+            <label htmlFor="vcf-new-name">{t('common.name')}</label>
             <input id="vcf-new-name" value={newName} maxLength={200} onChange={(e) => setNewName(e.target.value)} />
           </div>
         )}
       </div>
       <p className="field-hint">
-        A contact that is already here (the same card from the same app) is updated, not added twice.
+        {t('contactImport.hint')}
       </p>
       {error && <p className="error">{error}</p>}
       <div className="io-actions">
         <button type="button" className="btn-primary" onClick={() => run.mutate()} disabled={run.isPending || (target === 'new' && !newName.trim())}>
-          {run.isPending ? 'Importing…' : 'Import'}
+          {run.isPending ? t('contactImport.importing') : t('transfer.doImport')}
         </button>
         <button type="button" className="btn-ghost" onClick={onCancel}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </div>
@@ -584,9 +587,10 @@ function ContactView({
   onEdit: () => void
   onDelete: (c: ContactDto) => void
 }) {
+  const { t } = useTranslation()
   const { data: c, error } = useQuery({ queryKey: ['contact', id], queryFn: () => getContact(id) })
-  if (error) return <p className="contacts-empty">This contact is gone.</p>
-  if (!c) return <p className="contacts-empty">Loading…</p>
+  if (error) return <p className="contacts-empty">{t('contacts.gone')}</p>
+  if (!c) return <p className="contacts-empty">{t('common.loading')}</p>
 
   const subtitle = [c.jobTitle, [c.organization, c.department].filter(Boolean).join(' · ')].filter(Boolean).join(', ')
   const book = books.find((b) => b.id === c.addressBookId)
@@ -620,17 +624,17 @@ function ContactView({
       </div>
       <div className="contact-actions">
         <button type="button" className="btn-primary" onClick={onEdit}>
-          Edit
+          {t('common.edit')}
         </button>
         <button
           type="button"
           className="btn-ghost"
           onClick={async () => downloadBlob(new Blob([await exportContactVcf(id)], { type: 'text/vcard' }), `${c.fullName || 'contact'}.vcf`)}
         >
-          Download vCard
+          {t('contacts.download')}
         </button>
         <button type="button" className="btn-ghost users-delete" onClick={() => onDelete(c)}>
-          Delete
+          {t('common.delete')}
         </button>
       </div>
 
@@ -650,19 +654,19 @@ function ContactView({
         {values(c.urls, (v) => (/^https?:\/\//i.test(v) ? v : /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(v) ? `https://${v}` : null))}
         {birthday && (
           <div className="contact-field">
-            <span className="contact-field-label">Birthday</span>
+            <span className="contact-field-label">{t('contactForm.birthday')}</span>
             <span>{birthday}</span>
           </div>
         )}
         {c.note && (
           <div className="contact-field">
-            <span className="contact-field-label">Note</span>
+            <span className="contact-field-label">{t('contactForm.note')}</span>
             <span className="contact-note">{c.note}</span>
           </div>
         )}
         {books.length > 1 && book && (
           <div className="contact-field">
-            <span className="contact-field-label">Address book</span>
+            <span className="contact-field-label">{t('addressBook.title')}</span>
             <span>{book.name}</span>
           </div>
         )}
@@ -673,6 +677,7 @@ function ContactView({
 
 /** The picture (or initials) with a button to change it; changes save at once. */
 function PhotoControl({ contact }: { contact: ContactDto }) {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const save = useMutation({
@@ -683,7 +688,7 @@ function PhotoControl({ contact }: { contact: ContactDto }) {
       queryClient.setQueryData(['contact', contact.id], updated)
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
     },
-    onError: (e) => setError((e as Error).message || 'Couldn’t read that picture.'),
+    onError: (e) => setError((e as Error).message || t('error.pictureRead')),
   })
   const pick = () => {
     const input = document.createElement('input')
@@ -699,13 +704,13 @@ function PhotoControl({ contact }: { contact: ContactDto }) {
     <div className="contact-photo">
       <div className="avatar-with-badge">
         <ContactAvatar contact={contact} size={88} />
-        <button type="button" className="avatar-cam" onClick={pick} aria-label="Change picture" disabled={save.isPending}>
+        <button type="button" className="avatar-cam" onClick={pick} aria-label={t('contacts.changePicture')} disabled={save.isPending}>
           <Icon d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" size={14} />
         </button>
       </div>
       {contact.hasPhoto && (
         <button type="button" className="link-btn contact-photo-remove" onClick={() => save.mutate(null)} disabled={save.isPending}>
-          Remove picture
+          {t('contacts.removePicture')}
         </button>
       )}
       {error && <p className="error">{error}</p>}
@@ -748,9 +753,10 @@ function ContactAvatar({
 /* --- Editing ---------------------------------------------------------------------------- */
 
 function EditExisting({ id, books, onDone }: { id: string; books: AddressBookDto[]; onDone: (savedId?: string) => void }) {
+  const { t } = useTranslation()
   const { data: c } = useQuery({ queryKey: ['contact', id], queryFn: () => getContact(id) })
   const queryClient = useQueryClient()
-  if (!c) return <p className="contacts-empty">Loading…</p>
+  if (!c) return <p className="contacts-empty">{t('common.loading')}</p>
   return (
     <ContactEditor
       contact={c}
@@ -778,6 +784,7 @@ function ContactEditor({
   onSaved: (c: ContactDto) => void
   onCancel: () => void
 }) {
+  const { t } = useTranslation()
   const [form, setForm] = useState<ContactForm>(() => toForm(contact, defaultBookId))
   // The rarely used name parts stay folded away unless the contact has them.
   const [moreName, setMoreName] = useState(
@@ -823,36 +830,36 @@ function ContactEditor({
         save.mutate()
       }}
     >
-      <h2>{contact ? 'Edit contact' : 'New contact'}</h2>
+      <h2>{contact ? t('contacts.editContact') : t('contacts.new')}</h2>
 
-      <Section title="Name">
-        {moreName && text('prefix', 'Prefix', { max: 100, placeholder: 'Dr.' })}
-        {text('givenName', 'First name')}
-        {moreName && text('middleName', 'Middle name')}
-        {text('familyName', 'Last name')}
-        {moreName && text('suffix', 'Suffix', { max: 100, placeholder: 'Jr.' })}
-        {moreName && text('nickname', 'Nickname')}
+      <Section title={t('common.name')}>
+        {moreName && text('prefix', t('contactForm.prefix'), { max: 100, placeholder: 'Dr.' })}
+        {text('givenName', t('contactForm.firstName'))}
+        {moreName && text('middleName', t('contactForm.middleName'))}
+        {text('familyName', t('contactForm.lastName'))}
+        {moreName && text('suffix', t('contactForm.suffix'), { max: 100, placeholder: 'Jr.' })}
+        {moreName && text('nickname', t('contactForm.nickname'))}
         {moreName &&
-          text('shownAs', 'Shown as', {
+          text('shownAs', t('contactForm.shownAs'), {
             max: 500,
             wide: true,
-            placeholder: derivedName(form) || 'Made from the name',
+            placeholder: derivedName(form) || t('contactForm.madeFromName'),
           })}
         {!moreName && (
           <button type="button" className="link-btn contact-wide contact-more" onClick={() => setMoreName(true)}>
-            More name fields
+            {t('contactForm.moreName')}
           </button>
         )}
       </Section>
 
-      <Section title="Work">
-        {text('organization', 'Company', { max: 300 })}
-        {text('department', 'Department', { max: 300 })}
-        {text('jobTitle', 'Job title', { max: 300, wide: true })}
+      <Section title={t('contactForm.work')}>
+        {text('organization', t('contactForm.company'), { max: 300 })}
+        {text('department', t('contactForm.department'), { max: 300 })}
+        {text('jobTitle', t('contactForm.jobTitle'), { max: 300, wide: true })}
       </Section>
 
       <ValueList
-        title="Phone"
+        kind="phone"
         values={form.phones}
         labels={PHONE_LABELS}
         newLabel="mobile"
@@ -860,22 +867,22 @@ function ContactEditor({
         max={64}
         onChange={(v) => set('phones', v)}
       />
-      <ValueList title="Email" values={form.emails} labels={EMAIL_LABELS} newLabel="home" inputType="email" max={320} onChange={(v) => set('emails', v)} />
+      <ValueList kind="email" values={form.emails} labels={EMAIL_LABELS} newLabel="home" inputType="email" max={320} onChange={(v) => set('emails', v)} />
       <AddressList addresses={form.addresses} onChange={(v) => set('addresses', v)} />
-      <ValueList title="Website" values={form.urls} labels={URL_LABELS} newLabel={null} inputType="url" max={1000} onChange={(v) => set('urls', v)} />
+      <ValueList kind="website" values={form.urls} labels={URL_LABELS} newLabel={null} inputType="url" max={1000} onChange={(v) => set('urls', v)} />
 
-      <Section title="Birthday">
+      <Section title={t('contactForm.birthday')}>
         <div className="contact-birthday contact-wide">
           <input
-            aria-label="Day"
+            aria-label={t('contactForm.day')}
             inputMode="numeric"
-            placeholder="Day"
+            placeholder={t('contactForm.day')}
             maxLength={2}
             value={form.birthday.day}
             onChange={(e) => set('birthday', { ...form.birthday, day: e.target.value.replace(/\D/g, '') })}
           />
-          <select aria-label="Month" value={form.birthday.month} onChange={(e) => set('birthday', { ...form.birthday, month: e.target.value })}>
-            <option value="">Month</option>
+          <select aria-label={t('contactForm.month')} value={form.birthday.month} onChange={(e) => set('birthday', { ...form.birthday, month: e.target.value })}>
+            <option value="">{t('contactForm.month')}</option>
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i} value={String(i + 1)}>
                 {new Date(Date.UTC(2000, i, 1)).toLocaleDateString(dateLocale(), { month: 'long', timeZone: 'UTC' })}
@@ -883,9 +890,9 @@ function ContactEditor({
             ))}
           </select>
           <input
-            aria-label="Year (optional)"
+            aria-label={t('contactForm.year')}
             inputMode="numeric"
-            placeholder="Year (optional)"
+            placeholder={t('contactForm.year')}
             maxLength={4}
             value={form.birthday.year}
             onChange={(e) => set('birthday', { ...form.birthday, year: e.target.value.replace(/\D/g, '') })}
@@ -893,16 +900,16 @@ function ContactEditor({
         </div>
       </Section>
 
-      <Section title="Note">
+      <Section title={t('contactForm.note')}>
         <div className="field contact-wide">
-          <textarea aria-label="Note" rows={4} maxLength={8000} value={form.note} onChange={(e) => set('note', e.target.value)} />
+          <textarea aria-label={t('contactForm.note')} rows={4} maxLength={8000} value={form.note} onChange={(e) => set('note', e.target.value)} />
         </div>
       </Section>
 
       {books.length > 1 && (
-        <Section title="Address book">
+        <Section title={t('addressBook.title')}>
           <div className="field contact-wide">
-            <select aria-label="Address book" value={form.addressBookId} onChange={(e) => set('addressBookId', e.target.value)}>
+            <select aria-label={t('addressBook.title')} value={form.addressBookId} onChange={(e) => set('addressBookId', e.target.value)}>
               {books.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -916,12 +923,12 @@ function ContactEditor({
       {error && <p className="error">{error}</p>}
       <div className="contact-actions contact-editor-actions">
         <button type="submit" className="btn-primary" disabled={save.isPending || !hasName(form)}>
-          {save.isPending ? 'Saving…' : 'Save'}
+          {save.isPending ? t('common.saving') : t('common.save')}
         </button>
         <button type="button" className="btn-ghost" onClick={onCancel}>
-          Cancel
+          {t('common.cancel')}
         </button>
-        {!hasName(form) && <span className="field-hint">Give it a name, a company, an email address or a phone number.</span>}
+        {!hasName(form) && <span className="field-hint">{t('contactForm.nameNeeded')}</span>}
       </div>
     </form>
   )
@@ -946,16 +953,17 @@ function LabelPicker({
   labels: readonly string[]
   onChange: (label: string | null) => void
 }) {
+  const { t } = useTranslation()
   const known = !value || labels.includes(value.toLowerCase())
   const [custom, setCustom] = useState(!known)
   if (custom) {
     return (
       <input
         className="contact-label-input"
-        aria-label="Label"
+        aria-label={t('contactForm.label')}
         value={value ?? ''}
         maxLength={64}
-        placeholder="Label"
+        placeholder={t('contactForm.label')}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => !value?.trim() && setCustom(false)}
       />
@@ -964,7 +972,7 @@ function LabelPicker({
   return (
     <select
       className="contact-label-select"
-      aria-label="Label"
+      aria-label={t('contactForm.label')}
       // No label at all reads as "other", but stays none until another is picked.
       value={value ? value.toLowerCase() : 'other'}
       onChange={(e) => {
@@ -979,13 +987,13 @@ function LabelPicker({
           {labelText(l)}
         </option>
       ))}
-      <option value="__custom">Custom…</option>
+      <option value="__custom">{t('contactForm.customLabel')}</option>
     </select>
   )
 }
 
 function ValueList({
-  title,
+  kind,
   values,
   labels,
   newLabel,
@@ -993,7 +1001,7 @@ function ValueList({
   max,
   onChange,
 }: {
-  title: string
+  kind: 'phone' | 'email' | 'website'
   values: ContactValue[]
   labels: readonly string[]
   newLabel: string | null
@@ -1001,6 +1009,8 @@ function ValueList({
   max: number
   onChange: (values: ContactValue[]) => void
 }) {
+  const { t } = useTranslation()
+  const title = t(`contactForm.${kind}.title`)
   const update = (i: number, v: Partial<ContactValue>) => onChange(values.map((x, j) => (j === i ? { ...x, ...v } : x)))
   return (
     <Section title={title}>
@@ -1014,7 +1024,7 @@ function ValueList({
             maxLength={max}
             onChange={(e) => update(i, { value: e.target.value })}
           />
-          <RemoveButton label={`Remove ${title.toLowerCase()}`} onClick={() => onChange(values.filter((_, j) => j !== i))} />
+          <RemoveButton label={t(`contactForm.${kind}.remove`)} onClick={() => onChange(values.filter((_, j) => j !== i))} />
         </div>
       ))}
       <button
@@ -1022,13 +1032,14 @@ function ValueList({
         className="link-btn contact-wide contact-more"
         onClick={() => values.length < 50 && onChange([...values, { value: '', label: newLabel }])}
       >
-        ＋ Add {title.toLowerCase()}
+        ＋ {t(`contactForm.${kind}.add`)}
       </button>
     </Section>
   )
 }
 
 function AddressList({ addresses, onChange }: { addresses: ContactAddress[]; onChange: (a: ContactAddress[]) => void }) {
+  const { t } = useTranslation()
   const update = (i: number, v: Partial<ContactAddress>) => onChange(addresses.map((x, j) => (j === i ? { ...x, ...v } : x)))
   const part = (i: number, key: keyof ContactAddress, label: string, wide = false) => (
     <input
@@ -1041,21 +1052,21 @@ function AddressList({ addresses, onChange }: { addresses: ContactAddress[]; onC
     />
   )
   return (
-    <Section title="Address">
+    <Section title={t('contactForm.address.title')}>
       {addresses.map((a, i) => (
         <div key={i} className="contact-address-edit contact-wide">
           <div className="contact-value">
             <LabelPicker value={a.label} labels={ADDRESS_LABELS} onChange={(label) => update(i, { label })} />
             <span className="contact-value-spacer" />
-            <RemoveButton label="Remove address" onClick={() => onChange(addresses.filter((_, j) => j !== i))} />
+            <RemoveButton label={t('contactForm.address.remove')} onClick={() => onChange(addresses.filter((_, j) => j !== i))} />
           </div>
           <div className="contact-address-grid">
-            {part(i, 'street', 'Street', true)}
-            {part(i, 'extended', 'Apartment, suite, floor', true)}
-            {part(i, 'postalCode', 'Postal code')}
-            {part(i, 'city', 'City')}
-            {part(i, 'region', 'State or region')}
-            {part(i, 'country', 'Country')}
+            {part(i, 'street', t('contactForm.street'), true)}
+            {part(i, 'extended', t('contactForm.extended'), true)}
+            {part(i, 'postalCode', t('contactForm.postalCode'))}
+            {part(i, 'city', t('contactForm.city'))}
+            {part(i, 'region', t('contactForm.region'))}
+            {part(i, 'country', t('contactForm.country'))}
           </div>
         </div>
       ))}
@@ -1064,7 +1075,7 @@ function AddressList({ addresses, onChange }: { addresses: ContactAddress[]; onC
         className="link-btn contact-wide contact-more"
         onClick={() => addresses.length < 50 && onChange([...addresses, { label: 'home' }])}
       >
-        ＋ Add address
+        ＋ {t('contactForm.address.add')}
       </button>
     </Section>
   )
@@ -1081,10 +1092,6 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 /* --- Small pieces ----------------------------------------------------------------------- */
 
 const navClass = (active: boolean) => 'settings-nav-item' + (active ? ' active' : '')
-
-function plural(n: number, one: string, many = one + 's') {
-  return `${n} ${n === 1 ? one : many}`
-}
 
 function Icon({ d, size = 18 }: { d: string; size?: number }) {
   return (
