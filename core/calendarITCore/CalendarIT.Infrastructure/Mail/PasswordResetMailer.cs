@@ -39,7 +39,7 @@ public sealed class PasswordResetMailer(
     ILogger<PasswordResetMailer> logger) : IPasswordResetMailer
 {
     /// <summary>What the operator runs instead; the link goes to their terminal, never to the log.</summary>
-    public const string ResetCommandHint = "dotnet calendarITCore.dll reset-password-link <email> (see README, \"Password recovery\")";
+    public const string ResetCommandHint = "dotnet calendarITCore.dll reset-password-link <email> (see docs/self-hosting.md, \"Password recovery\")";
 
     public async Task SendAsync(Guid userId, string toAddress, string resetLink, CancellationToken cancellationToken = default)
     {

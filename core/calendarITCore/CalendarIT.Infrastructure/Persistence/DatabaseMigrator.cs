@@ -35,7 +35,7 @@ public static class DatabaseMigrator
     /// A copy of the SQLite file from before it is upgraded, so an upgrade that goes wrong — or a
     /// return to the previous version, which can't read an upgraded database — costs nothing.
     /// Without room for one the upgrade goes ahead: a server that won't start helps nobody.
-    /// (Postgres has its own tools; the README says how.)
+    /// (Postgres has its own tools; docs/self-hosting.md says how.)
     /// </summary>
     private static string? CopySqlite(AppDbContext db, ILogger logger)
     {

@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 CalendarIT is a self-hosted calendar: an ASP.NET Core (.NET 10 preview) Web API backend plus a
 React + Vite + TypeScript SPA. It does events, recurring events, reminders (email and browser
 Web Push), .ics import/export, a CalDAV server for phone sync, and iMIP email
-invitations. `README.md` "Status" is the authoritative feature list. `ARCHITECTURE.md` is design
+invitations. `README.md` is the short front page, `docs/self-hosting.md` the operator guide, `docs/development.md` the setup for contributors. `ARCHITECTURE.md` is design
 rationale only — trust the code over both.
 
 ## Commands
