@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { authHeaders } from '../auth/session'
 
 // These call the API directly rather than through the generated client: the endpoints are new,
@@ -43,7 +44,7 @@ export async function confirmEmail(email: string, token: string): Promise<void> 
     body: JSON.stringify({ email, token }),
   })
   if (!response.ok) {
-    await fail(response, 'Could not confirm the email address.')
+    await fail(response, i18next.t('activation.failed'))
   }
 }
 
@@ -56,7 +57,7 @@ export async function resendActivation(email: string): Promise<void> {
     body: JSON.stringify({ email }),
   })
   if (!response.ok) {
-    let message = 'Could not send the activation email.'
+    let message: string = i18next.t('activation.resendFailed')
     try {
       const body = (await response.json()) as { detail?: unknown }
       if (typeof body.detail === 'string') message = body.detail
@@ -74,7 +75,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
     body: JSON.stringify({ currentPassword, newPassword }),
   })
   if (!response.ok) {
-    await fail(response, 'Could not change the password.')
+    await fail(response, i18next.t('recovery.changeFailed'))
   }
 }
 
@@ -86,7 +87,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
     body: JSON.stringify({ email }),
   })
   if (!response.ok) {
-    await fail(response, 'Could not send the reset email.')
+    await fail(response, i18next.t('recovery.requestFailed'))
   }
 }
 
@@ -97,6 +98,6 @@ export async function resetPassword(email: string, token: string, newPassword: s
     body: JSON.stringify({ email, token, newPassword }),
   })
   if (!response.ok) {
-    await fail(response, 'Could not reset the password.')
+    await fail(response, i18next.t('recovery.resetFailed'))
   }
 }

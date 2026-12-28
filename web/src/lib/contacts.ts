@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 import type { ContactAddress, ContactDto, ContactSummaryDto, ContactValue, SaveContactRequest } from '../api/contacts'
 
 /** The labels offered per kind of value. Anything else a contact carries shows as a custom label. */
@@ -89,7 +90,7 @@ export function formatBirthday(b: string | null | undefined): string | null {
   const { year, month, day } = splitBirthday(b)
   if (!month) return null
   const date = new Date(Date.UTC(year ? Number(year) : 2000, Number(month) - 1, Number(day)))
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(dateLocale(), {
     day: 'numeric',
     month: 'long',
     ...(year ? { year: 'numeric' } : {}),

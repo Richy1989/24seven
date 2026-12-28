@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 // What the quick create form and the full editor share: the repeat presets (named after the
 // event's own start), reminder wording, and the reminders a new event starts with.
 
@@ -21,7 +22,7 @@ export type RepeatPreset = keyof typeof REPEAT_RULES
 export function repeatPresets(start: Date): { preset: RepeatPreset; rule: string; label: string }[] {
   const weekday = weekdayLabel(weekdayOf(start), 'long')
   const dayOfMonth = start.getDate()
-  const yearly = start.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+  const yearly = start.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' })
   return [
     { preset: 'none', rule: REPEAT_RULES.none, label: 'Does not repeat' },
     { preset: 'daily', rule: REPEAT_RULES.daily, label: 'Every day' },

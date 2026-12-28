@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 import { useEffect, useState } from 'react'
 import { dayKey, sameDay, startOfToday } from '../lib/dates'
 import { useFirstDay, type FirstDay } from '../weekStart'
@@ -54,7 +55,7 @@ export default function MonthCalendar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startKey])
 
-  const monthLabel = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  const monthLabel = month.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' })
   const step = (delta: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1))
 
   return (

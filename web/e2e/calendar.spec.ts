@@ -94,3 +94,17 @@ test('a backup can be downloaded and restored', async ({ page }) => {
   await (await choosing).setFiles(file)
   await expect(page.getByText(/Restored 0 appointments and tasks/)).toBeVisible()
 })
+
+test('the picked language is used at once and stays after signing out', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/?settings=general')
+  await page.getByLabel('Language').selectOption('de')
+  await expect(page.getByRole('heading', { name: 'Anzeige' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Montag' })).toBeVisible()
+
+  await page.getByRole('button', { name: /sign out|log out/i }).first().click()
+  await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Passwort vergessen?' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+})

@@ -22,6 +22,9 @@ import { createCategory, deleteCategory, listCategories, updateCategory, type Ca
 import { deleteMailAccount, getMailAccount, saveMailAccount, testMailAccount } from './api/mailAccount'
 import { changePassword } from './api/password'
 import UsersSection from './UsersSection'
+import { useTranslation } from 'react-i18next'
+import { getLanguagePref, setLanguagePref } from './i18n'
+import { LANGUAGES } from './i18n/languages'
 import { useClock } from './clock'
 import { useWeekStart, type WeekStartPref } from './weekStart'
 import { COLOR_PRESETS, THEMES, useAppearance, type ThemeId } from './lib/appearance'
@@ -229,11 +232,7 @@ function SecuritySection({ onLogout }: { onLogout: () => void }) {
 }
 
 /** The three states of the week-start setting; null follows the browser locale. */
-const WEEK_START_OPTIONS: readonly { label: string; value: WeekStartPref }[] = [
-  { label: 'Automatic', value: null },
-  { label: 'Sunday', value: 'sunday' },
-  { label: 'Monday', value: 'monday' },
-]
+const WEEK_START_OPTIONS: readonly WeekStartPref[] = [null, 'sunday', 'monday']
 
 /**
  * Device-level notification control. Enabling tries real Web Push (delivers when the app is
@@ -316,6 +315,10 @@ function GeneralSection() {
   const queryClient = useQueryClient()
   const { hour12, setHour12 } = useClock()
   const { pref: weekStart, firstDay, setPref: setWeekStart } = useWeekStart()
+  const { t, i18n } = useTranslation()
+  const [language, setLanguage] = useState(getLanguagePref)
+  // Named in the language the labels are in: these two are part of the texts, not dates.
+  const weekdayName = (day: 0 | 1) => new Date(2024, 0, 7 + day).toLocaleDateString(i18n.language, { weekday: 'long' })
   const { data: profile } = useQuery({ queryKey: ['profile'], queryFn: getProfile })
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -472,32 +475,55 @@ function GeneralSection() {
     <AppearanceCard />
 
     <div className="settings-card">
-      <h2>Display</h2>
-      <p className="settings-sub">How dates and times are shown across the app — the calendar, agenda, search, and header clock.</p>
+      <h2>{t('display.title')}</h2>
+      <p className="settings-sub">{t('display.description')}</p>
+      <div className="field field-spaced">
+        <label htmlFor="language">{t('display.language')}</label>
+        <select
+          id="language"
+          value={language ?? ''}
+          onChange={(e) => {
+            const code = e.target.value || null
+            setLanguage(code)
+            void setLanguagePref(code)
+          }}
+        >
+          <option value="">{t('display.languageAutomatic')}</option>
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code} lang={l.code}>
+              {l.complete ? l.name : t('display.languageInProgress', { language: l.name })}
+            </option>
+          ))}
+        </select>
+        {LANGUAGES.some((l) => l.code === language && !l.complete) && (
+          <p className="field-hint">{t('display.languageInProgressHint')}</p>
+        )}
+      </div>
+
       <label className="toggle">
         <input type="checkbox" checked={!hour12} onChange={(e) => setHour12(!e.target.checked)} />
-        <span>24-hour time (13:00 instead of 1:00 PM)</span>
+        <span>{t('display.clock24h')}</span>
       </label>
 
-      <p className="settings-sub settings-sub-spaced">Week starts on</p>
-      <div className="segmented" role="radiogroup" aria-label="Week starts on">
+      <p className="settings-sub settings-sub-spaced">{t('display.weekStartsOn')}</p>
+      <div className="segmented" role="radiogroup" aria-label={t('display.weekStartsOn')}>
         {WEEK_START_OPTIONS.map((opt) => (
           <button
-            key={opt.label}
+            key={opt ?? 'auto'}
             type="button"
             role="radio"
-            aria-checked={weekStart === opt.value}
-            className={weekStart === opt.value ? 'active' : ''}
-            onClick={() => setWeekStart(opt.value)}
+            aria-checked={weekStart === opt}
+            className={weekStart === opt ? 'active' : ''}
+            onClick={() => setWeekStart(opt)}
           >
-            {opt.label}
+            {opt === null ? t('display.weekStartAutomatic') : weekdayName(opt === 'sunday' ? 0 : 1)}
           </button>
         ))}
       </div>
       <p className="settings-hint">
         {weekStart === null
-          ? `Following your browser — currently ${firstDay === 0 ? 'Sunday' : 'Monday'}.`
-          : 'Applies to the calendar grid and the date picker.'}
+          ? t('display.weekStartFollowing', { day: weekdayName(firstDay) })
+          : t('display.weekStartHint')}
       </p>
     </div>
 
@@ -1710,6 +1736,7 @@ const FRONTEND_LIBRARIES: readonly Library[] = [
   { name: 'React', license: 'MIT', url: 'https://react.dev' },
   { name: 'FullCalendar', license: 'MIT', url: 'https://fullcalendar.io' },
   { name: 'TanStack Query', license: 'MIT', url: 'https://tanstack.com/query' },
+  { name: 'i18next & react-i18next', license: 'MIT', url: 'https://www.i18next.com' },
   { name: 'openapi-fetch', license: 'MIT', url: 'https://openapi-ts.dev/openapi-fetch/' },
   { name: 'Vite', license: 'MIT', url: 'https://vite.dev' },
   { name: 'Inter, JetBrains Mono & Space Grotesk (fonts)', license: 'SIL OFL 1.1', url: 'https://fontsource.org' },

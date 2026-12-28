@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 // How the task panel orders and groups tasks, and how a due date reads. Kept free of React so
 // it can be tested directly.
 
@@ -92,7 +93,7 @@ export function dueLabel(t: TaskDto, hour12: boolean, now: Date = new Date()): s
         : days === -1
           ? 'Yesterday'
           : Math.abs(days) < 7
-            ? due.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+            ? due.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric' })
             : formatDateMedium(due)
   return t.dueAllDay ? day : `${day}, ${formatTime(due, hour12)}`
 }

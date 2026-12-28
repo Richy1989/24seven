@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 // web/src/push/localReminders.ts
 /* Local-mode fallback: while the app is open and this browser is in 'local' notify mode, poll the
  * backend for due browser-channel reminders and show them via the service worker. No push service
@@ -29,8 +30,8 @@ function saveShown(entries: ShownEntry[]): void {
 
 function bodyFor({ occurrenceStartUtc, location, allDay }: DueItem): string {
   const when = allDay
-    ? `All day on ${allDayDate(occurrenceStartUtc).toLocaleDateString()}.`
-    : `Starts at ${new Date(occurrenceStartUtc).toLocaleString()}.`
+    ? `All day on ${allDayDate(occurrenceStartUtc).toLocaleDateString(dateLocale())}.`
+    : `Starts at ${new Date(occurrenceStartUtc).toLocaleString(dateLocale())}.`
   return location ? `${when}\nLocation: ${location}` : when
 }
 

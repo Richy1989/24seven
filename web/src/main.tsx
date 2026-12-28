@@ -7,6 +7,7 @@ import '@fontsource-variable/jetbrains-mono'
 import './index.css'
 import App from './App.tsx'
 import { applyAppearance, getCachedAppearance } from './lib/appearance'
+import { initI18n } from './i18n'
 
 // Before the first render, so the page never paints in the wrong theme.
 applyAppearance(getCachedAppearance())
@@ -16,6 +17,9 @@ const queryClient = new QueryClient({
     queries: { staleTime: 30_000, retry: 1 },
   },
 })
+
+// Another language's texts are a file of their own: wait for it rather than flash English.
+await initI18n()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

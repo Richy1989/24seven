@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 // Shared date/time helpers. One home for the little conversions the calendar, agenda,
 // search, and the date-time picker all need — so the format conventions stay in lock-step.
 
@@ -53,7 +54,7 @@ export function sameDay(a: Date, b: Date): boolean {
 
 /** Time of day, honoring the 12h/24h preference. Pass the caller's `useHour12()` value. */
 export function formatTime(d: Date, hour12: boolean, withSeconds = false): string {
-  return d.toLocaleTimeString(undefined, {
+  return d.toLocaleTimeString(dateLocale(), {
     hour: 'numeric',
     minute: '2-digit',
     ...(withSeconds ? { second: '2-digit' as const } : {}),
@@ -72,7 +73,7 @@ export function formatTimeRange(start: Date, end: Date | null, hour12: boolean):
   const to = formatTime(end, hour12)
   if (!hour12) return `${from} – ${to}`
   const dayPeriod = (d: Date) =>
-    new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })
+    new Intl.DateTimeFormat(dateLocale(), { hour: 'numeric', minute: '2-digit', hour12: true })
       .formatToParts(d)
       .find((p) => p.type === 'dayPeriod')?.value
   const a = dayPeriod(start)
@@ -89,7 +90,7 @@ export function formatTimeRange(start: Date, end: Date | null, hour12: boolean):
  * than the clock. Beyond a month it gives the date instead.
  */
 export function formatRelative(d: Date, now: Date = new Date()): string {
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(dateLocale(), { numeric: 'auto' })
   const seconds = Math.round((d.getTime() - now.getTime()) / 1000)
   const abs = Math.abs(seconds)
   if (abs < 45) return rtf.format(0, 'second')
@@ -101,7 +102,7 @@ export function formatRelative(d: Date, now: Date = new Date()): string {
 
 /** A compact, human date like "Mon, Sep 1 2026". */
 export function formatDateMedium(d: Date): string {
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+  return d.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 /**
@@ -110,7 +111,7 @@ export function formatDateMedium(d: Date): string {
  */
 export function formatDateCompact(d: Date): string {
   const thisYear = d.getFullYear() === new Date().getFullYear()
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(dateLocale(), {
     weekday: 'short',
     month: 'short',
     day: 'numeric',

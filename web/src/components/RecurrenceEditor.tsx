@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 import { useState } from 'react'
 import DateTimeField from './DateTimeField'
 import { addDays, dayKey } from '../lib/dates'
@@ -123,12 +124,12 @@ export default function RecurrenceEditor({
             <input type="radio" checked={spec.monthly === 'day'} onChange={() => set({ monthly: 'day' })} />
             {spec.freq === 'MONTHLY'
               ? `On day ${start.getDate()}`
-              : `On ${start.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`}
+              : `On ${start.toLocaleDateString(dateLocale(), { month: 'long', day: 'numeric' })}`}
           </label>
           <label className="repeat-choice">
             <input type="radio" checked={spec.monthly === 'weekday'} onChange={() => set({ monthly: 'weekday' })} />
             On the {ORDINAL[nth.n]} {weekdayLabel(nth.day, 'long')}
-            {spec.freq === 'YEARLY' && ` of ${start.toLocaleDateString(undefined, { month: 'long' })}`}
+            {spec.freq === 'YEARLY' && ` of ${start.toLocaleDateString(dateLocale(), { month: 'long' })}`}
           </label>
         </div>
       )}

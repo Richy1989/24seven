@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api/client'
 import { getProfile } from './api/profile'
 import { confirmEmail, getAuthConfig, requestPasswordReset, resendActivation, resetPassword } from './api/password'
+import { dateLocale } from './i18n'
 import { getVisibleCalendars, getVisibleCategories, saveVisibleCalendars, saveVisibleCategories } from './prefs'
 import { getTokens, onTokensChangedElsewhere, setTokens, tokenChange, type AuthTokens } from './auth/authStorage'
 import { signOut } from './auth/session'
@@ -52,6 +54,7 @@ function clearResetUrl() {
 }
 
 export default function App() {
+  useTranslation() // the whole app is drawn again when the language changes
   // All hooks must run unconditionally and in a stable order — keep them above any
   // early return, or the hook count changes between logged-out/in renders and React throws.
   const [tokens, setAuth] = useState<AuthTokens | null>(getTokens())
@@ -306,7 +309,7 @@ function LiveDateTime() {
     return () => clearInterval(id)
   }, [])
 
-  const date = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
+  const date = now.toLocaleDateString(dateLocale(), { weekday: 'long', month: 'short', day: 'numeric' })
   const time = formatTime(now, hour12, true)
 
   return (
@@ -318,6 +321,7 @@ function LiveDateTime() {
 }
 
 function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => void }) {
+  const { t } = useTranslation()
   // Arriving on a reset link replaces the sign-in form until it's dealt with.
   const [resetRequest, setResetRequest] = useState(readResetRequest)
   const [forgot, setForgot] = useState(false)
@@ -340,7 +344,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
         const { data, error } = await api.POST('/api/auth/login', { body })
         if (error || !data) {
           throw new SignInError(
-            extractError(error) ?? 'Something went wrong. Try again.',
+            extractError(error) ?? t('common.somethingWentWrong'),
             !!(error as { activationRequired?: unknown } | undefined)?.activationRequired,
           )
         }
@@ -348,7 +352,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
       }
       const { data, error, response } = await api.POST('/api/auth/register', { body })
       if (error || !data) {
-        throw new SignInError(extractError(error) ?? 'Something went wrong. Try again.')
+        throw new SignInError(extractError(error) ?? t('common.somethingWentWrong'))
       }
       // 202: the account exists but waits for activation; only the server's first account signs in at once.
       if (response.status === 202) return { activation: (data as { activation?: string }).activation ?? 'admin' }
@@ -422,41 +426,41 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
       >
         <div className="auth-head">
           <Logo />
-          <span className="eyebrow">Self-hosted · CalDAV-ready</span>
-          <h1 className="auth-title">{isLogin ? 'Welcome back' : 'Create your account'}</h1>
+          <span className="eyebrow">{t('auth.tagline')}</span>
+          <h1 className="auth-title">{isLogin ? t('auth.welcomeBack') : t('auth.createYourAccount')}</h1>
         </div>
 
         {registrationEnabled && (
           <div className="segmented" role="tablist">
             <button type="button" role="tab" aria-selected={isLogin} className={isLogin ? 'active' : ''} onClick={() => switchTo('login')}>
-              Log in
+              {t('auth.logInTab')}
             </button>
             <button type="button" role="tab" aria-selected={!isLogin} className={!isLogin ? 'active' : ''} onClick={() => switchTo('register')}>
-              Register
+              {t('auth.registerTab')}
             </button>
           </div>
         )}
 
         <div className="form">
           <div className="field">
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">{t('auth.email')}</label>
             <input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               value={email}
               required
               onChange={(e) => setEmail(e.target.value)}
             />
           </div>
           <div className="field">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t('auth.password')}</label>
             <input
               id="password"
               type="password"
               autoComplete={isLogin ? 'current-password' : 'new-password'}
-              placeholder={isLogin ? 'Your password' : 'At least 8 characters'}
+              placeholder={isLogin ? t('auth.passwordPlaceholder') : t('auth.newPasswordPlaceholder')}
               value={password}
               required
               minLength={8}
@@ -468,12 +472,12 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
               lock you out of the account you just made. Login has nothing to confirm. */}
           {!isLogin && (
             <div className="field">
-              <label htmlFor="password-confirm">Confirm password</label>
+              <label htmlFor="password-confirm">{t('auth.confirmPassword')}</label>
               <input
                 id="password-confirm"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Repeat your password"
+                placeholder={t('auth.confirmPasswordPlaceholder')}
                 value={confirm}
                 required
                 aria-invalid={showMismatch}
@@ -483,7 +487,7 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
               />
               {showMismatch && (
                 <p id="password-confirm-error" className="field-error" role="alert">
-                  The passwords don't match.
+                  {t('auth.passwordMismatch')}
                 </p>
               )}
             </div>
@@ -493,17 +497,17 @@ function AuthGate({ onAuthenticated }: { onAuthenticated: (t: AuthTokens) => voi
           {activationRequired && authConfig?.emailConfirmationAvailable && <ResendActivationButton email={email} />}
 
           <button className="btn-primary" type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? (isLogin ? 'Signing in…' : 'Creating account…') : isLogin ? 'Sign in' : 'Create account'}
+            {mutation.isPending ? (isLogin ? t('auth.signingIn') : t('auth.creatingAccount')) : isLogin ? t('auth.signIn') : t('auth.createAccount')}
           </button>
 
           {isLogin && (
             <button type="button" className="link-button" onClick={() => setForgot(true)}>
-              Forgot your password?
+              {t('auth.forgotPassword')}
             </button>
           )}
         </div>
 
-        <p className="auth-foot">Your calendar data stays on your own server.</p>
+        <p className="auth-foot">{t('auth.footer')}</p>
       </form>
     </div>
   )
@@ -521,11 +525,12 @@ class SignInError extends Error {
 
 /** Mails the activation link again; one click, then it says it went. */
 function ResendActivationButton({ email }: { email: string }) {
+  const { t } = useTranslation()
   const resend = useMutation({ mutationFn: () => resendActivation(email) })
   return (
     <>
       <button type="button" className="link-button" onClick={() => resend.mutate()} disabled={resend.isPending || resend.isSuccess}>
-        {resend.isSuccess ? 'Sent — check your inbox' : resend.isPending ? 'Sending…' : 'Send the activation email again'}
+        {resend.isSuccess ? t('activation.resent') : resend.isPending ? t('common.sending') : t('activation.resend')}
       </button>
       {resend.isError && <p className="error">{(resend.error as Error).message}</p>}
     </>
@@ -534,26 +539,27 @@ function ResendActivationButton({ email }: { email: string }) {
 
 /** After signing up: the account exists, and this is how it gets activated. */
 function ActivationPending({ email, byEmail, onBack }: { email: string; byEmail: boolean; onBack: () => void }) {
+  const { t } = useTranslation()
   return (
     <div className="auth">
       <div className="auth-card">
         <div className="auth-head">
           <Logo />
-          <h1 className="auth-title">{byEmail ? 'Check your email' : 'Almost there'}</h1>
+          <h1 className="auth-title">{byEmail ? t('activation.checkEmailTitle') : t('activation.almostThereTitle')}</h1>
         </div>
         <div className="form">
           {byEmail ? (
             <p>
-              We sent an activation link to <b>{email}</b>. Open it to activate your account, then sign in.
+              <Trans i18nKey="activation.linkSent" values={{ email: email }} components={{ b: <b /> }} />
             </p>
           ) : (
             <p>
-              Your account <b>{email}</b> is created. The server's admin needs to activate it before you can sign in.
+              <Trans i18nKey="activation.waitingForAdmin" values={{ email: email }} components={{ b: <b /> }} />
             </p>
           )}
           {byEmail && <ResendActivationButton email={email} />}
           <button className="btn-primary" type="button" onClick={onBack}>
-            Back to sign in
+            {t('auth.backToSignIn')}
           </button>
         </div>
       </div>
@@ -563,6 +569,7 @@ function ActivationPending({ email, byEmail, onBack }: { email: string; byEmail:
 
 /** Activates the account from the mailed link, once, and says how it went. */
 function ConfirmEmailScreen({ request, onDone }: { request: { email: string; token: string }; onDone: () => void }) {
+  const { t } = useTranslation()
   const mutation = useMutation({ mutationFn: () => confirmEmail(request.email, request.token) })
   const { mutate } = mutation
   useEffect(() => {
@@ -575,18 +582,18 @@ function ConfirmEmailScreen({ request, onDone }: { request: { email: string; tok
         <div className="auth-head">
           <Logo />
           <h1 className="auth-title">
-            {mutation.isSuccess ? 'Account activated' : mutation.isError ? 'Link expired' : 'Activating…'}
+            {mutation.isSuccess ? t('activation.activatedTitle') : mutation.isError ? t('activation.expiredTitle') : t('activation.activating')}
           </h1>
         </div>
         <div className="form">
           {mutation.isSuccess && (
             <p>
-              <b>{request.email}</b> is active. You can sign in now.
+              <Trans i18nKey="activation.activated" values={{ email: request.email }} components={{ b: <b /> }} />
             </p>
           )}
           {mutation.isError && <p className="error">{(mutation.error as Error).message}</p>}
           <button className="btn-primary" type="button" onClick={onDone} disabled={mutation.isPending}>
-            Continue
+            {t('common.continue')}
           </button>
         </div>
       </div>
@@ -597,6 +604,7 @@ function ConfirmEmailScreen({ request, onDone }: { request: { email: string; tok
 /** Asks for a reset link. Always reports success — whether that address has an account here
  *  is not something an unauthenticated screen should reveal. */
 function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
+  const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const mutation = useMutation({ mutationFn: () => requestPasswordReset(email) })
 
@@ -611,35 +619,32 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
       >
         <div className="auth-head">
           <Logo />
-          <span className="eyebrow">Account recovery</span>
-          <h1 className="auth-title">Reset your password</h1>
+          <span className="eyebrow">{t('recovery.eyebrow')}</span>
+          <h1 className="auth-title">{t('recovery.requestTitle')}</h1>
         </div>
 
         {mutation.isSuccess ? (
           <div className="form">
             <p className="auth-note">
-              If an account exists for <strong>{email}</strong>, a reset link is on its way. The link
-              works once and expires in two hours.
+              <Trans i18nKey="recovery.linkSent" values={{ email: email }} components={{ b: <strong /> }} />
             </p>
             <p className="field-hint">
-              No email arriving? Reset mail is sent through the mail account connected in Settings →
-              Email. Without one, the server writes the link to its log instead — check
-              <code> docker logs</code>.
+              {t('recovery.noEmailHint')}
             </p>
             <button type="button" className="btn-primary" onClick={onBack}>
-              Back to sign in
+              {t('auth.backToSignIn')}
             </button>
           </div>
         ) : (
           <div className="form">
             <div className="field">
-              <label htmlFor="forgot-email">Email</label>
+              <label htmlFor="forgot-email">{t('auth.email')}</label>
               {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
               <input
                 id="forgot-email"
                 type="email"
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder={t('auth.emailPlaceholder')}
                 value={email}
                 required
                 autoFocus
@@ -650,10 +655,10 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
             {mutation.isError && <p className="error">{(mutation.error as Error).message}</p>}
 
             <button className="btn-primary" type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Sending…' : 'Send reset link'}
+              {mutation.isPending ? t('common.sending') : t('recovery.sendLink')}
             </button>
             <button type="button" className="link-button" onClick={onBack}>
-              Back to sign in
+              {t('auth.backToSignIn')}
             </button>
           </div>
         )}
@@ -670,6 +675,7 @@ function ResetPasswordForm({
   request: { email: string; token: string }
   onDone: () => void
 }) {
+  const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [confirmBlurred, setConfirmBlurred] = useState(false)
@@ -695,33 +701,32 @@ function ResetPasswordForm({
       >
         <div className="auth-head">
           <Logo />
-          <span className="eyebrow">Account recovery</span>
-          <h1 className="auth-title">Choose a new password</h1>
+          <span className="eyebrow">{t('recovery.eyebrow')}</span>
+          <h1 className="auth-title">{t('recovery.chooseTitle')}</h1>
         </div>
 
         {mutation.isSuccess ? (
           <div className="form">
             <p className="auth-note">
-              Your password has been changed, and every existing session was signed out. Sign in with
-              the new one.
+              {t('recovery.changed')}
             </p>
             <button type="button" className="btn-primary" onClick={onDone}>
-              Go to sign in
+              {t('recovery.goToSignIn')}
             </button>
           </div>
         ) : (
           <div className="form">
             <p className="auth-note">
-              Setting a new password for <strong>{request.email}</strong>.
+              <Trans i18nKey="recovery.settingFor" values={{ email: request.email }} components={{ b: <strong /> }} />
             </p>
             <div className="field">
-              <label htmlFor="reset-password">New password</label>
+              <label htmlFor="reset-password">{t('recovery.newPassword')}</label>
               {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
               <input
                 id="reset-password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder={t('auth.newPasswordPlaceholder')}
                 value={password}
                 required
                 minLength={8}
@@ -730,12 +735,12 @@ function ResetPasswordForm({
               />
             </div>
             <div className="field">
-              <label htmlFor="reset-confirm">Confirm password</label>
+              <label htmlFor="reset-confirm">{t('auth.confirmPassword')}</label>
               <input
                 id="reset-confirm"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Repeat your password"
+                placeholder={t('auth.confirmPasswordPlaceholder')}
                 value={confirm}
                 required
                 aria-invalid={showMismatch}
@@ -745,7 +750,7 @@ function ResetPasswordForm({
               />
               {showMismatch && (
                 <p id="reset-confirm-error" className="field-error" role="alert">
-                  The passwords don't match.
+                  {t('auth.passwordMismatch')}
                 </p>
               )}
             </div>
@@ -753,10 +758,10 @@ function ResetPasswordForm({
             {mutation.isError && <p className="error">{(mutation.error as Error).message}</p>}
 
             <button className="btn-primary" type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Saving…' : 'Set new password'}
+              {mutation.isPending ? t('common.saving') : t('recovery.setPassword')}
             </button>
             <button type="button" className="link-button" onClick={onDone}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         )}

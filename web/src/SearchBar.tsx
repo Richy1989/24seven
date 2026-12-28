@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { searchEvents, type EventSearchResult } from './api/events'
@@ -6,7 +7,7 @@ import { allDayDate, formatTime } from './lib/dates'
 
 function formatWhen(iso: string, allDay: boolean, hour12: boolean): string {
   const d = allDay ? allDayDate(iso) : new Date(iso)
-  const date = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const date = d.toLocaleDateString(dateLocale(), { weekday: 'short', month: 'short', day: 'numeric' })
   if (allDay) return `${date} · All day`
   return `${date} · ${formatTime(d, hour12)}`
 }

@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -877,7 +878,7 @@ function ContactEditor({
             <option value="">Month</option>
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i} value={String(i + 1)}>
-                {new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' })}
+                {new Date(Date.UTC(2000, i, 1)).toLocaleDateString(dateLocale(), { month: 'long', timeZone: 'UTC' })}
               </option>
             ))}
           </select>

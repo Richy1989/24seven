@@ -1,3 +1,4 @@
+import { dateLocale } from '../i18n'
 import { dayKey, formatDateMedium } from './dates'
 
 /**
@@ -221,7 +222,7 @@ export function buildRule(spec: RuleSpec, start: Date, allDay: boolean): string 
 /** Short weekday name ("Mon") for a weekday code, in the user's locale. */
 export function weekdayLabel(day: Weekday, style: 'short' | 'long' = 'short'): string {
   // 1 Jan 2024 was a Monday.
-  return new Date(2024, 0, 1 + WEEKDAYS.indexOf(day)).toLocaleDateString(undefined, { weekday: style })
+  return new Date(2024, 0, 1 + WEEKDAYS.indexOf(day)).toLocaleDateString(dateLocale(), { weekday: style })
 }
 
 const ORDINAL: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [-1]: 'last' }
@@ -257,9 +258,9 @@ export function describeSpec(spec: RuleSpec, start: Date): string {
   } else if (spec.freq === 'YEARLY') {
     if (spec.monthly === 'weekday') {
       const { n, day } = nthWeekdayOf(start)
-      text += ` on the ${ORDINAL[n]} ${weekdayLabel(day, 'long')} of ${start.toLocaleDateString(undefined, { month: 'long' })}`
+      text += ` on the ${ORDINAL[n]} ${weekdayLabel(day, 'long')} of ${start.toLocaleDateString(dateLocale(), { month: 'long' })}`
     } else {
-      text += ` on ${start.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`
+      text += ` on ${start.toLocaleDateString(dateLocale(), { month: 'long', day: 'numeric' })}`
     }
   }
   if (spec.end.kind === 'count') {

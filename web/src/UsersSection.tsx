@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -87,7 +88,7 @@ export default function UsersSection() {
                 {u.disabled && <span className="users-badge users-badge-disabled">Disabled</span>}
               </span>
               <span className="field-hint">
-                {u.createdAt ? `Signed up ${new Date(u.createdAt).toLocaleDateString()}` : 'Signed up before this was recorded'}
+                {u.createdAt ? `Signed up ${new Date(u.createdAt).toLocaleDateString(dateLocale())}` : 'Signed up before this was recorded'}
                 {' · '}
                 {u.lastActiveAt ? `active ${formatRelative(new Date(u.lastActiveAt))}` : 'not active yet'}
               </span>

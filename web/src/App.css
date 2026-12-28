@@ -411,6 +411,11 @@
   margin: 0 0 1.7rem;
 }
 
+/* A field followed by another control in the same card. */
+.field.field-spaced {
+  margin-bottom: 16px;
+}
+
 /* A sub-heading for a second setting inside one card: needs air above it, less below,
    since the control it labels follows immediately. */
 .settings-sub-spaced {
