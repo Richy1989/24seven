@@ -26,7 +26,6 @@ export type Appearance = {
 export const THEMES: {
   id: ThemeId
   name: string
-  description: string
   bg: string
   surface: string
   hairline: string
@@ -36,19 +35,19 @@ export const THEMES: {
   highlight: string
 }[] = [
   {
-    id: 'corner-store', name: 'Corner Store', description: 'Warm ink, cream and coral',
+    id: 'corner-store', name: 'Corner Store',
     bg: '#141110', surface: '#26201c', hairline: '#372f29', text: '#fff0d7', textDim: '#8f8070', accent: '#ff694e', highlight: '#ffb547',
   },
   {
-    id: 'midnight', name: 'Midnight', description: 'Deep ink, violet to cyan',
+    id: 'midnight', name: 'Midnight',
     bg: '#0a0d14', surface: '#171d2b', hairline: '#232c3e', text: '#e7ecf5', textDim: '#62708a', accent: '#6e8bff', highlight: '#35e0d4',
   },
   {
-    id: 'daylight', name: 'Daylight', description: 'Light and airy',
+    id: 'daylight', name: 'Daylight',
     bg: '#f4f6fb', surface: '#ffffff', hairline: '#dde2ec', text: '#172033', textDim: '#636f87', accent: '#4a63e0', highlight: '#0b8f86',
   },
   {
-    id: 'graphite', name: 'Graphite', description: 'Charcoal, amber and coral',
+    id: 'graphite', name: 'Graphite',
     bg: '#111112', surface: '#222225', hairline: '#2f2f34', text: '#ededee', textDim: '#7a7a83', accent: '#f0a45a', highlight: '#ff8a6b',
   },
 ]

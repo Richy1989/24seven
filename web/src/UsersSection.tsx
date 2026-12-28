@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from 'react-i18next'
 import { dateLocale } from './i18n'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ type Pending = { title: string; message: string; label: string; run: () => Promi
  * row offers nothing that would lock them out (the server refuses it too).
  */
 export default function UsersSection() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { data: users = [], isLoading, error: loadError } = useQuery({ queryKey: ['admin-users'], queryFn: listUsers })
   const [filter, setFilter] = useState<Filter>('all') // waiting accounts are listed first anyway
@@ -45,18 +47,17 @@ export default function UsersSection() {
 
   return (
     <div className="settings-card">
-      <h2>Users</h2>
+      <h2>{t('settings.nav.users')}</h2>
       <p className="settings-sub">
-        Everyone with an account on this server. New sign-ups wait here until you activate them; a disabled account is
-        signed out everywhere and can't sign in, but keeps its data.
+        {t('users.description')}
       </p>
 
       <div className="segmented users-filter" role="tablist">
         {(
           [
-            ['all', `All (${users.length})`],
-            ['waiting', `Waiting (${waiting})`],
-            ['disabled', `Disabled (${disabled})`],
+            ['all', t('users.filter.all', { total: users.length })],
+            ['waiting', t('users.filter.waiting', { total: waiting })],
+            ['disabled', t('users.filter.disabled', { total: disabled })],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -73,7 +74,7 @@ export default function UsersSection() {
       </div>
 
       {!isLoading && shown.length === 0 && (
-        <p className="field-hint">{filter === 'waiting' ? 'Nobody is waiting.' : filter === 'disabled' ? 'No disabled accounts.' : 'No accounts.'}</p>
+        <p className="field-hint">{t(`users.none.${filter}`)}</p>
       )}
 
       <ul className="users-list">
@@ -82,26 +83,26 @@ export default function UsersSection() {
             <div className="users-main">
               <span className="users-email">{u.email}</span>
               <span className="users-badges">
-                {u.isYou && <span className="users-badge">You</span>}
-                {u.isAdmin && <span className="users-badge users-badge-admin">Admin</span>}
-                {!u.active && <span className="users-badge users-badge-waiting">Waiting</span>}
-                {u.disabled && <span className="users-badge users-badge-disabled">Disabled</span>}
+                {u.isYou && <span className="users-badge">{t('users.you')}</span>}
+                {u.isAdmin && <span className="users-badge users-badge-admin">{t('users.admin')}</span>}
+                {!u.active && <span className="users-badge users-badge-waiting">{t('users.waiting')}</span>}
+                {u.disabled && <span className="users-badge users-badge-disabled">{t('users.disabled')}</span>}
               </span>
               <span className="field-hint">
-                {u.createdAt ? `Signed up ${new Date(u.createdAt).toLocaleDateString(dateLocale())}` : 'Signed up before this was recorded'}
+                {u.createdAt ? t('users.signedUp', { date: new Date(u.createdAt).toLocaleDateString(dateLocale()) }) : t('users.signedUpUnknown')}
                 {' · '}
-                {u.lastActiveAt ? `active ${formatRelative(new Date(u.lastActiveAt))}` : 'not active yet'}
+                {u.lastActiveAt ? t('users.active', { when: formatRelative(new Date(u.lastActiveAt)) }) : t('users.notActive')}
               </span>
             </div>
             <div className="users-actions">
               {!u.active && (
                 <button type="button" className="btn-primary" disabled={busy} onClick={() => action.mutate(() => activateUser(u.id))}>
-                  Activate
+                  {t('users.activate')}
                 </button>
               )}
               {u.active && (
                 <button type="button" className="btn-ghost" disabled={busy} onClick={() => reset.mutate(u)}>
-                  Reset link
+                  {t('users.createResetLink')}
                 </button>
               )}
               {!u.isYou && u.active && !u.disabled && (
@@ -112,20 +113,20 @@ export default function UsersSection() {
                   onClick={() =>
                     u.isAdmin
                       ? setConfirm({
-                          title: 'Remove admin rights',
-                          message: `${u.email} will no longer be able to manage accounts.`,
-                          label: 'Remove admin',
+                          title: t('users.removeAdminTitle'),
+                          message: t('users.removeAdminText', { email: u.email }),
+                          label: t('users.removeAdmin'),
                           run: () => setUserAdmin(u.id, false),
                         })
                       : setConfirm({
-                          title: 'Make admin',
-                          message: `${u.email} will be able to activate, disable and delete accounts — yours included.`,
-                          label: 'Make admin',
+                          title: t('users.makeAdmin'),
+                          message: t('users.makeAdminText', { email: u.email }),
+                          label: t('users.makeAdmin'),
                           run: () => setUserAdmin(u.id, true),
                         })
                   }
                 >
-                  {u.isAdmin ? 'Remove admin' : 'Make admin'}
+                  {u.isAdmin ? t('users.removeAdmin') : t('users.makeAdmin')}
                 </button>
               )}
               {!u.isYou && u.active && (
@@ -137,14 +138,14 @@ export default function UsersSection() {
                     u.disabled
                       ? action.mutate(() => setUserDisabled(u.id, false))
                       : setConfirm({
-                          title: 'Disable account',
-                          message: `${u.email} will be signed out on every device and can't sign in until you enable the account again. Nothing is deleted.`,
-                          label: 'Disable',
+                          title: t('users.disableTitle'),
+                          message: t('users.disableText', { email: u.email }),
+                          label: t('users.disable'),
                           run: () => setUserDisabled(u.id, true),
                         })
                   }
                 >
-                  {u.disabled ? 'Enable' : 'Disable'}
+                  {u.disabled ? t('users.enable') : t('users.disable')}
                 </button>
               )}
               {!u.isYou && (
@@ -154,16 +155,16 @@ export default function UsersSection() {
                   disabled={busy}
                   onClick={() =>
                     setConfirm({
-                      title: 'Delete account',
+                      title: t('users.deleteTitle'),
                       message: u.active
-                        ? `Delete ${u.email} and all of its calendars, events, tasks and settings? This can't be undone.`
-                        : `Remove the sign-up ${u.email}? It was never activated.`,
-                      label: u.active ? 'Delete account' : 'Remove',
+                        ? t('users.deleteText', { email: u.email })
+                        : t('users.removeText', { email: u.email }),
+                      label: u.active ? t('users.deleteTitle') : t('common.remove'),
                       run: () => deleteUser(u.id),
                     })
                   }
                 >
-                  {u.active ? 'Delete' : 'Remove'}
+                  {u.active ? t('common.delete') : t('common.remove')}
                 </button>
               )}
             </div>
@@ -174,11 +175,10 @@ export default function UsersSection() {
       {resetLink && (
         <div className="users-reset">
           <p className="field-hint">
-            Password-reset link for <b>{resetLink.email}</b>. It works once, for two hours. Hand it over privately — whoever
-            opens it can set the password.
+            <Trans i18nKey="users.resetHint" values={{ email: resetLink.email }} components={{ b: <b /> }} />
           </p>
           <div className="users-reset-row">
-            <input readOnly value={resetLink.link} onFocus={(e) => e.currentTarget.select()} aria-label="Password-reset link" />
+            <input readOnly value={resetLink.link} onFocus={(e) => e.currentTarget.select()} aria-label={t('users.resetLabel')} />
             <button
               type="button"
               className="btn-ghost"
@@ -186,10 +186,10 @@ export default function UsersSection() {
                 void navigator.clipboard?.writeText(resetLink.link).then(() => setCopied(true))
               }}
             >
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? t('common.copied') : t('common.copy')}
             </button>
             <button type="button" className="btn-ghost" onClick={() => setResetLink(null)}>
-              Done
+              {t('common.done')}
             </button>
           </div>
         </div>

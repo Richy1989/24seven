@@ -1,3 +1,5 @@
+import i18next from 'i18next'
+
 /**
  * A short, human name for the device behind a User-Agent ("Firefox on Linux"), for telling
  * sessions apart. Only a label — never used for anything that matters — so a loose match that is
@@ -5,7 +7,7 @@
  */
 export function describeDevice(userAgent?: string | null): string {
   const ua = userAgent?.trim()
-  if (!ua) return 'Unknown device'
+  if (!ua) return i18next.t('sessions.unknownDevice')
   const browser = /Edg(e|A|iOS)?\//.test(ua)
     ? 'Edge'
     : /OPR\/|Opera/.test(ua)
@@ -30,6 +32,6 @@ export function describeDevice(userAgent?: string | null): string {
             : /Linux/.test(ua)
               ? 'Linux'
               : null
-  if (browser && os) return `${browser} on ${os}`
+  if (browser && os) return i18next.t('sessions.browserOn', { browser, system: os })
   return browser ?? os ?? (ua.length > 40 ? `${ua.slice(0, 40)}…` : ua)
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listSessions, revokeAllSessions, revokeOtherSessions, revokeSession } from './api/sessions'
 import ConfirmDialog from './components/ConfirmDialog'
@@ -11,6 +12,7 @@ import { formatDateMedium, formatRelative } from './lib/dates'
  * holds stop working on the next request.
  */
 export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEverywhere: () => void }) {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { data: sessions = [], isLoading } = useQuery({ queryKey: ['sessions'], queryFn: listSessions })
   const [confirmAll, setConfirmAll] = useState(false)
@@ -22,7 +24,7 @@ export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEve
   const revokeOthers = useMutation({
     mutationFn: revokeOtherSessions,
     onSuccess: (count) => {
-      setNotice({ ok: true, text: count === 1 ? 'Signed out 1 other session.' : `Signed out ${count} other sessions.` })
+      setNotice({ ok: true, text: t('sessions.signedOutOthers', { count }) })
       refresh()
     },
     onError: fail,
@@ -33,14 +35,13 @@ export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEve
 
   return (
     <div className="settings-card">
-      <h2>Signed-in devices</h2>
+      <h2>{t('sessions.title')}</h2>
       <p className="settings-sub">
-        Every browser signed in to your account. Signing one out ends it right away. Calendar apps
-        syncing over CalDAV use your password instead — change it to cut those off.
+        {t('sessions.description')}
       </p>
 
       {isLoading ? (
-        <p className="settings-note">Loading…</p>
+        <p className="settings-note">{t('common.loading')}</p>
       ) : (
         <ul className="cal-list">
           {sessions.map((s) => (
@@ -48,11 +49,11 @@ export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEve
               <div className="cal-item-body">
                 <span className="cal-item-name">
                   {describeDevice(s.userAgent)}
-                  {s.current && <span className="badge-soon">This device</span>}
+                  {s.current && <span className="badge-soon">{t('sessions.thisDevice')}</span>}
                 </span>
                 <span className="session-meta">
-                  {s.current ? 'Active now' : `Active ${formatRelative(new Date(s.lastActiveAt))}`}
-                  {' · '}signed in {formatDateMedium(new Date(s.startedAt))}
+                  {s.current ? t('sessions.activeNow') : t('sessions.active', { when: formatRelative(new Date(s.lastActiveAt)) })}
+                  {' · '}{t('sessions.signedIn', { date: formatDateMedium(new Date(s.startedAt)) })}
                   {s.ipAddress ? ` · ${s.ipAddress}` : ''}
                 </span>
               </div>
@@ -63,7 +64,7 @@ export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEve
                   disabled={revokeOne.isPending}
                   onClick={() => revokeOne.mutate(s.id)}
                 >
-                  Sign out
+                  {t('sessions.signOut')}
                 </button>
               )}
             </li>
@@ -78,11 +79,11 @@ export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEve
           disabled={others.length === 0 || revokeOthers.isPending}
           onClick={() => revokeOthers.mutate()}
         >
-          Sign out all other devices
+          {t('sessions.signOutOthers')}
         </button>
         <span className="spacer" />
         <button type="button" className="btn-danger" onClick={() => setConfirmAll(true)}>
-          Sign out everywhere
+          {t('sessions.signOutEverywhere')}
         </button>
       </div>
 
@@ -90,9 +91,9 @@ export default function SessionsCard({ onSignedOutEverywhere }: { onSignedOutEve
 
       {confirmAll && (
         <ConfirmDialog
-          title="Sign out everywhere"
-          message="Every browser signed in to your account — this one included — will be signed out."
-          confirmLabel="Sign out everywhere"
+          title={t('sessions.signOutEverywhere')}
+          message={t('sessions.confirmEverywhere')}
+          confirmLabel={t('sessions.signOutEverywhere')}
           onConfirm={() => {
             setConfirmAll(false)
             revokeAll.mutate()

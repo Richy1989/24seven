@@ -613,6 +613,23 @@
   color: var(--text);
 }
 
+/* On a phone the label goes above its value, which then has the whole width. */
+@media (max-width: 560px) {
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .settings-row-label {
+    grid-column: 1 / -1;
+  }
+  .settings-row-value {
+    overflow-wrap: anywhere;
+  }
+  .settings-card .segmented button {
+    padding-inline: 0.2rem;
+    font-size: 0.82rem;
+  }
+}
+
 /* Phone-sync (CalDAV) section */
 .sync-value {
   font-family: var(--font-mono);

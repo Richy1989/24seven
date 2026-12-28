@@ -102,7 +102,15 @@ test('the picked language is used at once and stays after signing out', async ({
   await expect(page.getByRole('heading', { name: 'Anzeige' })).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Montag' })).toBeVisible()
 
-  await page.getByRole('button', { name: /sign out|log out/i }).first().click()
+  // The other pages too, sentences with markup and counts among them.
+  await page.getByRole('button', { name: 'Kalender', exact: true }).click()
+  await expect(page.getByText('Keine Standardkategorie').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Synchronisierung' }).click()
+  await expect(page.getByText('24seven spricht die offenen Standards CalDAV und CardDAV.')).toBeVisible()
+  await page.getByRole('button', { name: 'Benutzer', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Alle (1)' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Abmelden' }).first().click()
   await expect(page.getByRole('heading', { name: 'Willkommen zurück' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button', { name: 'Passwort vergessen?' })).toBeVisible()

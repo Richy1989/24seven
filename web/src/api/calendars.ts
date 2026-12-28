@@ -82,10 +82,5 @@ export async function setRefreshInterval(id: string, refreshMinutes: number): Pr
   return data
 }
 
-/** How often a subscription can be refreshed, in minutes, with its label. */
-export const REFRESH_CHOICES: { minutes: number; label: string }[] = [
-  { minutes: 60, label: 'Every hour' },
-  { minutes: 360, label: 'Every 6 hours' },
-  { minutes: 720, label: 'Every 12 hours' },
-  { minutes: 1440, label: 'Once a day' },
-]
+/** How often a subscription can be refreshed, in minutes. */
+export const REFRESH_CHOICES = [60, 360, 720, 1440]

@@ -583,7 +583,7 @@ alphas, never a hard-coded rgba/hex). The user's accent/highlight override `--ac
 not their derivatives. `lib/appearance.ts` applies it before the first render (`main.tsx`);
 `theme.tsx` syncs it with the profile (`Theme`/`AccentColor`/`HighlightColor`).
 **Translations** (`src/i18n`, react-i18next; `docs/translating.md`): texts are moved into `locales/<code>.json` screen
-by screen (so far: signing in, the calendar with its sidebar, list, search, editors and tasks, Settings → Display); a new or changed text on a moved screen goes into `en.json`
+by screen (so far: signing in, the calendar with its sidebar, list, search, editors and tasks, all of Settings; Contacts still to come); a new or changed text on a moved screen goes into `en.json`
 (keys are type-checked) and `de.json` (informal "du"). `languages.ts` lists the languages; one with `complete: false` is
 shown only when picked, never by the browser's setting. The choice is per browser (`calendarit.language`). Format
 dates with `dateLocale()`, never `undefined`. Server errors, mails and the Android app are still English.

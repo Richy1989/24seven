@@ -1,20 +1,23 @@
+import i18next from 'i18next'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { discardOutbox, listOutbox, retryOutbox, type OutboxItemDto } from './api/mailAccount'
 import { formatRelative } from './lib/dates'
 
-const KIND_LABEL: Record<string, string> = {
-  Invitation: 'Invitation',
-  Reply: 'RSVP',
-  Reminder: 'Reminder',
-  PasswordReset: 'Password reset',
-}
+const KIND_LABEL = {
+  Invitation: 'outbox.kind.Invitation',
+  Reply: 'outbox.kind.Reply',
+  Reminder: 'outbox.kind.Reminder',
+  PasswordReset: 'outbox.kind.PasswordReset',
+} as const
 
 /** What happened to a message, in a few words. */
 function statusLine(m: OutboxItemDto): string {
-  if (m.status === 'Sent') return m.sentAt ? `Sent ${formatRelative(new Date(m.sentAt))}` : 'Sent'
-  if (m.status === 'Failed') return 'Not sent'
-  if (Number(m.attempts) === 0) return 'Sending…'
-  return m.nextAttemptAt ? `Retrying ${formatRelative(new Date(m.nextAttemptAt))}` : 'Retrying'
+  const { t } = i18next
+  if (m.status === 'Sent') return m.sentAt ? t('outbox.sentWhen', { when: formatRelative(new Date(m.sentAt)) }) : t('outbox.sent')
+  if (m.status === 'Failed') return t('outbox.notSent')
+  if (Number(m.attempts) === 0) return t('common.sending')
+  return m.nextAttemptAt ? t('outbox.retryingWhen', { when: formatRelative(new Date(m.nextAttemptAt)) }) : t('outbox.retrying')
 }
 
 /**
@@ -23,6 +26,7 @@ function statusLine(m: OutboxItemDto): string {
  * why an invitation never arrived.
  */
 export default function OutboxCard() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { data: items = [] } = useQuery({
     queryKey: ['outbox'],
@@ -36,36 +40,35 @@ export default function OutboxCard() {
 
   return (
     <div className="settings-card">
-      <h2>Outgoing mail</h2>
+      <h2>{t('outbox.title')}</h2>
       <p className="settings-sub">
-        Invitations, replies and reminders go out from your account in the background. If your mail
-        server can't be reached they're retried for a while, then listed here as not sent.
+        {t('outbox.description')}
       </p>
 
       {items.length === 0 ? (
-        <p className="settings-note">Nothing sent yet.</p>
+        <p className="settings-note">{t('outbox.empty')}</p>
       ) : (
         <ul className="cal-list">
           {items.map((m) => (
             <li key={m.id} className="cal-item session-item">
               <div className="cal-item-body">
                 <span className="cal-item-name">
-                  {m.subject || '(no subject)'}
-                  <span className="badge-soon">{KIND_LABEL[m.kind] ?? m.kind}</span>
+                  {m.subject || t('outbox.noSubject')}
+                  <span className="badge-soon">{m.kind in KIND_LABEL ? t(KIND_LABEL[m.kind as keyof typeof KIND_LABEL]) : m.kind}</span>
                 </span>
                 <span className={'session-meta' + (m.status === 'Failed' ? ' outbox-failed' : '')}>
-                  To {m.recipient} · {statusLine(m)}
+                  {t('outbox.to', { recipient: m.recipient, status: statusLine(m) })}
                   {m.lastError && m.status !== 'Sent' ? ` — ${m.lastError}` : ''}
                 </span>
               </div>
               {m.canRetry && (
                 <button type="button" className="btn-ghost" disabled={retry.isPending} onClick={() => retry.mutate(m.id)}>
-                  Retry
+                  {t('outbox.retry')}
                 </button>
               )}
               {m.status !== 'Sent' && (
                 <button type="button" className="btn-ghost" disabled={discard.isPending} onClick={() => discard.mutate(m.id)}>
-                  Discard
+                  {t('outbox.discard')}
                 </button>
               )}
             </li>
