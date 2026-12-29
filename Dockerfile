@@ -28,7 +28,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---- 2. Publish the .NET API ----
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS api
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS api
 # Release version (git tag, e.g. 0.2.0) and commit sha, injected by the build script. A local
 # `docker build` without args produces an honest "0.0.0-dev".
 ARG VERSION=0.0.0-dev
@@ -43,7 +43,7 @@ RUN INFOVERSION="$VERSION"; [ -n "$COMMIT" ] && INFOVERSION="$VERSION+$COMMIT"; 
       /p:Version="$VERSION" /p:InformationalVersion="$INFOVERSION"
 
 # ---- 3a. Bundle: nginx + API in one container (published image, Unraid) ----
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS bundle
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS bundle
 RUN apt-get update \
  && apt-get install -y --no-install-recommends nginx \
  && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
@@ -77,7 +77,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 ENTRYPOINT ["/entrypoint.sh"]
 
 # ---- 3b. Runtime (default): the .NET app serves API + SPA on :8080 (docker-compose.yml) ----
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb AS runtime
 WORKDIR /app
 COPY --from=api /app/publish ./
 # The API serves the SPA from wwwroot.
