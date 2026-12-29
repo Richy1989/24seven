@@ -529,6 +529,10 @@ sync protocol), WorkManager (`SyncWorker`: every 15 min + after each change/app 
   The look is read inside the composition and `refresh` bumps a state revision, so a running
   widget session redraws with it; the data is collected live, not read once. Glance composables can't read `Locale.getDefault()` (lint):
   take it from the context in `provideGlance` and pass it down.
+- **Asked by other apps** (`system/CalendarIntents`): Android's calendar intents — INSERT/EDIT `dir/event`
+  (editor filled in, saved only by the user), VIEW `item/event` (24seven's own by its provider row, else just
+  the day), VIEW `time/epoch`, `APP_CALENDAR`. `RootViewModel.request` holds one until the calendar shows,
+  no appointment is being written and a calendar is there.
 - **.ics import** (`importing/IcsImport`, `ui/importing/ImportSheet`): a calendar file opened with
   or shared to the app (`VIEW`/`SEND` of `text/calendar`, content:// only — never a file path), or
   picked in Settings → This phone, shows a preview sheet with a calendar picker. Parsed with the

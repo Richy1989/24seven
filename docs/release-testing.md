@@ -26,6 +26,7 @@ Install the previous release, sign in, then update: the data is still there.
 | Today's briefing with the phone locked | On the lock screen at its time; Dismiss takes it down |
 | Notifications refused, then allowed | Settings says they are off; later reminders ring |
 | Open an .ics from Files: before any account, with one, twice, and over 1,000 entries | Offered after signing in; one app instance; says it is cut off |
+| "Add to calendar" in another app: before any account, and while writing an appointment | 24seven is offered; the form is filled in and has a calendar; the one being written stays, the new one follows |
 | Write half an appointment, tap a reminder | The text is still there |
 | Widget: ‹ ›, month name, a day; then rotate | Opens that day and stays on the day you went to |
 | Change the phone's time zone | Reminders keep their moment |

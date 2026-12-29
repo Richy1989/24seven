@@ -95,6 +95,21 @@ class SystemCalendar(
         )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { put(it, c.getLong(0)) } }
     }
 
+    /** An appointment in Android's calendar; [accountId] and [eventId] (the series' id) only for 24seven's own. */
+    data class Row(val accountId: String?, val eventId: String?, val start: Long?, val allDay: Boolean)
+
+    /** The appointment another app names by its row; null when it isn't there or may not be read. */
+    suspend fun find(rowId: Long): Row? = withContext(Dispatchers.IO) {
+        if (!permitted()) return@withContext null
+        val columns = arrayOf(Events._SYNC_ID, Events.ORIGINAL_SYNC_ID, Events.DTSTART, Events.ALL_DAY, Events.ACCOUNT_NAME, Events.ACCOUNT_TYPE)
+        val row = runCatching { query(Events.CONTENT_URI, columns, "${Events._ID} = $rowId") }.getOrNull()?.firstOrNull() ?: return@withContext null
+        val account = if (row[Events.ACCOUNT_TYPE] == accountType) systemAccounts.idOf(row[Events.ACCOUNT_NAME] as? String) else null
+        Row(
+            account, if (account == null) null else (row[Events.ORIGINAL_SYNC_ID] ?: row[Events._SYNC_ID]) as? String,
+            (row[Events.DTSTART] as? Number)?.toLong(), (row[Events.ALL_DAY] as? Number)?.toInt() == 1,
+        )
+    }
+
     // ------------------------------------------------------------------ in: what other apps changed
 
     /** Returns the rows it looked at: only their "changed" marks may be cleared by the export. */

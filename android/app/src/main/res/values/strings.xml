@@ -60,6 +60,7 @@
     <string name="view_agenda">Agenda</string>
     <string name="account_not_syncing">An account isn\'t syncing.</string>
     <string name="fix">Fix</string>
+    <string name="event_not_here">This appointment isn\'t in 24seven.</string>
     <string name="event_deleted">“%1$s” deleted</string>
     <string name="edit_repeating">Edit a repeating appointment</string>
     <string name="delete_repeating">Delete a repeating appointment</string>

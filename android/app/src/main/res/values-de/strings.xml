@@ -57,6 +57,7 @@
     <string name="view_agenda">Agenda</string>
     <string name="account_not_syncing">Ein Konto wird nicht synchronisiert.</string>
     <string name="fix">Beheben</string>
+    <string name="event_not_here">Dieser Termin ist nicht in 24seven.</string>
     <string name="event_deleted">„%1$s“ gelöscht</string>
     <string name="edit_repeating">Wiederkehrenden Termin bearbeiten</string>
     <string name="delete_repeating">Wiederkehrenden Termin löschen</string>

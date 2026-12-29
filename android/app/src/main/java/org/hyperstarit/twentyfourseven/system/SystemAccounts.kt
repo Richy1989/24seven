@@ -43,6 +43,9 @@ class SystemAccounts(private val context: Context, private val db: AppDatabase) 
         }
     }
 
+    /** The 24seven account behind the Android account called [name]. */
+    fun idOf(name: String?): String? = manager.getAccountsByType(accountType).firstOrNull { it.name == name }?.let { manager.getUserData(it, KEY_ID) }
+
     /**
      * [authority]'s part is turned off: with nothing else on, the accounts go (and Android removes
      * what they held); else [clear] empties each account's part and it stops syncing it.

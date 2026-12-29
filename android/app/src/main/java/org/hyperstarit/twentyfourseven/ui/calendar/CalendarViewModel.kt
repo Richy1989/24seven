@@ -67,7 +67,8 @@ data class CalendarFocus(val date: LocalDate, val navigationId: Long = 0)
 
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
-    db: AppDatabase,
+    private val db: AppDatabase,
+    private val systemCalendar: org.hyperstarit.twentyfourseven.system.SystemCalendar,
     private val prefs: CalendarPrefs,
     private val runner: SyncRunner,
     private val changes: org.hyperstarit.twentyfourseven.sync.LocalChanges,
@@ -161,6 +162,23 @@ class CalendarViewModel @Inject constructor(
     fun openDay(date: LocalDate) {
         goTo(date)
         show(ViewMode.DAY)
+    }
+
+    /** An appointment another app asked to see: its day, and itself when it is one of 24seven's. */
+    data class Found(val date: LocalDate?, val occurrence: Occurrence?)
+
+    suspend fun find(request: org.hyperstarit.twentyfourseven.system.CalendarRequest.Event): Found {
+        val row = systemCalendar.find(request.rowId)
+        val begin = request.begin ?: row?.start ?: return Found(null, null)
+        val date = org.hyperstarit.twentyfourseven.system.CalendarIntents.dayOf(begin, row?.allDay == true, zone) ?: return Found(null, null)
+        val master = row?.eventId?.let { id -> row.accountId?.let { db.events().live(it, id) } }?.data ?: return Found(date, null)
+        val overrides = db.events().observeLiveOverrides().first().map { it.data }.filter { it.accountId == master.accountId && it.seriesId == master.id }
+        // A hidden calendar's too: it was asked for by name.
+        val there = Occurrences.build(
+            listOf(master), overrides, db.calendars().observeAll().first().byKey(), db.categories().observeAll().first().byKey(),
+            emptySet(), DateRange(date, date.plusDays(1)), zone,
+        )
+        return Found(date, there.firstOrNull { it.start == begin } ?: there.firstOrNull())
     }
 
     fun goTo(date: LocalDate) {

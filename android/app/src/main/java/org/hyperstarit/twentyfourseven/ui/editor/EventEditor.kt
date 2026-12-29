@@ -123,6 +123,7 @@ class EventEditorViewModel @Inject constructor(
                     form.endDate = end.toLocalDate(); form.endTime = end.toLocalTime()
                     // A new timed event starts with its calendar's default reminders, as on the web.
                     form.reminders = calendar?.defaultReminders.orEmpty()
+                    target.draft?.let(form::suggest)
                 }
                 is EditTarget.Existing -> {
                     val o = target.occurrence
@@ -205,7 +206,10 @@ fun EventEditor(target: EditTarget, formats: Formats, onClose: () -> Unit, viewM
             RoundIconButton(Glyphs.close, str(R.string.cancel), onClose)
         }
         var optionsOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
-        val showOptions = optionsOverride ?: (target is EditTarget.Existing && (f.notes.isNotBlank() || f.reminders.isNotEmpty()))
+        val showOptions = optionsOverride ?: when (target) {
+            is EditTarget.Existing -> f.notes.isNotBlank() || f.reminders.isNotEmpty()
+            is EditTarget.New -> !target.draft?.notes.isNullOrBlank()
+        }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             val calendar = viewModel.calendars.firstOrNull { it.accountId == f.accountId && it.id == f.calendarId }
             val categories = viewModel.categories.filter { it.accountId == calendar?.accountId }

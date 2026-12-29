@@ -77,6 +77,14 @@ class RootViewModel @Inject constructor(accounts: Accounts) : ViewModel() {
     /** A day to open (from the widget), taken by the calendar once shown. */
     val openDate = kotlinx.coroutines.flow.MutableStateFlow<java.time.LocalDate?>(null)
 
+    /** What another app asked for (add, show an appointment or a day), taken by the calendar once shown. */
+    val request = kotlinx.coroutines.flow.MutableStateFlow<org.hyperstarit.twentyfourseven.system.CalendarRequest?>(null)
+
+    fun ask(request: org.hyperstarit.twentyfourseven.system.CalendarRequest) {
+        screen = Screen.CALENDAR
+        this.request.value = request
+    }
+
     /** A calendar file opened or shared from another app (or picked in Settings), to add. */
     var pendingImport by mutableStateOf<org.hyperstarit.twentyfourseven.ui.importing.ImportSource?>(null)
 }
@@ -113,7 +121,7 @@ fun AppRoot(viewModel: RootViewModel) {
                 ) { screen ->
                     when (screen) {
                         Screen.CALENDAR -> CalendarScreen(
-                            bottomBar = bar, attention = attention, onAccounts = { go(Screen.ACCOUNTS) }, onTasks = { go(Screen.TASKS) }, openDate = viewModel.openDate,
+                            bottomBar = bar, attention = attention, onAccounts = { go(Screen.ACCOUNTS) }, onTasks = { go(Screen.TASKS) }, openDate = viewModel.openDate, request = viewModel.request,
                         )
                         Screen.TASKS -> TasksScreen(bottomBar = bar)
                         Screen.SETTINGS -> SettingsScreen(

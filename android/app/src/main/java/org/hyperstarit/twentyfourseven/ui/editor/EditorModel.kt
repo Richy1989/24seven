@@ -14,13 +14,15 @@ import org.hyperstarit.twentyfourseven.calendar.RepeatRule
 import org.hyperstarit.twentyfourseven.data.db.EventData
 import org.hyperstarit.twentyfourseven.data.db.Reminder
 import org.hyperstarit.twentyfourseven.str
+import org.hyperstarit.twentyfourseven.system.EventDraft
 
 /** Which part of a repeating series a change is for. */
 enum class Scope { ONE, FOLLOWING, ALL }
 
 /** What the editor opens on. */
 sealed interface EditTarget {
-    data class New(val date: LocalDate, val time: LocalTime?) : EditTarget
+    /** [draft]: what another app suggests for it. */
+    data class New(val date: LocalDate, val time: LocalTime?, val draft: EventDraft? = null) : EditTarget
 
     /** [scope] is null for a one-off. */
     data class Existing(val occurrence: Occurrence, val scope: Scope?) : EditTarget
@@ -91,6 +93,24 @@ class EventForm(val zone: ZoneId) {
         repeat = RepeatRule.parse(e.recurrence, seriesZone)
         keptRule = if (repeat == null) e.recurrence else null
         this.reminders = reminders
+    }
+
+    /** Another app's suggestion, over a new form that already starts at the right date and time. */
+    fun suggest(d: EventDraft) {
+        title = d.title
+        location = d.location
+        notes = d.notes
+        allDay = d.allDay
+        if (d.allDay) {
+            endDate = d.endDate ?: startDate
+        } else if (d.endDate != null && d.endTime != null) {
+            endDate = d.endDate
+            endTime = d.endTime
+        }
+        repeat = RepeatRule.parse(d.rule, zone)
+        keptRule = if (repeat == null) d.rule else null
+        // As for any new one: an all-day appointment starts without reminders.
+        if (d.allDay) reminders = emptyList()
     }
 
     /** The event as saved: [base] keeps what the form doesn't show (guests, invitation, version). */

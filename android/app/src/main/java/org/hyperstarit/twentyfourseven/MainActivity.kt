@@ -35,8 +35,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        openFrom(intent)
-        importFrom(intent)
+        take(intent)
+    }
+
+    private fun take(intent: android.content.Intent?) {
+        intent ?: return
+        val request = org.hyperstarit.twentyfourseven.system.CalendarIntents.read(intent, java.time.ZoneId.systemDefault())
+        if (request != null) {
+            root.ask(request)
+        } else {
+            openFrom(intent)
+            importFrom(intent)
+        }
     }
 
     /** A calendar file opened with or shared to the app: the import sheet shows what it holds. */
@@ -57,7 +67,7 @@ class MainActivity : ComponentActivity() {
 
     /** Only what another app hands over (content://): never a file path, which could name this app's own files. */
     private fun fileSource(uri: android.net.Uri) =
-        uri.takeIf { it.scheme == android.content.ContentResolver.SCHEME_CONTENT }?.let { org.hyperstarit.twentyfourseven.ui.importing.ImportSource.File(it) }
+        uri.takeIf { it.scheme == android.content.ContentResolver.SCHEME_CONTENT && !org.hyperstarit.twentyfourseven.system.CalendarIntents.isCalendar(it) }?.let { org.hyperstarit.twentyfourseven.ui.importing.ImportSource.File(it) }
 
     /** A day tapped in the widget opens that day. */
     private fun openFrom(intent: android.content.Intent?) {
@@ -82,8 +92,7 @@ class MainActivity : ComponentActivity() {
         }
         // Not again when the activity is recreated (rotation): the day was opened, the sheet is up or was dismissed.
         if (savedInstanceState == null) {
-            openFrom(intent)
-            importFrom(intent)
+            take(intent)
         }
         setContent {
             val choice by appearance.theme.collectAsState()

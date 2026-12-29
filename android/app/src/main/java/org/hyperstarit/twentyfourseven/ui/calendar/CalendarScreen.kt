@@ -49,7 +49,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import java.time.temporal.WeekFields
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.hyperstarit.twentyfourseven.R
 import org.hyperstarit.twentyfourseven.calendar.Occurrence
 import org.hyperstarit.twentyfourseven.str
@@ -57,6 +59,7 @@ import org.hyperstarit.twentyfourseven.ui.editor.EditTarget
 import org.hyperstarit.twentyfourseven.ui.editor.EventEditor
 import org.hyperstarit.twentyfourseven.ui.editor.Scope
 import org.hyperstarit.twentyfourseven.ui.theme.Banner
+import org.hyperstarit.twentyfourseven.system.CalendarRequest
 import org.hyperstarit.twentyfourseven.ui.theme.Brand
 import org.hyperstarit.twentyfourseven.ui.theme.Glyphs
 import org.hyperstarit.twentyfourseven.ui.theme.Hairline
@@ -73,6 +76,7 @@ fun CalendarScreen(
     onAccounts: () -> Unit,
     onTasks: () -> Unit,
     openDate: kotlinx.coroutines.flow.MutableStateFlow<LocalDate?> = kotlinx.coroutines.flow.MutableStateFlow(null),
+    request: kotlinx.coroutines.flow.MutableStateFlow<CalendarRequest?> = kotlinx.coroutines.flow.MutableStateFlow(null),
     viewModel: CalendarViewModel = hiltViewModel(),
 ) {
     val requested by openDate.collectAsStateWithLifecycle()
@@ -104,6 +108,33 @@ fun CalendarScreen(
         if (!allowed && viewModel.shouldAskForNotifications()) {
             askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    // What another app asked for. It waits while an appointment is being written, so that isn't lost.
+    val asked by request.collectAsStateWithLifecycle()
+    LaunchedEffect(asked, editing == null) {
+        val r = asked ?: return@LaunchedEffect
+        if (editing != null) return@LaunchedEffect
+        open = null
+        askScope = null
+        when (r) {
+            is CalendarRequest.New -> {
+                // Just signed in: the first sync has yet to bring a calendar to put it in.
+                withTimeoutOrNull(15_000) { viewModel.calendars.first { all -> all.any { !it.readOnly && it.allowsEvents } } }
+                val date = r.draft.startDate ?: LocalDate.now(formats.zone)
+                editing = EditTarget.New(date, r.draft.startTime ?: nextHour(date, formats), r.draft)
+            }
+            is CalendarRequest.Day -> viewModel.openDay(r.date)
+            is CalendarRequest.Event -> {
+                val found = viewModel.find(r)
+                found.date?.let(viewModel::openDay)
+                open = found.occurrence
+                if (found.occurrence == null) {
+                    android.widget.Toast.makeText(context, str(R.string.event_not_here), android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        // Last: clearing it restarts this effect. One that came meanwhile stays.
+        request.compareAndSet(r, null)
     }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
